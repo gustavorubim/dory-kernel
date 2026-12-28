@@ -1,0 +1,9 @@
+# Weights and third-party source never go into git
+models/
+third_party/
+worktrees/
+build/
+bench/golden/*.f32
+__pycache__/
+.DS_Store
+bench/demo_ledger.html
