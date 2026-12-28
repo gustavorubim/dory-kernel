@@ -16,6 +16,7 @@ enum : uint {
     QHEADS = 24,         // attention query heads
     KVHEADS = 8,         // attention key/value heads
     HDIM = 128,          // attention head size
+    ROWS = 4,            // matrix rows a SIMD group shares when there is one token
     GROUP = 8,           // tokens a matrix kernel handles per thread during prefill
 };
 
