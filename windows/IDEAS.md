@@ -19,7 +19,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | | Idea | Expected | Mac |
 |---|---|---|---|
 | ⬜ B1 | **Skip the zeros** in the MLP's second matrix, stored by column. | 88% of its inputs are zero; it is 0.7 of 3.69 GB | 006: +13% |
-| ⬜ B2 | **Guess the next words** by copying from the text, and check them in one pass. | About x1.3 on the benchmark, x1.1 on other text | 010: +32% |
+| 🟢 B2 | **Guess the next words** by copying from the text, and check them in one pass. | 006: +28.2%, x1.13 in decode on the holdout | 010: +32% |
 | ⬜ B3 | **Guess with the tiny network** in `mac/src/guesser.bin`. It was trained on this model's answers, so its numbers hold here. | x1.2 on top of B2 | 014 and 016: +12%, +7% |
 | ⬜ B4 | **5-bit copy of the output head** with a proven limit. | -150 MB per token and on the card | 017: +5.9% |
 
