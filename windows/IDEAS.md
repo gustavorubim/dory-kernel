@@ -23,7 +23,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | 🟢 B1 | **Skip the zeros** in the MLP's second matrix, stored by column. | 008: +11.0%, the same on the holdout | 006: +13% |
 | 🟢 B2 | **Guess the next words** by copying from the text, and check them in one pass. | 006: +28.2%, x1.13 in decode on the holdout | 010: +32% |
 | 🟢 B3 | **Guess with a tiny network.** `windows/src/guesser.bin` is a copy of the one trained on the Mac. | 007: +22.0% (holdout decode x1.09) | 014 and 016: +12%, +7% |
-| 🔴 B4 | **5-bit copy of the output head** with a proven limit. | 010: +3.0%, needed +3.2%. The gain is real, so pick the branch up again with something that checks more words per pass | 017: +5.9% |
+| 🟢 B4 | **5-bit copy of the output head** with a proven limit. | 010: +3.0%, rejected by 0.2%. 012, together with D2: +7.4% | 017: +5.9% |
 | ⬜ B5 | **Fetch the inputs once per core** when skipping zeros, not once per warp. | Measured in 010: checking passes 1.4% cheaper, decode +0.6%. Too small alone | |
 | 🔴 B6 | **4-bit head**, with the errors along 64 fixed directions stored. | Tried in 010: 7 times as many words left to check in chat, decode -1% | |
 
@@ -35,6 +35,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | 🟢 C2 | **Tensor cores**, with each input split in two 16-bit halves so that nothing is lost. | 003 | not available |
 | 🟢 C4 | **Keep the warps of a core in step** in the large matrices, so that they keep sharing each read of the inputs. | 005: +3.7%, prefill x1.20 | not needed |
 | 🟢 C5 | **Add up the lost half in 16 bits**, which costs half as much, with the block scales already in the weights. | 011: +3.6%, prefill x1.18. Now ahead of llama.cpp | not available |
+| ⬜ C7 | **Read ahead in the small kernels.** In a prompt, attention, GDP, splitting and convolution take 90 of 352 million cycles and mostly wait: they read one token or number at a time. Attention also reads every past key again for each token. | Prefill x1.15 to x1.2 | |
 | ⬜ C6 | **Fewer ordinary instructions around the tensor cores.** 371 for 4 tiles, 32 of them tensor instructions. Unpacking weights and computing addresses are most of it. | Without all else they take a third of the time | |
 | ⬜ C3 | **Attention for many tokens** that reads each key once for several of them. | Depends on the profile | 008: +6.3% |
 
@@ -43,7 +44,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | | Idea | Expected | Mac |
 |---|---|---|---|
 | ⬜ D1 | **Smaller work buffers.** The sizes for 256 tokens at once take about 60 MB. | +1% | open |
-| ⬜ D2 | **Grow the KV cache** instead of reserving 4,096 tokens. | About -110 MB of 3,360: +1.7% | open |
+| 🟢 D2 | **Grow the KV cache** in blocks of 256 tokens instead of reserving 4,096. | 012: about -104 MB | open |
+| ⬜ D3 | **No gaps between arrays.** The engine asks for 2,573 MB and gets 2,814, because the end of each 16 MB piece is often left empty. | -240 MB: +4% | |
 
 ## E. Other ways to drive the GPU
 
