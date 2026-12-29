@@ -353,7 +353,7 @@ struct Engine {
 
     void begin() {
         cmd = [queue commandBuffer];
-        enc = [cmd computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent];
+        enc = [cmd computeCommandEncoder];
     }
     void end() {
         [enc endEncoding];
@@ -363,21 +363,10 @@ struct Engine {
     }
     void bind(uint i, const Buf &b) { [enc setBuffer:b.b offset:b.off atIndex:i]; }
 
-    // Kernels run one after another, except those queued inside together(), which must not depend on each other.
-    bool overlap = false;
-    void barrier() { [enc memoryBarrierWithScope:MTLBarrierScopeBuffers]; }
-    template <typename Fn> void together(Fn queue_all) {
-        overlap = true;
-        queue_all();
-        overlap = false;
-        barrier();
-    }
-
     // When profiling, every kernel gets its own command buffer. That is slower overall but times each one.
     void go(const std::string &label, MTLSize grid, MTLSize group, bool groups) {
         if (groups) [enc dispatchThreadgroups:grid threadsPerThreadgroup:group];
         else [enc dispatchThreads:grid threadsPerThreadgroup:group];
-        if (!overlap) barrier();
         if (!profile) return;
         end();
         auto &t = times[label];
@@ -428,31 +417,25 @@ struct Engine {
             mat(l.down, big, kFfn, io, WIDTH, T, false, s.gate, io);
         } else if (l.kind == 'A') {
             Buf kv = big, vv = big.at(kChunk * 1024), out = big.at(kChunk * 2048);
-            together([&] {
-                mat(l.q, h, WIDTH, o, WIDTH, T);
-                mat(l.k, h, WIDTH, kv, 1024, T);
-                mat(l.v, h, WIDTH, vv, 1024, T);
-            });
-            together([&] {
-                for (int i = 0; i < 2; i++) {
-                    [enc setComputePipelineState:pipe("kv_store")];
-                    bind(0, i ? vv : kv); bind(1, i ? s.vc : s.kc); args(2, T);
-                    go("kv_store", MTLSizeMake(1024, T, 1), MTLSizeMake(32, 1, 1), false);
-                }
-            });
+            mat(l.q, h, WIDTH, o, WIDTH, T);
+            mat(l.k, h, WIDTH, kv, 1024, T);
+            mat(l.v, h, WIDTH, vv, 1024, T);
+            for (int i = 0; i < 2; i++) {
+                [enc setComputePipelineState:pipe("kv_store")];
+                bind(0, i ? vv : kv); bind(1, i ? s.vc : s.kc); args(2, T);
+                go("kv_store", MTLSizeMake(1024, T, 1), MTLSizeMake(32, 1, 1), false);
+            }
             [enc setComputePipelineState:pipe("attention")];
             bind(0, o); bind(1, s.kc); bind(2, s.vc); bind(3, out); args(4, T);
             go("attention", MTLSizeMake(QHEADS, T, 1), MTLSizeMake(32, 1, 1), true);
             mat(l.o, out, WIDTH, io, WIDTH, T, false, s.gate, io);
         } else {
-            together([&] {
-                mat(l.v, h, WIDTH, mixed, CONV, T);
-                mat(l.k, h, WIDTH, mixed.at(9216), CONV, T);
-                mat(l.q, h, WIDTH, mixed.at(10752), CONV, T);
-                mat(l.z, h, WIDTH, z, WIDTH, T);
-                mat(l.a, h, WIDTH, ga, VHEADS, T);
-                mat(l.b, h, WIDTH, gb, STEPS * VHEADS, T);
-            });
+            mat(l.v, h, WIDTH, mixed, CONV, T);
+            mat(l.k, h, WIDTH, mixed.at(9216), CONV, T);
+            mat(l.q, h, WIDTH, mixed.at(10752), CONV, T);
+            mat(l.z, h, WIDTH, z, WIDTH, T);
+            mat(l.a, h, WIDTH, ga, VHEADS, T);
+            mat(l.b, h, WIDTH, gb, STEPS * VHEADS, T);
             [enc setComputePipelineState:pipe("conv")];
             bind(0, mixed); bind(1, s.hist); bind(2, l.conv); args(3, T);
             go("conv", MTLSizeMake(CONV, 1, 1), MTLSizeMake(32, 1, 1), false);
