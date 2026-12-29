@@ -25,11 +25,14 @@ enum : int {
     DEPTHS = 3,          // hidden states that the guesser reads
     GUESSES = 3,         // words that it guesses
     RANK = 512,          // its width
+    HEADS = 8,           // it has an attention layer with so many heads
+    RECALL = 508,        // that looks back over so many words
+    NOTES = 512,         // and room for the notes on this many
     THOUGHTS = 2048,     // and the size of its hidden layer
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, RELATE, HEAD, RIVALS, GUESS, GATHER };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, RELATE, HEAD, RIVALS, GUESS, GATHER, SHOW, NOTE };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -54,7 +57,7 @@ struct Op {
 
     // Splitting and relating are only useful with many tokens, and only passes with a few tokens check guesses.
     __host__ __device__ bool skipped(int tokens) const {
-        return ((kind == SPLIT || kind == RELATE) && tokens <= FEW) || (kind == KEEP && (tokens == 1 || tokens > FEW)) || (kind == GATHER && tokens > FEW);
+        return ((kind == SPLIT || kind == RELATE) && tokens <= FEW) || (kind == KEEP && (tokens == 1 || tokens > FEW)) || (kind == GATHER && tokens > FEW) || ((kind == SHOW || kind == NOTE) && tokens <= FEW);
     }
 };
 
@@ -65,6 +68,9 @@ struct Pass {
     // The recurrent state can't be undone, so a pass that checks guesses only stores it after its first token, which is
     // known to be right. The next pass starts by replaying the guesses that were right too, from their kept inputs.
     int replayed, stored;   // the number of tokens to replay, and after how many tokens to store the state
+    int noted;              // the guesser has notes on all words from this position on
+    int notes;              // when reading a prompt: how many tokens to take notes on, because the next one is known
+    const int *next;        // and those next tokens
     char *past[BLOCKS];     // the KV cache: a block for every PAST tokens, holding [layer][keys, values][head][token][HDIM]
     long long *times;       // when profiling: a core's clock at the start and after each operation
 };
@@ -76,18 +82,23 @@ struct Best { float score; int token; };
 struct Rivals { int count; float bar; Best word[15]; };
 
 // A small network that guesses the next words from the model's hidden states h. windows/src/guesser trained it.
-//   b = V h + E[last word]     z = b + D relu(C norm(b))^2     odds = softmax(U norm(z))
-// and, to guess one word further:   b = A norm(z) + E[guess].
+//   a = V h + E[last word]     b = a + O attention(Q norm(a))     z = b + D relu(C norm(b))^2     odds = softmax(U norm(z))
+// and, to guess one word further:   a = A norm(z) + E[guess].
+// The attention looks at notes on earlier words: K norm(a) and X norm(a) of the time when each was the last word.
 // Its matrices hold 8-bit numbers with a scale per row. V also has one per column. D is stored by column.
 struct Bytes8 { const signed char *q; const float *row, *col; };
 struct Odds { float top, sum; int row; };   // the best score, the sum of exp(score - top), and where the best one is
 struct Guesser {
     int vocab;              // it only knows the words that the model tends to use
     const int *row_of;      // the row of each token in E and U, or -1
-    Bytes8 V, E, U, A, C, D;
+    Bytes8 V, E, U, A, C, D, Q, K, X, O;
     const float *hidden;    // [depth][token][WIDTH]
     const Best *best;       // [token][core]: the words that the model just chose
     float *a;               // [token][RANK]: V h, or A norm(z)
+    float *early;           // [token][RANK]: V h for the tokens of a prompt
+    float *keys, *values;   // [position % NOTES][RANK]: the notes
+    float *q, *o;           // [token][RANK]: Q norm(a), and what the attention adds to a
+    float *found;           // [core][token][2 + RANK / HEADS]: the best score, the sum of exp(score - best), and the sum of the values times that
     float *part;            // [core][token][RANK]: what each core adds to z
     float *z;               // [token][RANK]
     Odds *odds, *seen;      // [guess][token][core], and a copy that the CPU can read

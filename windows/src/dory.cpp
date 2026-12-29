@@ -266,6 +266,8 @@ struct Engine {
     float edges[GUESSES][BINS - 1], chance[GUESSES][BINS];  // how often a guess is right, by how sure the guesser is
     std::vector<int> known;                                 // the token of each row of the guesser's E and U
     Guesser guesser;
+    int *next;                                              // in a prompt, the token after each one
+    int noted = 0;                                          // where its notes start
     const Guesser *guesser_on_gpu;
 
     void load_guesser() {
@@ -308,11 +310,15 @@ struct Engine {
         guesser.A = matrix(RANK, RANK);
         guesser.C = matrix(THOUGHTS, RANK);
         guesser.D = matrix(THOUGHTS, RANK);     // by column
+        for (Bytes8 *m : {&guesser.Q, &guesser.K, &guesser.X, &guesser.O}) *m = matrix(RANK, RANK);
         fclose(f);
         guesser.hidden = rows;
         guesser.best = (const Best *)gpu.take(SCORED * cores * sizeof(Best));
         guesser.a = gpu.floats(SCORED * RANK); guesser.z = gpu.floats(SCORED * RANK);
         guesser.part = gpu.floats(size_t(cores) * SCORED * RANK);
+        guesser.early = gpu.floats(CHUNK * RANK); guesser.keys = gpu.floats(NOTES * RANK); guesser.values = gpu.floats(NOTES * RANK);
+        guesser.q = gpu.floats(SCORED * RANK); guesser.o = gpu.floats(SCORED * RANK); guesser.found = gpu.floats(size_t(cores) * SCORED * (RANK / HEADS + 2));
+        check(cudaMallocHost(&next, CHUNK * 4));
         guesser.odds = (Odds *)gpu.take(GUESSES * SCORED * cores * sizeof(Odds));
         check(cudaMallocHost(&guesser.seen, GUESSES * SCORED * cores * sizeof(Odds)));
         guesser_on_gpu = (const Guesser *)gpu.take(sizeof guesser);
@@ -522,7 +528,12 @@ struct Engine {
             mark("state" + std::to_string(k), state);
         }
         const float *ones = gpu.upload(Vec(WIDTH, 1));
+        auto show_all = [&](int depth, const float *mul) {      // to the guesser, for its notes on a prompt
+            Op &op = add(SHOW, state, nullptr);
+            op.w = guesser_on_gpu; op.mul = mul; op.rows = depth; op.cols = depth == 1;
+        };
         auto show = [&](int depth) {        // to the guesser
+            show_all(depth, ones);
             Op &op = add(NORM, state, rows + depth * SCORED * WIDTH);
             op.mul = ones; op.scoring = true;
         };
@@ -532,8 +543,10 @@ struct Engine {
             mark("out" + std::to_string(i), state);
             if (i == kPeek) show(2);
         }
-        body = int(ops.size());
         const float *last_norm = gpu.upload(w.vec("model.norm_f.weight"));
+        show_all(0, last_norm);
+        add(NOTE, nullptr, nullptr).w = guesser_on_gpu;
+        body = int(ops.size());
         float *spread = gpu.floats(SCORED * WIDTH);     // the same in another order
         Op &norm = add(NORM, state, rows);
         norm.mul = last_norm; norm.state = spread;
@@ -549,7 +562,7 @@ struct Engine {
             op.in2 = rows; op.kept = seen; op.state = (void *)guesser.best;
             guess(1);
         });
-        for (int i = 2; i <= 3 * GUESSES; i++) guess(i);
+        for (int i = 2; i <= 6 * GUESSES; i++) guess(i);
         end = int(ops.size());
         // For the exact scores of all words. The weights are only loaded if somebody asks for those.
         add(NORM, state, rows).mul = last_norm;
@@ -644,6 +657,7 @@ struct Engine {
     void reset() {
         pos = replay = 0;
         for (auto [p, size] : states) check(cudaMemsetAsync(p, 0, size));
+        noted = 0;
     }
 
     Pass prepare(const int *ids, int T) {
@@ -651,7 +665,7 @@ struct Engine {
         if (T > FEW && replay) fail("only a pass with a few tokens can replay guesses");
         while (int(past.size()) * PAST < pos + T) check(cudaMalloc(&past.emplace_back(), block));
         for (int t = 0; t < T; t++) memcpy(embedded + size_t(t) * WIDTH, words + size_t(ids[t]) * WIDTH, WIDTH * 2);
-        Pass p{T, pos, 0, 0, std::exchange(replay, 0), T};
+        Pass p{T, pos, 0, 0, std::exchange(replay, 0), T, noted, 0, next};
         std::copy(past.begin(), past.end(), p.past);
         p.times = profile ? times : nullptr;
         pos += T;
@@ -670,7 +684,7 @@ struct Engine {
     std::map<int, Spent> spent;
 
     void add_times(int tokens, int first, int last) {
-        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "relate", "head", "rivals", "guess", "gather"};
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "relate", "head", "rivals", "guess", "gather", "show", "note"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
@@ -708,8 +722,15 @@ struct Engine {
     // Reads the prompt and scores its last token.
     void read_prompt(const std::vector<int> &prompt) {
         for (int at = 0, T; at < int(prompt.size()); at += T) {
-            T = std::min<int>(CHUNK, int(prompt.size()) - at);
+            const int left = int(prompt.size()) - at;
+            T = std::min<int>(CHUNK, left);
+            if (left > T && left - T <= FEW) T -= FEW;      // taking notes needs more than a few tokens
             Pass p = prepare(&prompt[at], T);
+            if (T > FEW) {
+                p.notes = T - (left == T);
+                std::copy_n(&prompt[at + 1], p.notes, next);
+            }
+            else p.noted = noted = pos - 1;
             p.score_from = T - 1;
             p.scored = 1;
             pass(p, at + T == int(prompt.size()));
