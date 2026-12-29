@@ -643,7 +643,7 @@ struct Engine {
     // picks the number of guesses that should gain the most time, which may be none. The model checks them all, so they
     // affect the speed but never the answer.
     void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) const {
-        static constexpr float kPass[] = {1, 1.4f, 1.4f, 1.4f};     // the time of a pass with 0 to 3 guesses, measured on an RTX 4070
+        static constexpr float kPass[] = {1, 1.2f, 1.2f, 1.2f};     // the time of a pass with 0 to 3 guesses, measured on an RTX 4070
         static constexpr float kPerPass = 1.4f;                     // tokens that a plain pass's time is worth: about our speed
         int words[GUESSES];
         float sure[GUESSES];

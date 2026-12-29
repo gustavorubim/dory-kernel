@@ -1,6 +1,6 @@
 # 009: share the rows evenly
 
-**Idea:** new, from the profile · **Branch:** `win/009-even-shares` (built on 008) · **Date:** 2026-12-29
+**Idea:** new, from the profile · **Branch:** `win/009-even-shares` · **Date:** 2026-12-29
 
 ## Before coding
 
