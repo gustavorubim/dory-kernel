@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "guesser.h"
 #include "shared.h"
 
 static const char kSource[] = {
@@ -25,10 +26,9 @@ static const char kSource[] = {
 #embed "kernels.metal"
     , 0};
 
-alignas(8) static const unsigned char kGuesses[] = {
-#embed "guesses.bin"
+static const unsigned char kGuesser[] = {
+#embed "guesser.bin"
 };
-constexpr uint kNone = (1 << 17) - 1;
 
 constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = DRAFT, kFfn = 12288;
 
@@ -283,6 +283,7 @@ struct Engine {
     std::map<std::string, id<MTLComputePipelineState>> pipes;
     Weights w;
     uint loops, ctx, pos = 0;
+    Guesser guesser{kGuesser};
     std::vector<Layer> layers;
     std::vector<Step> steps;
     std::vector<Buf> state_bufs;
@@ -714,10 +715,11 @@ struct Engine {
         std::vector<int> text = prompt, ids;
         text.push_back(best(0));
         say(text.back());
+        uint last = 0;      // the row whose hidden state chose the latest token
         for (uint said = 1; said < n;) {
             ids = {text.back()};
             const uint room = std::min({n - said, ctx - pos, uint(DRAFT)}) - 1;
-            for (int guess : draft(text, room)) ids.push_back(guess);
+            for (int guess : draft(text, rows.at(last * WIDTH).f(), room)) ids.push_back(guess);
             const uint T = ids.size();
             forward(ids.data(), T, T > 1, true);
             uint right = 0;
@@ -726,6 +728,7 @@ struct Engine {
                 say(text.back());
                 said++;
             } while (++right < T && ids[right] == text.back());
+            last = right - 1;
             if (T > 1) {
                 pos -= T - right;
                 confirmed = right;
@@ -738,32 +741,41 @@ struct Engine {
         fflush(stdout);
     }
 
-    // The token that usually follows the last two (or one), or kNone. The table is built by make_guesses.py.
-    static uint usual(uint before, uint last) {
-        const uint64_t *table = (const uint64_t *)kGuesses, *end = table + sizeof kGuesses / 8;
-        for (uint first : {before, kNone}) {
-            const uint64_t key = uint64_t(first) << 17 | last;
-            const uint64_t *e = std::lower_bound(table, end, key << 17);
-            if (e < end && *e >> 17 == key) return *e & kNone;
-        }
-        return kNone;
+    // Guesses up to n of the next tokens. There are two sources: the learned guesser, and copying on from the latest
+    // earlier place where the last 3 (or 2) tokens occurred. A pass takes longer the more guesses it checks, so this
+    // returns the number of guesses that should gain the most time, which may be none.
+    std::vector<int> draft(const std::vector<int> &text, const float *hidden, uint n) {
+        static constexpr float kPass[] = {35, 36.9, 43.1, 44.1};    // ms with 0 to 3 guesses, measured on an M4
+        static constexpr float kPerMs = 1 / 22.0f;                  // tokens a millisecond is worth, about the engine's speed
+        int words[Guesser::WORDS];
+        float chance[Guesser::WORDS];
+        guesser.guess(hidden, text.back(), words, chance);
+        std::vector<int> best;
+        float most = 1 - kPerMs * kPass[0];
+        auto consider = [&](const int *guess, uint count, auto chance_of) {
+            float all_right = 1, expected = 1;
+            for (uint i = 0; i < std::min(n, count); i++) {
+                expected += all_right *= chance_of(i);
+                if (const float gain = expected - kPerMs * kPass[i + 1]; gain > most) {
+                    most = gain;
+                    best.assign(guess, guess + i + 1);
+                }
+            }
+        };
+        consider(words, Guesser::WORDS, [&](uint i) { return chance[i]; });
+        for (size_t len = 3; len >= 2; len--)
+            for (size_t at = text.size() - 1; at >= len; at--) {    // `at` is where the copy would start
+                if (!std::equal(text.end() - len, text.end(), text.begin() + (at - len))) continue;
+                const float wrong = (len == 3 ? 0.4f : 0.65f) * (text[at] == words[0] ? 1 - chance[0] : 1);
+                consider(&text[at], text.size() - at, [&](uint i) { return i ? 0.85f : 1 - wrong; });
+                return best;
+            }
+        return best;
     }
 
-    // Guesses up to n tokens: finds the latest earlier place where the last 3 (or 2) tokens occurred and copies on.
-    // If there is none, it asks the table of likely next tokens.
-    static std::vector<int> draft(const std::vector<int> &text, uint n) {
-        for (size_t len = 3; len >= 2 && n; len--)
-            for (size_t at = text.size() - 1; at >= len; at--)      // `at` is where the copy would start
-                if (std::equal(text.end() - len, text.end(), text.begin() + (at - len)))
-                    return {text.begin() + at, text.begin() + std::min(at + n, text.size())};
-        std::vector<int> guesses;
-        uint before = text[text.size() - 2], last = text.back();
-        for (uint next; guesses.size() < n && (next = usual(before, last)) != kNone; before = last, last = next) guesses.push_back(next);
-        return guesses;
-    }
-
-    void write_logits(const std::vector<int> &prompt, const std::vector<uint> &want, const char *path) {
-        FILE *f = fopen(path, "wb");
+    // With `states`, also writes the hidden states behind the logits, which train_guesser.py learns from.
+    void write_logits(const std::vector<int> &prompt, const std::vector<uint> &want, const char *path, const char *states = nullptr) {
+        FILE *f = fopen(path, "wb"), *g = states ? fopen(states, "wb") : nullptr;
         if (!f) fail(std::string("cannot write ") + path);
         reset();
         uint next = 0;
@@ -775,9 +787,11 @@ struct Engine {
                 for (; n < kLogitRows && next < want.size() && want[next] < at + T; n++) take_row(want[next++] - at, n);
                 score(n);
                 fwrite(logits.f(), 4, size_t(n) * kVocab, f);
+                if (g) fwrite(rows.f(), 4, size_t(n) * WIDTH, g);
             }
         }
         fclose(f);
+        if (g) fclose(g);
     }
 
     void trace(const std::vector<int> &prompt, const std::string &dir) {
@@ -828,7 +842,7 @@ int main(int argc, char **argv) {
                 if ([op isEqualToString:@"generate"]) engine.generate(prompt, [r[@"n"] unsignedIntValue]);
                 else if ([op isEqualToString:@"logits"]) {
                     std::vector<int> p = ints(r[@"positions"]);
-                    engine.write_logits(prompt, std::vector<uint>(p.begin(), p.end()), [r[@"out"] UTF8String]);
+                    engine.write_logits(prompt, std::vector<uint>(p.begin(), p.end()), [r[@"out"] UTF8String], [r[@"states"] UTF8String]);
                 } else if ([op isEqualToString:@"trace"]) engine.trace(prompt, [r[@"dir"] UTF8String]);
                 else fail("unknown op");
                 if (engine.profile) engine.report();
