@@ -25,7 +25,7 @@ static const char kSource[] = {
 #embed "kernels.metal"
     , 0};
 
-constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = 16, kFfn = 12288;
+constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = DRAFT, kFfn = 12288;
 
 [[noreturn]] static void fail(const std::string &why) {
     fprintf(stderr, "dory: %s\n", why.c_str());
