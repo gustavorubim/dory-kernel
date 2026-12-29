@@ -10,3 +10,5 @@
 
 **Prediction:** at least 5x faster attention. That is worth 8% at 512 tokens and 12-15% on the 1,024-token prompt, so prefill +10%, and about +2.5% on the score, because prefill only counts to the power 0.25. Generation: no visible change. **It will probably not clear the 5.3% bar on its own.**
 
+**Before judging, after merging 010:** passes of up to 4 tokens now also use 8 SIMD groups per head. All layers match, and the text is the same as `main`'s on seven prompts. My own test gives prefill x1.11 and decode x1.00 to x1.02. By the score formula that is about +3.5%, so I expect a rejection.
+
