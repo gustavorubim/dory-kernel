@@ -13,7 +13,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | 🟢 A4 | **Ask for everything before waiting.** Small operations read a little, wait, and read a little more. | 004: +8.5%. Norm and GDP hardly gained, for a reason still unknown | not needed: other threads fill the time |
 | 🟢 A6 | **Share the rows evenly.** A warp took 4 whole rows, so the last round of every matrix was nearly empty. | 009: +14.1% (holdout decode x1.07) | not needed |
 | ⬜ A5 | **A cheaper wait.** Some 480 waits of 1.2 µs are 5% of a pass. | Up to +3% | |
-| ⬜ A3 | **Start the next pass before the last token is printed**, or keep the kernel running between passes. | Launch and return, some 20 to 50 µs per pass | 015 |
+| ⬜ A3 | **Start the next pass before the last token is printed**, or keep the kernel running between passes. | Measured in 010: some 100 µs of 10,000 per pass. A flag that the CPU watches gained nothing | 015 |
+| ⬜ A7 | **Split the big kernel** into a few, launched one behind the other, so that the compiler can fit each to its work. | 010 did it for the last steps: free, and it undid a 20% slowdown elsewhere | |
 
 ## B. Read less per token
 
@@ -22,7 +23,9 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | 🟢 B1 | **Skip the zeros** in the MLP's second matrix, stored by column. | 008: +11.0%, the same on the holdout | 006: +13% |
 | 🟢 B2 | **Guess the next words** by copying from the text, and check them in one pass. | 006: +28.2%, x1.13 in decode on the holdout | 010: +32% |
 | 🟢 B3 | **Guess with a tiny network.** `windows/src/guesser.bin` is a copy of the one trained on the Mac. | 007: +22.0% (holdout decode x1.09) | 014 and 016: +12%, +7% |
-| ⬜ B4 | **5-bit copy of the output head** with a proven limit. | -150 MB per token and on the card | 017: +5.9% |
+| 🔴 B4 | **5-bit copy of the output head** with a proven limit. | 010: +3.0%, needed +3.2%. The gain is real, so pick the branch up again with something that checks more words per pass | 017: +5.9% |
+| ⬜ B5 | **Fetch the inputs once per core** when skipping zeros, not once per warp. | Measured in 010: checking passes 1.4% cheaper, decode +0.6%. Too small alone | |
+| 🔴 B6 | **4-bit head**, with the errors along 64 fixed directions stored. | Tried in 010: 7 times as many words left to check in chat, decode -1% | |
 
 ## C. Faster prompts
 

@@ -47,7 +47,7 @@ The first version made decoding 17% *slower*, though the GPU was faster. In half
 - **A higher bar.** The GPU used to keep every word that could beat the best *proven* score. Real errors are about 1/55 of the limit, so the best rough score minus 1/8 of its limit is almost surely reached. That is a guess, but the CPU checks it: if the winner's exact score reaches the bar, no word below the bar can win. If not, the CPU looks at all words.
 - **The likeliest words first.** The CPU takes them by their highest possible score, and stops when the next one can't win any more.
 
-In chat, 15 rows per word are left to read, and 1 to 3 in the other texts.
+In chat, 15 rows per word are left to read, and 1 to 3 in the other texts. In the end the file is mapped after all, unlike planned above: that is simpler, and costs some 10 MB of memory.
 
 ### 2. New code slowed down old code
 
@@ -55,7 +55,7 @@ With the new head in the kernel, skipping zeros took 2,970 instead of 2,430 kcyc
 
 ### 3. The guesser starts from the wrong word now and then
 
-It continues from the best *rough* word, because the exact one is only known later. In 1 of 164 states that's another word, and the guesses are wasted. In the "code" text that cost one pass of about 50.
+It continues from the best *rough* word, because the exact one is only known later. In 1 of 164 states that's another word, and the guesses are wasted. In the "code" text, one pass more was needed: 107 instead of 106 for 200 words.
 
 ### What didn't help
 
