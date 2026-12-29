@@ -79,6 +79,7 @@ struct Mat {
     Format format = BF16;
     int rows = 0, cols = 0;
     float scale = 1;
+    int top = 0;
     const void *w = nullptr, *s = nullptr;
     bool turned = false;        // stored by column
 };
@@ -133,6 +134,7 @@ struct Weights {
         m.rows = x.shape[0];
         m.cols = x.shape[1] * (m.format == NVFP4 ? 2 : 1);
         if (m.format == NVFP4) memcpy(&m.scale, read(name + ".weight_scale_2").data(), 4);
+        if (m.format == MXFP8) for (unsigned char s : read(name + ".weight_scale")) m.top = std::max(m.top, int(s));
         return m;
     }
     Mat mat(const std::string &name) const {
@@ -375,7 +377,7 @@ struct Engine {
         if (tensor) split(in, in_stride, m.cols);
         Op &op = add(MAT, in, out);
         op.halves = tensor ? halves : nullptr;
-        op.format = m.format; op.turned = m.turned; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.w = m.w; op.s = m.s;
+        op.format = m.format; op.turned = m.turned; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.top = m.top; op.w = m.w; op.s = m.s;
         op.in_stride = in_stride; op.out_stride = out_stride; op.mul = mul; op.add = plus;
         return op;
     }
