@@ -1,0 +1,27 @@
+{
+  "model": "models/Dory2.0-4B-NVFP4",
+  "loops": 2,
+  "ctx": 4096,
+  "generate_tokens": 96,
+  "rounds": 5,
+  "rest_seconds": 2,
+  "start_below_celsius": 60,
+  "max_other_gpu_percent": 15,
+  "max_attempts": 3,
+  "quality_stride": 8,
+  "weights": { "decode": 1.0, "prefill": 0.25, "memory": 0.5 },
+  "gates": { "kl": 0.002, "top1": 0.98, "token_gap": 0.1, "max_regression": 0.1 },
+  "merge": { "min_gain": 0.02, "min_wins": 4, "simplify_ratio": 0.995 },
+  "baseline": {
+    "name": "llama.cpp fork from NVIDIA's model card, CUDA build, official NVFP4 GGUF",
+    "server": "third_party/llama.cpp-dory/build-cuda/bin/llama-server.exe",
+    "gguf": "models/baseline/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4.gguf",
+    "dlls": "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.0/bin/x64",
+    "port": 8099,
+    "flags": ["--host", "127.0.0.1", "-ngl", "999", "--ctx-size", "4096", "--parallel", "1",
+              "--batch-size", "512", "--ubatch-size", "512",
+              "--cache-type-k", "f16", "--cache-type-v", "f16", "--flash-attn", "on",
+              "--no-context-shift", "--jinja", "--reasoning", "on",
+              "--override-kv", "dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:per_loop"]
+  }
+}
