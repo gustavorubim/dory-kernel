@@ -12,91 +12,122 @@ inline float e4m3(uint b) {
     return 256.0f * float(as_type<half>(ushort((b & 0x7f) << 7 | (b & 0x80) << 8)));
 }
 
-// Each format provides: how many weights share a scale, and how to read one such block of a row.
+// Each format provides: N, how many weights to read at a time, and how to read the i-th such piece of a row.
 struct NVFP4 {
-    enum { BLOCK = 16 };
-    static void read(device const uchar *w, device const uchar *s, uint block, thread float4 *out) {
-        device const uchar *p = w + block * 8;
-        float scale = e4m3(s[block]);
-        for (uint i = 0; i < 4; i++) {
-            uint a = p[2 * i], b = p[2 * i + 1];
-            out[i] = scale * float4(E2M1[a & 15], E2M1[a >> 4], E2M1[b & 15], E2M1[b >> 4]);
+    enum { N = 16 };
+    static void read(device const uchar *w, device const uchar *s, uint i, thread float4 *out) {
+        const uint2 p = ((device const uint2 *)w)[i];
+        const float scale = e4m3(s[i]);
+        for (uint j = 0; j < 4; j++) {
+            const uint q = p[j / 2] >> (j % 2 * 16);
+            out[j] = scale * float4(E2M1[q & 15], E2M1[q >> 4 & 15], E2M1[q >> 8 & 15], E2M1[q >> 12 & 15]);
         }
     }
     static uint row_bytes(uint cols) { return cols / 2; }
+    static uint row_scales(uint cols) { return cols / 16; }
 };
 
 struct MXFP8 {
-    enum { BLOCK = 32 };
-    static void read(device const uchar *w, device const uchar *s, uint block, thread float4 *out) {
-        device const uchar4 *p = (device const uchar4 *)(w + block * 32);
-        float scale = as_type<float>(uint(s[block]) << 23);     // 2^(byte - 127) is just a float's exponent
-        for (uint i = 0; i < 8; i++) {
-            uint4 b = uint4(p[i]);
-            out[i] = scale * float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
+    enum { N = 8 };
+    static void read(device const uchar *w, device const uchar *s, uint i, thread float4 *out) {
+        device const uchar4 *p = (device const uchar4 *)(w + i * 8);
+        const float scale = as_type<float>(uint(s[i / 4]) << 23);     // 2^(byte - 127) is just a float's exponent
+        for (uint j = 0; j < 2; j++) {
+            const uint4 b = uint4(p[j]);
+            out[j] = scale * float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
         }
     }
     static uint row_bytes(uint cols) { return cols; }
+    static uint row_scales(uint cols) { return cols / 32; }
 };
 
 struct BF16 {
-    enum { BLOCK = 16 };
-    static void read(device const uchar *w, device const uchar *, uint block, thread float4 *out) {
-        device const ushort4 *p = (device const ushort4 *)(w + block * 32);
-        for (uint i = 0; i < 4; i++) out[i] = as_type<float4>(uint4(p[i]) << 16);
+    enum { N = 8 };
+    static void read(device const uchar *w, device const uchar *, uint i, thread float4 *out) {
+        device const ushort4 *p = (device const ushort4 *)(w + i * 16);
+        for (uint j = 0; j < 2; j++) out[j] = as_type<float4>(uint4(p[j]) << 16);
     }
     static uint row_bytes(uint cols) { return cols * 2; }
+    static uint row_scales(uint) { return 0; }
 };
 
 // ---------- matrix multiply ----------
 // y[token][row] = act(W[row] . x[token]) * mul[row] + add[token][row]
-// One thread computes one row, for NT tokens at once so each decoded weight is used NT times.
 
 constant bool RELU2 [[function_constant(0)]];
 constant bool HAS_MUL [[function_constant(1)]];
 constant bool HAS_ADD [[function_constant(2)]];
 
-template <typename F, uint NT>
-kernel void mat(device const uchar *w [[buffer(0)]],
-                device const uchar *s [[buffer(1)]],
-                device const float *x [[buffer(2)]],
-                device float *y [[buffer(3)]],
-                constant MatArgs &a [[buffer(4)]],
-                device const float *mul [[buffer(5), function_constant(HAS_MUL)]],
-                device const float *add [[buffer(6), function_constant(HAS_ADD)]],
-                uint2 g [[thread_position_in_grid]]) {
-    const uint row = g.x, t0 = g.y * NT, blocks = a.cols / F::BLOCK;
-    device const uchar *wr = w + row * F::row_bytes(a.cols);
-    device const uchar *sr = s + row * blocks;
-    float acc[NT];
-    for (uint t = 0; t < NT; t++) acc[t] = 0;
-    for (uint b = 0; b < blocks; b++) {
-        float4 v[F::BLOCK / 4];
-        F::read(wr, sr, b, v);
-        for (uint t = 0; t < NT; t++) {
-            device const float4 *in = (device const float4 *)(x + (t0 + t) * a.in_stride + b * F::BLOCK);
-            float sum = 0;
-            for (uint i = 0; i < F::BLOCK / 4; i++) sum += dot(v[i], in[i]);
-            acc[t] += sum;
+#define MAT_ARGS \
+    device const uchar *w [[buffer(0)]], \
+    device const uchar *s [[buffer(1)]], \
+    device const float *x [[buffer(2)]], \
+    device float *y [[buffer(3)]], \
+    constant MatArgs &a [[buffer(4)]], \
+    device const float *mul [[buffer(5), function_constant(HAS_MUL)]], \
+    device const float *add [[buffer(6), function_constant(HAS_ADD)]]
+
+// One token. A SIMD group works on ROWS rows together and its lanes split the columns, so the lanes read
+// neighbouring bytes and one wide memory request serves all 32.
+template <typename F>
+kernel void matvec(MAT_ARGS, uint g [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
+    const uint row = g * ROWS, wb = F::row_bytes(a.cols), sb = F::row_scales(a.cols);
+    w += row * wb;
+    s += row * sb;
+    float acc[ROWS];
+    for (uint r = 0; r < ROWS; r++) acc[r] = 0;
+    for (uint i = lane; i < a.cols / F::N; i += 32) {
+        float4 in[F::N / 4], v[F::N / 4];
+        for (uint j = 0; j < F::N / 4; j++) in[j] = ((device const float4 *)(x + i * F::N))[j];
+        for (uint r = 0; r < ROWS; r++) {
+            F::read(w + r * wb, s + r * sb, i, v);
+            for (uint j = 0; j < F::N / 4; j++) acc[r] += dot(v[j], in[j]);
         }
     }
-    for (uint t = 0; t < NT; t++) {
-        const uint at = (t0 + t) * a.out_stride + row;
-        float r = acc[t] * a.scale2;
-        if (RELU2) { r = max(r, 0.0f); r *= r; }
-        if (HAS_MUL) r *= mul[row];
-        if (HAS_ADD) r += add[at];
-        y[at] = r;
+    for (uint r = 0; r < ROWS; r++) {
+        float o = simd_sum(acc[r]) * a.scale2;
+        if (lane != 0) continue;
+        if (RELU2) { o = max(o, 0.0f); o *= o; }
+        if (HAS_MUL) o *= mul[row + r];
+        if (HAS_ADD) o += add[row + r];
+        y[row + r] = o;
     }
 }
 
-typedef decltype(mat<BF16, 1>) mat_t;
-template [[host_name("mat_nvfp4_1")]] kernel mat_t mat<NVFP4, 1>;
-template [[host_name("mat_mxfp8_1")]] kernel mat_t mat<MXFP8, 1>;
-template [[host_name("mat_bf16_1")]] kernel mat_t mat<BF16, 1>;
-template [[host_name("mat_nvfp4_8")]] kernel mat_t mat<NVFP4, GROUP>;
-template [[host_name("mat_mxfp8_8")]] kernel mat_t mat<MXFP8, GROUP>;
-template [[host_name("mat_bf16_8")]] kernel mat_t mat<BF16, GROUP>;
+// GROUP tokens. One thread computes one row for all of them, so each decoded weight is used GROUP times.
+template <typename F>
+kernel void mat(MAT_ARGS, uint2 g [[thread_position_in_grid]]) {
+    const uint row = g.x, t0 = g.y * GROUP;
+    w += row * F::row_bytes(a.cols);
+    s += row * F::row_scales(a.cols);
+    float acc[GROUP];
+    for (uint t = 0; t < GROUP; t++) acc[t] = 0;
+    for (uint i = 0; i < a.cols / F::N; i++) {
+        float4 v[F::N / 4];
+        F::read(w, s, i, v);
+        for (uint t = 0; t < GROUP; t++) {
+            device const float4 *in = (device const float4 *)(x + (t0 + t) * a.in_stride + i * F::N);
+            for (uint j = 0; j < F::N / 4; j++) acc[t] += dot(v[j], in[j]);
+        }
+    }
+    for (uint t = 0; t < GROUP; t++) {
+        const uint at = (t0 + t) * a.out_stride + row;
+        float o = acc[t] * a.scale2;
+        if (RELU2) { o = max(o, 0.0f); o *= o; }
+        if (HAS_MUL) o *= mul[row];
+        if (HAS_ADD) o += add[at];
+        y[at] = o;
+    }
+}
+
+typedef decltype(matvec<BF16>) vec_t;
+typedef decltype(mat<BF16>) mat_t;
+template [[host_name("vec_nvfp4")]] kernel vec_t matvec<NVFP4>;
+template [[host_name("vec_mxfp8")]] kernel vec_t matvec<MXFP8>;
+template [[host_name("vec_bf16")]] kernel vec_t matvec<BF16>;
+template [[host_name("mat_nvfp4")]] kernel mat_t mat<NVFP4>;
+template [[host_name("mat_mxfp8")]] kernel mat_t mat<MXFP8>;
+template [[host_name("mat_bf16")]] kernel mat_t mat<BF16>;
 
 // ---------- norm ----------
 // y = x / rms(x) * a + b + extra * m. One SIMD group per token; each lane owns 96 values.

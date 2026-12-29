@@ -378,16 +378,17 @@ struct Engine {
     enum { ACT = 1, MUL = 2, ADD = 4, SHIFT = 8, MIX = 16 };
 
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
-        static const char *names[] = {"mat_nvfp4", "mat_mxfp8", "mat_bf16"};
-        const uint nt = T == 1 ? 1 : GROUP;
-        std::string name = std::string(names[m.fmt]) + (nt == 1 ? "_1" : "_8");
+        static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
+        std::string name = std::string(T == 1 ? "vec_" : "mat_") + formats[m.fmt];
         [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
         bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
         MatArgs a{m.cols, in_stride, out_stride, m.scale2};
         [enc setBytes:&a length:sizeof a atIndex:4];
         if (mul.b) bind(5, mul);
         if (add.b) bind(6, add);
-        go(name + " " + std::to_string(m.rows) + "x" + std::to_string(m.cols), MTLSizeMake(m.rows, (T + nt - 1) / nt, 1), MTLSizeMake(32, 1, 1), false);
+        std::string label = name + " " + std::to_string(m.rows) + "x" + std::to_string(m.cols);
+        if (T == 1) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
+        else go(label, MTLSizeMake(m.rows, (T + GROUP - 1) / GROUP, 1), MTLSizeMake(32, 1, 1), false);
     }
 
     void norm(Buf in, Buf out, Buf scale, uint T, Buf shift = {}, Buf extra = {}, Buf mix = {}) {
