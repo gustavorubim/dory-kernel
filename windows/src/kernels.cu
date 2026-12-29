@@ -278,31 +278,46 @@ FN uint32_t times(uint32_t a, uint32_t b) {
 // near the top of the 16-bit range. The factors that undo this are stored behind the halves.
 FN Halves *halves_of(const Op &op, int group) { return (Halves *)op.out + size_t(group) * (op.cols / 16) * 32; }
 FN void split(const Op &op, int tokens, float *shared) {
+    enum { AHEAD = 16, TILES = 4 };      // how many numbers, or groups of 16 columns, a lane asks for before it waits
     float *undo = (float *)((Halves *)op.out + size_t(CHUNK / 8) * (op.cols / 16) * 32);
     for (int g = blockIdx.x; g < (tokens + 7) / 8; g += gridDim.x) {
+        // Each warp looks for the largest value in its part of one token.
+        const float *whole = op.in + size_t(g * 8 + warp() % 8) * op.in_stride;
+        float most = 0;
+        for (int from = warp() / 8 * 32 + lane(); g * 8 + warp() % 8 < tokens && from < op.cols; from += warps() * 4 * AHEAD) {
+            float v[AHEAD];
+            UNROLL for (int k = 0; k < AHEAD; k++) { const int c = from + k * warps() * 4; v[k] = c < op.cols ? whole[c] : 0; }
+            UNROLL for (int k = 0; k < AHEAD; k++) most = fmaxf(most, fabsf(v[k]));
+        }
+        for (int k = 16; k; k /= 2) most = fmaxf(most, __shfl_xor_sync(~0u, most, k));
+        __syncthreads();
+        if (lane() == 0) shared[warp()] = most;
+        __syncthreads();
         const int i = lane() / 4, j = lane() % 4, token = g * 8 + i;
         const float *x = op.in + size_t(token) * op.in_stride;
         const bool real = token < tokens;
-        float most = 0;
-        for (int c = warp() * 4 + j; real && c < op.cols; c += warps() * 4) most = fmaxf(most, fabsf(x[c]));
-        for (int k = 2; k; k /= 2) most = fmaxf(most, __shfl_xor_sync(~0u, most, k));
-        __syncthreads();
-        if (j == 0) shared[warp() * 8 + i] = most;
-        __syncthreads();
-        for (int k = 0; k < warps(); k++) most = fmaxf(most, shared[k * 8 + i]);
+        most = 0;
+        for (int k = i; k < warps(); k += 8) most = fmaxf(most, shared[k]);
         const int up = most > 0 ? 14 - ilogbf(most) : 0;
         const float scale = ldexpf(1, up);
         if (warp() == 0 && j == 0) undo[token] = ldexpf(1, -up);
         Halves *out = halves_of(op, g);
-        for (int b = warp(); b < op.cols / 16; b += warps()) {
-            __half2 v[2], l[2];
-            UNROLL for (int k = 0; k < 2; k++) {
-                const float a0 = real ? x[b * 16 + k * 8 + j * 2] * scale : 0, a1 = real ? x[b * 16 + k * 8 + j * 2 + 1] * scale : 0;
-                v[k] = __floats2half2_rn(a0, a1);
-                const float2 back = __half22float2(v[k]);
-                l[k] = __floats2half2_rn((a0 - back.x) * LOST, (a1 - back.y) * LOST);
+        for (int from = warp(); from < op.cols / 16; from += warps() * TILES) {
+            float2 v[TILES][2];
+            UNROLL for (int n = 0; n < TILES; n++)
+                UNROLL for (int k = 0; k < 2; k++)
+                    v[n][k] = real && from + n * warps() < op.cols / 16 ? *(const float2 *)&x[(from + n * warps()) * 16 + k * 8 + j * 2] : float2{0, 0};
+            UNROLL for (int n = 0; n < TILES; n++) {
+                if (from + n * warps() >= op.cols / 16) break;
+                __half2 value[2], lost[2];
+                UNROLL for (int k = 0; k < 2; k++) {
+                    const float2 a = {v[n][k].x * scale, v[n][k].y * scale};
+                    value[k] = __floats2half2_rn(a.x, a.y);
+                    const float2 back = __half22float2(value[k]);
+                    lost[k] = __floats2half2_rn((a.x - back.x) * LOST, (a.y - back.y) * LOST);
+                }
+                out[(from + n * warps()) * 32 + lane()] = {{*(uint32_t *)&value[0], *(uint32_t *)&value[1]}, {*(uint32_t *)&lost[0], *(uint32_t *)&lost[1]}};
             }
-            out[b * 32 + lane()] = {{*(uint32_t *)&v[0], *(uint32_t *)&v[1]}, {*(uint32_t *)&l[0], *(uint32_t *)&l[1]}};
         }
         __syncthreads();
     }
@@ -447,18 +462,24 @@ template <int NT> FN void norm(const Op &op, const float *x, int tokens, float *
 }
 
 // Causal convolution over the last 4 tokens, then SiLU, in place. A thread per channel walks through time.
-FN void convolve(const Op &op, const Pass &p) {
+template <int AHEAD> FN void convolve(const Op &op, const Pass &p) {
     float *x = (float *)op.out, *hist = (float *)op.state;
     share(CONV / 32, [&](int i) {
         const int c = i * 32 + lane();
         float a = hist[(p.pos + RING - 3) % RING * CONV + c], b = hist[(p.pos + RING - 2) % RING * CONV + c];
         float d = hist[(p.pos + RING - 1) % RING * CONV + c];
         const float4 k = ((const float4 *)op.w)[c];
-        for (int t = 0; t < p.tokens; t++) {
-            const float now = x[t * CONV + c], y = k.x * a + k.y * b + k.z * d + k.w * now;
-            x[t * CONV + c] = y * sigmoid(y);
-            a = b; b = d; d = now;
-            if (t + RING >= p.tokens) hist[(p.pos + t) % RING * CONV + c] = now;
+        for (int from = 0; from < p.tokens; from += AHEAD) {
+            float now[AHEAD];
+            UNROLL for (int n = 0; n < AHEAD; n++) now[n] = from + n < p.tokens ? x[(from + n) * CONV + c] : 0;
+            UNROLL for (int n = 0; n < AHEAD; n++) {
+                const int t = from + n;
+                if (t >= p.tokens) break;
+                const float y = k.x * a + k.y * b + k.z * d + k.w * now[n];
+                x[t * CONV + c] = y * sigmoid(y);
+                a = b; b = d; d = now[n];
+                if (t + RING >= p.tokens) hist[(p.pos + t) % RING * CONV + c] = now[n];
+            }
         }
     });
 }
@@ -577,6 +598,153 @@ FN void attention(const Op &op, const Pass &p, float *shared) {
                 sum += stat[j].y * share;
             }
             ((float4 *)op.out)[at] = {total.x / sum, total.y / sum, total.z / sum, total.w / sum};
+        }
+        __syncthreads();
+    }
+}
+
+// What the rows of the recurrent state have in common, worked out once for all of them: for each token and key head, the
+// products of the 4 keys with each other, and for each token and value head, the decay and the 3 gates.
+struct Related { float k01, k02, k03, inv0, k12, k13, inv1, inv2, k23, inv3, none[2]; };
+FN void relate(const Op &op, const Pass &p) {
+    share(p.tokens * KHEADS, [&](int i) {
+        const float *key = op.in + size_t(i / KHEADS) * CONV + 9216 + i % KHEADS * KDIM + lane();
+        float k[STEPS + 1][2];
+        UNROLL for (int m = 0; m <= STEPS; m++) UNROLL for (int j = 0; j < 2; j++) k[m][j] = key[m * KHEADS * KDIM + j * 32];
+        auto dot = [&](int a, int b) { return sum_lanes(k[a][0] * k[b][0] + k[a][1] * k[b][1]); };
+        auto inv = [&](int a) { return rsqrtf(dot(a, a) + 1e-6f); };
+        const Related r = {dot(0, 1), dot(0, 2), dot(0, 3), inv(0), dot(1, 2), dot(1, 3), inv(1), inv(2), dot(2, 3), inv(3)};
+        if (lane() == 0) ((Related *)op.out)[i] = r;
+    });
+    float4 *gates = (float4 *)((Related *)op.out + CHUNK * KHEADS);
+    share(p.tokens * VHEADS / 32, [&](int i) {
+        const int at = i * 32 + lane(), head = at % VHEADS, t = at / VHEADS;
+        const float z = op.in2[at] + op.add[head];
+        const float *open = op.in3 + size_t(t) * STEPS * VHEADS + head;
+        const float a = open[0], b = open[VHEADS], c = open[2 * VHEADS];
+        gates[at] = {expf(-op.mul[head] * (fmaxf(z, 0) + log1pf(expf(-fabsf(z))))), sigmoid(a), sigmoid(b), sigmoid(c)};
+    });
+}
+// The recurrent state for many tokens. A warp takes 8 rows of a head, so there is a warp for every piece of work. A lane
+// holds 4 x 4 of the 64 columns, and reads 4 at a time.
+FN void gdp_many(const Op &op, const Pass &p) {
+    enum { C = 4, LANES = 16 / C, PER_HEAD = VDIM / (2 * C) };
+    share(VHEADS * PER_HEAD, [&](int i) {
+        const int head = i / PER_HEAD, row = i % PER_HEAD * 2 * C + lane() / LANES, part = lane() % LANES, khead = head / (VHEADS / KHEADS);
+        float4 *state = (float4 *)((float *)op.state + (head * VDIM + row) * KDIM) + part;
+        float4 S[C];
+        UNROLL for (int c = 0; c < C; c++) S[c] = state[c * LANES];
+        struct In { float4 k[STEPS + 1][C], r0, r1, gate; float2 r2; float v[STEPS]; };
+        auto load = [&](int t) {
+            In n;
+            const float *x = op.in + size_t(t) * CONV;
+            const float4 *key = (const float4 *)(x + 9216 + khead * KDIM) + part;
+            UNROLL for (int m = 0; m <= STEPS; m++) UNROLL for (int c = 0; c < C; c++) n.k[m][c] = key[m * KHEADS * KDIM / 4 + c * LANES];
+            UNROLL for (int m = 0; m < STEPS; m++) n.v[m] = x[m * WIDTH + head * VDIM + row];
+            const float4 *r = (const float4 *)((const Related *)op.halves + t * KHEADS + khead);
+            n.r0 = r[0]; n.r1 = r[1]; n.r2 = *(const float2 *)&r[2];
+            n.gate = ((const float4 *)((const Related *)op.halves + CHUNK * KHEADS))[t * VHEADS + head];
+            return n;
+        };
+        for (int t = 0; t < p.tokens; t++) {
+            const In n = load(t);
+            // How much of each key the state answers with, had it only decayed.
+            float d[STEPS + 1];
+            UNROLL for (int c = 0; c < C; c++) S[c] = {S[c].x * n.gate.x, S[c].y * n.gate.x, S[c].z * n.gate.x, S[c].w * n.gate.x};
+            UNROLL for (int m = 0; m <= STEPS; m++) {
+                float sum = 0;
+                UNROLL for (int c = 0; c < C; c++) sum += S[c].x * n.k[m][c].x + S[c].y * n.k[m][c].y + S[c].z * n.k[m][c].z + S[c].w * n.k[m][c].w;
+                d[m] = sum_lanes(sum, LANES);
+            }
+            // Each step adds a multiple of its key, which changes the answers to the later keys by known amounts.
+            const float s0 = (n.v[0] - d[0] * n.r0.w) * n.r0.w * n.gate.y;
+            const float s1 = (n.v[1] - (d[1] + s0 * n.r0.x) * n.r1.z) * n.r1.z * n.gate.z;
+            const float s2 = (n.v[2] - (d[2] + s0 * n.r0.y + s1 * n.r1.x) * n.r1.w) * n.r1.w * n.gate.w;
+            const float o = (d[3] + s0 * n.r0.z + s1 * n.r1.y + s2 * n.r2.x) * n.r2.y * 0.125f;
+            UNROLL for (int c = 0; c < C; c++) {
+                S[c].x += s0 * n.k[0][c].x + s1 * n.k[1][c].x + s2 * n.k[2][c].x;
+                S[c].y += s0 * n.k[0][c].y + s1 * n.k[1][c].y + s2 * n.k[2][c].y;
+                S[c].z += s0 * n.k[0][c].z + s1 * n.k[1][c].z + s2 * n.k[2][c].z;
+                S[c].w += s0 * n.k[0][c].w + s1 * n.k[1][c].w + s2 * n.k[2][c].w;
+            }
+            if (part == 0) ((float *)op.out)[t * WIDTH + head * VDIM + row] = o;
+            if (t + 1 == p.stored) UNROLL for (int c = 0; c < C; c++) state[c * LANES] = S[c];
+        }
+    });
+}
+
+// The same for many tokens. A block takes a query head and 8 tokens, so each key and value it reads serves 8 queries.
+FN void attention_many(const Op &op, const Pass &p, float *shared) {
+    enum { QUERIES = 8, AHEAD = 4 };
+    float4 *part = (float4 *)shared;
+    float2 *stat = (float2 *)(part + blockDim.x);
+    auto half4 = [](const ushort4 &v) {
+        const float2 a = __half22float2(*(const __half2 *)&v.x), b = __half22float2(*(const __half2 *)&v.z);
+        return float4{a.x, a.y, b.x, b.y}; };
+    const int l = lane(), own = l / 4;
+    const float unit = 1 / sqrtf(HDIM);
+    for (int i = blockIdx.x; i < (p.tokens + QUERIES - 1) / QUERIES * QHEADS; i += gridDim.x) {
+        const int first = i / QHEADS * QUERIES, head = i % QHEADS, last = first + QUERIES < p.tokens ? first + QUERIES : p.tokens;
+        float4 q[QUERIES], acc[QUERIES];
+        UNROLL for (int t = 0; t < QUERIES; t++) {
+            q[t] = first + t < p.tokens ? ((const float4 *)op.in)[((first + t) * QHEADS + head) * 32 + l] : float4{0, 0, 0, 0};
+            acc[t] = {0, 0, 0, 0};
+        }
+        UNROLL for (int t = 0; t < QUERIES; t++) q[t] = {q[t].x * unit, q[t].y * unit, q[t].z * unit, q[t].w * unit};
+        float top = -1e30f, sum = 0;
+        for (int from = 0; from < p.pos + last; from += PAST) {
+            const ushort4 *block = (const ushort4 *)p.past[from / PAST] + head / (QHEADS / KVHEADS) * PAST * 32 + l;
+            const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
+            for (int j = warp(); j < PAST && from + j < p.pos + last; j += warps() * AHEAD) {
+                ushort4 ks[AHEAD], vs[AHEAD];
+                UNROLL for (int a = 0; a < AHEAD; a++) { ks[a] = kc[(j + a * warps()) * 32]; vs[a] = vc[(j + a * warps()) * 32]; }
+                UNROLL for (int a = 0; a < AHEAD; a++) {
+                    const float4 k = half4(ks[a]), v = half4(vs[a]);
+                    float s[QUERIES];
+                    UNROLL for (int t = 0; t < QUERIES; t++) s[t] = q[t].x * k.x + q[t].y * k.y + q[t].z * k.z + q[t].w * k.w;
+                    // Adds up 8 scores at once: with every step, a lane keeps half of them and sends the other half away.
+                    UNROLL for (int half = 4; half; half /= 2) {
+                        const bool upper = l & half * 4;
+                        UNROLL for (int t = 0; t < half; t++)
+                            s[t] = (upper ? s[t + half] : s[t]) + __shfl_xor_sync(~0u, upper ? s[t] : s[t + half], half * 4);
+                    }
+                    const float score = sum_lanes(s[0], 4);
+                    const bool real = from + j + a * warps() <= p.pos + first + own;
+                    if (__any_sync(~0u, real && score > top + 40)) {
+                        const float now = real ? fmaxf(top, score) : top, keep = expf(top - now);
+                        top = now;
+                        sum *= keep;
+                        UNROLL for (int t = 0; t < QUERIES; t++) {
+                            const float f = __shfl_sync(~0u, keep, t * 4);
+                            acc[t] = {acc[t].x * f, acc[t].y * f, acc[t].z * f, acc[t].w * f};
+                        }
+                    }
+                    const float e = real ? expf(score - top) : 0;
+                    sum += e;
+                    UNROLL for (int t = 0; t < QUERIES; t++) {
+                        const float f = __shfl_sync(~0u, e, t * 4);
+                        acc[t] = {acc[t].x + f * v.x, acc[t].y + f * v.y, acc[t].z + f * v.z, acc[t].w + f * v.w};
+                    }
+                }
+            }
+        }
+        UNROLL for (int t = 0; t < QUERIES; t++) {
+            __syncthreads();
+            part[threadIdx.x] = acc[t];
+            if (l == t * 4) stat[warp()] = {top, sum};
+            __syncthreads();
+            if (warp() == t && first + t < p.tokens) {
+                float most = -1e30f, all = 0;
+                float4 total = {};
+                for (int j = 0; j < warps(); j++) most = fmaxf(most, stat[j].x);
+                for (int j = 0; j < warps(); j++) {
+                    const float share = expf(stat[j].x - most);
+                    const float4 a = part[j * 32 + l];
+                    total = {total.x + a.x * share, total.y + a.y * share, total.z + a.z * share, total.w + a.w * share};
+                    all += stat[j].y * share;
+                }
+                ((float4 *)op.out)[((first + t) * QHEADS + head) * 32 + l] = {total.x / all, total.y / all, total.z / all, total.w / all};
+            }
         }
         __syncthreads();
     }
@@ -871,11 +1039,12 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
             const int at = i * 32 + lane();
             ((float *)op.out)[at] = op.in[at] + (op.in2 ? op.in2[at] : 0); }); break;
         case UPDATE: update(op, tokens); break;
-        case CONVOLVE: convolve(op, p); break;
-        case GDP: gdp(op, p); break;
+        case CONVOLVE: convolve<NT == CHUNK ? 16 : 1>(op, p); break;
+        case RELATE: if constexpr (NT == CHUNK) relate(op, p); break;
+        case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp(op, p); break;
         case GATE: gate(op, tokens); break;
         case KV_STORE: kv_store(op, p); break;
-        case ATTENTION: attention(op, p, shared); break;
+        case ATTENTION: if constexpr (NT == CHUNK) attention_many(op, p, shared); else attention(op, p, shared); break;
         case KEEP: keep(op, tokens); break;
         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
         }

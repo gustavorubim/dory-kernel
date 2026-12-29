@@ -28,7 +28,7 @@ enum : int {
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, HEAD, RIVALS, GUESS, GATHER };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, RELATE, HEAD, RIVALS, GUESS, GATHER };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -48,12 +48,12 @@ struct Op {
     void *out, *state;
     unsigned char *live;    // 4 bits for each 4 rows: which outputs are not zero for any token. Not used for many tokens
     void *kept;             // the inputs of the recurrent state in the last pass that checked guesses
-    const void *halves;     // the input again, split for the tensor cores
+    const void *halves;     // the input again, split for the tensor cores. For GDP: what RELATE worked out
     size_t keys, values;    // where this layer's are in a block of the KV cache
 
-    // Splitting is only useful with many tokens, and only passes with a few tokens check guesses.
+    // Splitting and relating are only useful with many tokens, and only passes with a few tokens check guesses.
     __host__ __device__ bool skipped(int tokens) const {
-        return (kind == SPLIT && tokens <= FEW) || (kind == KEEP && (tokens == 1 || tokens > FEW)) || (kind == GATHER && tokens > FEW);
+        return ((kind == SPLIT || kind == RELATE) && tokens <= FEW) || (kind == KEEP && (tokens == 1 || tokens > FEW)) || (kind == GATHER && tokens > FEW);
     }
 };
 
