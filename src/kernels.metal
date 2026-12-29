@@ -15,13 +15,13 @@ inline float e4m3(uint b) {
 // Each format provides: N, how many weights to read at a time, and how to read the i-th such piece of a row.
 struct NVFP4 {
     enum { N = 16 };
-    static void read(device const uchar *w, device const uchar *s, uint i, thread float4 *out) {
-        const uint2 p = ((device const uint2 *)w)[i];
-        const float scale = e4m3(s[i]);
-        for (uint j = 0; j < 4; j++) {
-            const uint q = p[j / 2] >> (j % 2 * 16);
-            out[j] = scale * float4(E2M1[q & 15], E2M1[q >> 4 & 15], E2M1[q >> 8 & 15], E2M1[q >> 12 & 15]);
-        }
+    struct Block { uint2 bits; float scale; };
+    static Block load(device const uchar *w, device const uchar *s, uint i) {
+        return {((device const uint2 *)w)[i], e4m3(s[i])};
+    }
+    static float4 four(Block b, uint j) {
+        const uint q = b.bits[j / 2] >> (j % 2 * 16);
+        return b.scale * float4(E2M1[q & 15], E2M1[q >> 4 & 15], E2M1[q >> 8 & 15], E2M1[q >> 12 & 15]);
     }
     static uint row_bytes(uint cols) { return cols / 2; }
     static uint row_scales(uint cols) { return cols / 16; }
@@ -29,13 +29,14 @@ struct NVFP4 {
 
 struct MXFP8 {
     enum { N = 8 };
-    static void read(device const uchar *w, device const uchar *s, uint i, thread float4 *out) {
+    struct Block { uchar4 bytes[2]; float scale; };
+    static Block load(device const uchar *w, device const uchar *s, uint i) {
         device const uchar4 *p = (device const uchar4 *)(w + i * 8);
-        const float scale = as_type<float>(uint(s[i / 4]) << 23);     // 2^(byte - 127) is just a float's exponent
-        for (uint j = 0; j < 2; j++) {
-            const uint4 b = uint4(p[j]);
-            out[j] = scale * float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
-        }
+        return {{p[0], p[1]}, as_type<float>(uint(s[i / 4]) << 23)};     // 2^(byte - 127) is just a float's exponent
+    }
+    static float4 four(Block v, uint j) {
+        const uint4 b = uint4(v.bytes[j]);
+        return v.scale * float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
     }
     static uint row_bytes(uint cols) { return cols; }
     static uint row_scales(uint cols) { return cols / 32; }
@@ -43,13 +44,20 @@ struct MXFP8 {
 
 struct BF16 {
     enum { N = 8 };
-    static void read(device const uchar *w, device const uchar *, uint i, thread float4 *out) {
+    struct Block { ushort4 half_floats[2]; };
+    static Block load(device const uchar *w, device const uchar *, uint i) {
         device const ushort4 *p = (device const ushort4 *)(w + i * 16);
-        for (uint j = 0; j < 2; j++) out[j] = as_type<float4>(uint4(p[j]) << 16);
+        return {{p[0], p[1]}};
     }
+    static float4 four(Block b, uint j) { return as_type<float4>(uint4(b.half_floats[j]) << 16); }
     static uint row_bytes(uint cols) { return cols * 2; }
     static uint row_scales(uint) { return 0; }
 };
+
+template <typename F> void read(device const uchar *w, device const uchar *s, uint i, thread float4 *out) {
+    const typename F::Block b = F::load(w, s, i);
+    for (uint j = 0; j < F::N / 4; j++) out[j] = F::four(b, j);
+}
 
 // Formats stored by column: four(...) reads rows r to r+3 of column c, unscaled; scale(...) their scales.
 struct NVFP4C {
@@ -96,38 +104,47 @@ inline float finish(float o, uint row, uint at, device const float *mul, device 
     return o;
 }
 
-// One token. A SIMD group works on ROWS rows together and its lanes split the columns, so the lanes read
-// neighbouring bytes and one wide memory request serves all 32.
-template <typename F>
+// One to four tokens (NT). A SIMD group works on ROWS rows together and its lanes split the columns, so the lanes
+// read neighbouring bytes and one wide memory request serves all 32. Each weight is read once for all tokens.
+template <typename F, uint NT>
 kernel void matvec(MAT_ARGS, uint g [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
     const uint row = g * ROWS, wb = F::row_bytes(a.cols), sb = F::row_scales(a.cols);
     w += row * wb;
     s += row * sb;
-    float acc[ROWS];
-    for (uint r = 0; r < ROWS; r++) acc[r] = 0;
+    float acc[ROWS][NT];
+    for (uint r = 0; r < ROWS; r++)
+        for (uint t = 0; t < NT; t++) acc[r][t] = 0;
     for (uint i = lane; i < a.cols / F::N; i += 32) {
-        float4 in[F::N / 4], v[F::N / 4];
-        for (uint j = 0; j < F::N / 4; j++) in[j] = ((device const float4 *)(x + i * F::N))[j];
-        for (uint r = 0; r < ROWS; r++) {
-            F::read(w + r * wb, s + r * sb, i, v);
-            for (uint j = 0; j < F::N / 4; j++) acc[r] += dot(v[j], in[j]);
+        // Four columns at a time: holding a whole block of inputs for 4 tokens needs more registers than there are.
+        typename F::Block block[ROWS];
+        for (uint r = 0; r < ROWS; r++) block[r] = F::load(w + r * wb, s + r * sb, i);
+        for (uint j = 0; j < F::N / 4; j++) {
+            float4 in[NT];
+            for (uint t = 0; t < NT; t++) in[t] = ((device const float4 *)(x + t * a.in_stride + i * F::N))[j];
+            for (uint r = 0; r < ROWS; r++) {
+                const float4 v = F::four(block[r], j);
+                for (uint t = 0; t < NT; t++) acc[r][t] += dot(v, in[t]);
+            }
         }
     }
-    for (uint r = 0; r < ROWS; r++) {
-        const float o = simd_sum(acc[r]) * a.scale2;
-        if (lane == 0) y[row + r] = finish(o, row + r, row + r, mul, add);
-    }
+    for (uint r = 0; r < ROWS; r++)
+        for (uint t = 0; t < NT; t++) {
+            const float o = simd_sum(acc[r][t]) * a.scale2;
+            const uint at = t * a.out_stride + row + r;
+            if (lane == 0) y[at] = finish(o, row + r, at, mul, add);
+        }
 }
 
-// One token whose input is mostly exact zeros. The matrix is stored by column, so columns with a zero input are
+// One token per threadgroup row, for inputs that are mostly exact zeros. The matrix is stored by column, so columns with a zero input are
 // never read. A threadgroup owns SKIP_ROWS rows, its SIMD groups share the columns, and each lane keeps 8 rows.
 template <typename F>
 kernel void skip(MAT_ARGS,
                  threadgroup float4 *part [[threadgroup(0)]],
-                 uint g [[threadgroup_position_in_grid]],
+                 uint2 g [[threadgroup_position_in_grid]],
                  uint sg [[simdgroup_index_in_threadgroup]],
                  uint lane [[thread_index_in_simdgroup]]) {
-    const uint row = g * SKIP_ROWS + lane * 8;
+    const uint row = g.x * SKIP_ROWS + lane * 8;
+    x += g.y * a.in_stride;
     float4 lo = 0, hi = 0;
     for (uint c = sg * 16; c < a.cols; c += SKIP_GROUPS * 16) {
         const float4x4 in = *(device const float4x4 *)(x + c);
@@ -151,8 +168,8 @@ kernel void skip(MAT_ARGS,
     float4 sum = 0;
     for (uint i = 0; i < SKIP_GROUPS; i++) sum += part[i * 64 + mine];
     for (uint i = 0; i < 4; i++) {
-        const uint r = g * SKIP_ROWS + mine * 4 + i;
-        y[r] = finish(sum[i] * a.scale2, r, r, mul, add);
+        const uint r = g.x * SKIP_ROWS + mine * 4 + i, at = g.y * a.out_stride + r;
+        y[at] = finish(sum[i] * a.scale2, r, at, mul, add);
     }
 }
 
@@ -165,7 +182,7 @@ struct ByRow {
         for (uint p = me; p < TILE_ROWS * PIECES; p += threads) {
             const uint r = p / PIECES, i = p % PIECES;
             float4 v[F::N / 4];
-            F::read(w + (row + r) * F::row_bytes(a.cols), s + (row + r) * F::row_scales(a.cols), c / F::N + i, v);
+            read<F>(w + (row + r) * F::row_bytes(a.cols), s + (row + r) * F::row_scales(a.cols), c / F::N + i, v);
             for (uint j = 0; j < F::N / 4; j++) ((threadgroup float4 *)(tile + r * TILE_COLS + i * F::N))[j] = v[j];
         }
     }
@@ -225,12 +242,18 @@ kernel void mat(MAT_ARGS,
         }
 }
 
-typedef decltype(matvec<BF16>) vec_t;
+typedef decltype(matvec<BF16, 1>) vec_t;
 typedef decltype(skip<NVFP4C>) skip_t;
 typedef decltype(mat<ByRow<BF16>>) mat_t;
-template [[host_name("vec_nvfp4")]] kernel vec_t matvec<NVFP4>;
-template [[host_name("vec_mxfp8")]] kernel vec_t matvec<MXFP8>;
-template [[host_name("vec_bf16")]] kernel vec_t matvec<BF16>;
+template [[host_name("vec1_nvfp4")]] kernel vec_t matvec<NVFP4, 1>;
+template [[host_name("vec2_nvfp4")]] kernel vec_t matvec<NVFP4, 2>;
+template [[host_name("vec4_nvfp4")]] kernel vec_t matvec<NVFP4, 4>;
+template [[host_name("vec1_mxfp8")]] kernel vec_t matvec<MXFP8, 1>;
+template [[host_name("vec2_mxfp8")]] kernel vec_t matvec<MXFP8, 2>;
+template [[host_name("vec4_mxfp8")]] kernel vec_t matvec<MXFP8, 4>;
+template [[host_name("vec1_bf16")]] kernel vec_t matvec<BF16, 1>;
+template [[host_name("vec2_bf16")]] kernel vec_t matvec<BF16, 2>;
+template [[host_name("vec4_bf16")]] kernel vec_t matvec<BF16, 4>;
 template [[host_name("skip_nvfp4")]] kernel skip_t skip<NVFP4C>;
 template [[host_name("skip_mxfp8")]] kernel skip_t skip<MXFP8C>;
 template [[host_name("mat_nvfp4")]] kernel mat_t mat<ByRow<NVFP4>>;
@@ -280,15 +303,17 @@ kernel void conv(device float *x [[buffer(0)]],
                  device const float *w [[buffer(2)]],
                  constant RunArgs &r [[buffer(3)]],
                  uint c [[thread_position_in_grid]]) {
-    float a = hist[c], b = hist[CONV + c], d = hist[2 * CONV + c];
+    float a = hist[(r.pos + RING - 3) % RING * CONV + c];
+    float b = hist[(r.pos + RING - 2) % RING * CONV + c];
+    float d = hist[(r.pos + RING - 1) % RING * CONV + c];
     const float4 k = float4(w[4 * c], w[4 * c + 1], w[4 * c + 2], w[4 * c + 3]);
     for (uint t = 0; t < r.tokens; t++) {
         const float now = x[t * CONV + c];
         const float y = dot(k, float4(a, b, d, now));
         x[t * CONV + c] = y / (1 + exp(-y));
         a = b; b = d; d = now;
+        if (t + RING >= r.tokens) hist[(r.pos + t) % RING * CONV + c] = now;
     }
-    hist[c] = a; hist[CONV + c] = b; hist[2 * CONV + c] = d;
 }
 
 // The recurrent state. One SIMD group per value head; each lane keeps one 64-wide row of S in registers.
@@ -326,7 +351,8 @@ kernel void gdp(device const float *x [[buffer(0)]],
         for (uint i = 0; i < KDIM / 4; i++) { qq += dot(q[i], q[i]); sq += dot(S[i], q[i]); }
         out[t * WIDTH + head * VDIM + lane] = sq * rsqrt(qq) * 0.125f;
     }
-    for (uint i = 0; i < KDIM / 4; i++) state[i] = S[i];
+    if (r.keep)
+        for (uint i = 0; i < KDIM / 4; i++) state[i] = S[i];
 }
 
 // o * silu(z), then an RMS norm over each of 8 groups of 384.
