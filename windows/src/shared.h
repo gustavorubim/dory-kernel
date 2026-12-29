@@ -20,13 +20,15 @@ enum : int {
     SCORED = 4,          // most tokens scored in a pass
     FEW = 4,             // up to this many tokens, matrices are limited by memory, and beyond it by arithmetic
     RING = 8,            // past convolution inputs kept
+    PAST = 256,          // tokens in a block of the KV cache
+    BLOCKS = 32,         // most blocks
     DEPTHS = 3,          // hidden states that the guesser reads
     GUESSES = 3,         // words that it guesses
     RANK = 256,          // its width
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, BEST, GUESS, GATHER };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, HEAD, RIVALS, GUESS, GATHER };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -47,6 +49,7 @@ struct Op {
     unsigned char *live;    // 4 bits for each 4 rows: which outputs are not zero for any token. Not used for many tokens
     void *kept;             // the inputs of the recurrent state in the last pass that checked guesses
     const void *halves;     // the input again, split for the tensor cores
+    size_t keys, values;    // where this layer's are in a block of the KV cache
 
     // Splitting is only useful with many tokens, and only passes with a few tokens check guesses.
     __host__ __device__ bool skipped(int tokens) const {
@@ -56,15 +59,20 @@ struct Op {
 
 // What changes from pass to pass.
 struct Pass {
-    int tokens, pos, ctx;
+    int tokens, pos;
     int score_from, scored; // which tokens to score
     // The recurrent state can't be undone, so a pass that checks guesses only stores it after its first token, which is
     // known to be right. The next pass starts by replaying the guesses that were right too, from their kept inputs.
     int replayed, stored;   // the number of tokens to replay, and after how many tokens to store the state
+    char *past[BLOCKS];     // the KV cache: a block for every PAST tokens, holding [layer][keys, values][head][token][HDIM]
     long long *times;       // when profiling: a core's clock at the start and after each operation
 };
 
 struct Best { float score; int token; };
+
+// The output head finds the highest score with a rough copy of its weights, see round_head(). These are the words of one
+// core that could reach the bar, with the highest score that each could have.
+struct Rivals { int count; float bar; Best word[15]; };
 
 // A tiny network that guesses the next words from the model's hidden states h. mac/src/train_guesser.py made its weights.
 //   a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)
@@ -84,8 +92,15 @@ struct Guesser {
 };
 
 // Runs operations first to last-1 on the GPU, which has its own copy of the list.
-void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pass, bool finish);
+void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pass, bool finish, bool choose = false);
 
 // Stores a matrix by column: [column][row], and its scales as [block of columns][row]. Rows r and r + 8 of each group of 16
 // are neighbours, because the tensor cores take them together.
 void turn(Format format, int rows, int cols, const void *w, const void *s, void *w_out, void *s_out);
+
+// The rough copy has 5 bits per weight, the upper 4 in `high` and the lowest in `low`, and a step for every 32 weights.
+// `lost` is the length of each row's rounding errors. The error of a score is the product of those errors and x, so it
+// can't be larger than lost * |x|. SLACK is far more than the rounding of the sums themselves can add.
+struct Rough { uint4 *high; unsigned *low; unsigned char *steps; float *lost, scale; };
+constexpr float SLACK = 0.005f;
+void round_head(const void *w, const void *s, Rough &rough);        // fills in all of it, except for the addresses
