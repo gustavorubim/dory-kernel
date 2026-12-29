@@ -18,7 +18,6 @@
 
 #include "json.h"
 #include "shared.h"
-#include <io.h>
 
 constexpr int kLayers = 52, kInput = 14, kLoop = 24;
 constexpr int kPeek = 44;       // the guesser reads the state after this layer, the one after the last loop and the final one
@@ -118,13 +117,6 @@ struct Weights {
         _fseeki64(files[x.file], x.off, SEEK_SET);
         if (fread(b.data(), 1, b.size(), files[x.file]) != b.size()) fail("cannot read " + name);
         return b;
-    }
-    // A small part, straight from Windows: half the time of fseek and fread.
-    void read(const Tensor &x, size_t from, void *to, size_t size) const {
-        OVERLAPPED at{};
-        at.Offset = DWORD(x.off + from); at.OffsetHigh = DWORD((x.off + from) >> 32);
-        DWORD got;
-        if (!ReadFile(HANDLE(_get_osfhandle(_fileno(files[x.file]))), to, DWORD(size), &got, &at) || got != size) fail("cannot read a row");
     }
     const void *load(const std::string &name) const {
         const Bytes b = read(name);
@@ -227,6 +219,7 @@ struct Engine {
     const uint16_t *words;                                  // the embedding table, in a mapped file
     uint16_t *embedded;                                     // the rows of this pass, where the GPU can read them
     int cores;
+    const uint8_t *exact_head, *exact_steps;                // the output head's exact weights and scales, in a mapped file
     float *seen;                                            // the last hidden states, where the CPU can read them
     Rivals *rivals;                                         // the words that could have the highest score, where the CPU can read them
     float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
@@ -556,6 +549,8 @@ struct Engine {
         const size_t blocks = size_t(VOCAB) * (WIDTH / 32);
         if (w.shape("lm_head").format != MXFP8) fail("unexpected format of the output head");
         void *exact = w.lend("lm_head.weight"), *scale = w.lend("lm_head.weight_scale");
+        exact_head = w.map("lm_head.weight");
+        exact_steps = w.map("lm_head.weight_scale");
         Rough r;
         r.high = (uint4 *)gpu.take(blocks * 16); r.low = (unsigned *)gpu.take(blocks * 4);
         r.steps = (unsigned char *)gpu.take(blocks); r.lost = gpu.floats(VOCAB);
@@ -601,13 +596,9 @@ struct Engine {
         return top;
     }
 
-    // The rows are read from the model file and not mapped, because mapped pages would stay in memory.
     float exact_score(int token, const float *x) const {
         static const Vec value = [] { Vec v(256); for (int i = 0; i < 256; i++) v[i] = e4m3(uint8_t(i)); return v; }();
-        static const Tensor &weights = w.get("lm_head.weight"), &scales = w.get("lm_head.weight_scale");
-        uint8_t row[WIDTH], scale[WIDTH / 32];
-        w.read(weights, size_t(token) * sizeof row, row, sizeof row);
-        w.read(scales, size_t(token) * sizeof scale, scale, sizeof scale);
+        const uint8_t *row = exact_head + size_t(token) * WIDTH, *scale = exact_steps + size_t(token) * (WIDTH / 32);
         float sum = 0;
         for (int b = 0; b < WIDTH / 32; b++) {
             float part[4] = {0, 0, 0, 0};       // four sums, so that the CPU need not wait for each addition

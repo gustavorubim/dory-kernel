@@ -567,9 +567,8 @@ FN void update(const Op &op, int tokens) {
 // Every block finds the highest of its scores, and the CPU picks the highest of those.
 FN Best better(Best a, Best b) { return b.score > a.score || (b.score == a.score && b.token < a.token) ? b : a; }
 
-// Scores every word with the rough copy of the head. Stores the highest score that each word could have. Passes on the word
-// that will most likely win, and a score that it will almost surely reach. Errors add up like noise, to about 1/55 of the
-// limit, so 1/8 is on the safe side. The CPU checks it.
+// Scores every word with the rough copy of the head. Stores the highest score that each word could have, and passes on the
+// word with the highest rough score. That one will most likely win.
 template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *shared) {
     enum { BLOCKS = WIDTH / 32, EACH = BLOCKS * NT / WARPS };
     const Rough &rough = *(const Rough *)op.w;
@@ -632,7 +631,7 @@ template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *share
             const int row = i * ROWS + my_row;
             far *= rough.lost[row];
             ((float *)op.out)[size_t(my_token) * VOCAB + row] = o + far + SLACK;
-            mine = better(mine, {o - far / 8, row});
+            mine = better(mine, {o, row});
         }
     });
     auto of_lanes = [&](int from) { for (int k = from; k; k /= 2) mine = better(mine, {__shfl_xor_sync(~0u, mine.score, k), __shfl_xor_sync(~0u, mine.token, k)}); };
@@ -649,15 +648,17 @@ template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *share
     __syncthreads();
 }
 
-// Lists the words that could reach the bar, usually just a few, and copies x for the CPU.
+// Lists the words that could reach the bar, usually just a few, and copies x for the CPU. The bar is a score that the likely
+// winner will almost surely reach. Errors add up like noise, to about 1/55 of the limit, so 1/8 is on the safe side.
 FN void rivals(const Op &op, int tokens, int *count) {
     enum { AHEAD = 4 };
     const Best *best = (const Best *)op.state;
     share(tokens * WIDTH / 32, [&](int i) { ((float *)op.kept)[i * 32 + lane()] = op.in2[i * 32 + lane()]; });
     for (int t = 0; t < tokens; t++) {
-        float bar = -1e30f;
-        for (int c = lane(); c < gridDim.x; c += 32) bar = fmaxf(bar, best[t * gridDim.x + c].score);
-        for (int k = 16; k; k /= 2) bar = fmaxf(bar, __shfl_xor_sync(~0u, bar, k));
+        Best top = {-1e30f, 0};
+        for (int c = lane(); c < gridDim.x; c += 32) top = better(top, best[t * gridDim.x + c]);
+        for (int k = 16; k; k /= 2) top = better(top, {__shfl_xor_sync(~0u, top.score, k), __shfl_xor_sync(~0u, top.token, k)});
+        const float bar = top.score - (op.in[size_t(t) * VOCAB + top.token] - top.score) / 8;
         if (threadIdx.x == 0) *count = 0;
         __syncthreads();
         Rivals *out = (Rivals *)op.out + t * gridDim.x + blockIdx.x;
