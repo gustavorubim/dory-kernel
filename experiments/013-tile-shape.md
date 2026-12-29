@@ -55,3 +55,13 @@ So most of the first table above measured the compiler, not the hardware. The ti
 
 **Prediction:** my test on the judge's prompts gives prefill x1.28. With a little memory saved, about +6.5% to +7.5%, so a merge.
 
+## Result
+
+**Attempt 2 verdict:** merge · +7.5% score, won 5 of 5 rounds (on mains power) · prefill 174 → 223 tok/s, memory 3.03 → 2.95 GB, decode unchanged, answers identical
+
+**Was the prediction right?** Yes: +6.5% to +7.5% predicted, +7.5% measured. Prefill gave x1.28, as in my own test. The rest is memory, which fell by about 75 MB. Only 6 MB of that is explained.
+
+**Learned:**
+- A surprising slowdown can come from the compiler. A shape that runs three times slower than its neighbours is a reason to look at how the code was compiled before blaming the hardware.
+- Ask for unrolling explicitly when a kernel keeps its totals in arrays. Registers can't be indexed by a loop variable, so a loop that isn't unrolled pushes the array out to memory.
+- Re-tune old choices. The shape from 005 was picked early and cost 28% of the prompt speed for eight experiments.
