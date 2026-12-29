@@ -357,38 +357,47 @@ kernel void kv_store(device const float *kv [[buffer(0)]],
     cache[((g.x / HDIM) * r.ctx + r.pos + g.y) * HDIM + g.x % HDIM] = half(kv[g.y * KVHEADS * HDIM + g.x]);
 }
 
-// One SIMD group per query head and token. Each lane takes every 32nd past token and keeps its own running
-// softmax, rescaled whenever it meets a larger score; the lanes are combined at the end.
-kernel void attention(device const float *q [[buffer(0)]],
-                      device const half *kc [[buffer(1)]],
-                      device const half *vc [[buffer(2)]],
-                      device float *out [[buffer(3)]],
+// One threadgroup per query head and token. Its SIMD groups share the past tokens; inside one, each lane holds 4 of
+// the 128 dimensions, so the lanes read neighbouring bytes. Each SIMD group keeps a running softmax that is rescaled
+// whenever it meets a larger score, and the groups are combined at the end.
+kernel void attention(device const float4 *q [[buffer(0)]],
+                      device const half4 *kc [[buffer(1)]],
+                      device const half4 *vc [[buffer(2)]],
+                      device float4 *out [[buffer(3)]],
                       constant RunArgs &r [[buffer(4)]],
+                      threadgroup float4 *part [[threadgroup(0)]],
+                      threadgroup float2 *stat [[threadgroup(1)]],
                       uint2 g [[threadgroup_position_in_grid]],
+                      uint sg [[simdgroup_index_in_threadgroup]],
+                      uint groups [[simdgroups_per_threadgroup]],
                       uint lane [[thread_index_in_simdgroup]]) {
-    const uint kv = g.x / (QHEADS / KVHEADS), n = r.pos + g.y + 1;
-    device const float4 *qh = (device const float4 *)(q + (g.y * QHEADS + g.x) * HDIM);
-    float4 qv[HDIM / 4], acc[HDIM / 4];
-    for (uint i = 0; i < HDIM / 4; i++) { qv[i] = qh[i] * rsqrt(float(HDIM)); acc[i] = 0; }
+    const uint kv = g.x / (QHEADS / KVHEADS), n = r.pos + g.y + 1, at = (g.y * QHEADS + g.x) * 32 + lane;
+    const float4 mine = q[at] * rsqrt(float(HDIM));
+    kc += kv * r.ctx * 32 + lane;
+    vc += kv * r.ctx * 32 + lane;
+    float4 acc = 0;
     float top = -1e30f, sum = 0;
-    for (uint p = lane; p < n; p += 32) {
-        device const half4 *k = (device const half4 *)(kc + (kv * r.ctx + p) * HDIM);
-        device const half4 *v = (device const half4 *)(vc + (kv * r.ctx + p) * HDIM);
-        float score = 0;
-        for (uint i = 0; i < HDIM / 4; i++) score += dot(qv[i], float4(k[i]));
+    for (uint p = sg; p < n; p += groups) {
+        const float score = simd_sum(dot(mine, float4(kc[p * 32])));
         const float new_top = max(top, score);
         const float keep = exp(top - new_top), e = exp(score - new_top);
         sum = sum * keep + e;
-        for (uint i = 0; i < HDIM / 4; i++) acc[i] = acc[i] * keep + e * float4(v[i]);
+        acc = acc * keep + e * float4(vc[p * 32]);
         top = new_top;
     }
-    const float share = exp(top - simd_max(top));
-    const float inv = 1 / simd_sum(sum * share);
-    device float4 *o = (device float4 *)(out + (g.y * QHEADS + g.x) * HDIM);
-    for (uint i = 0; i < HDIM / 4; i++) {
-        const float4 total = simd_sum(acc[i] * share) * inv;
-        if (lane == 0) o[i] = total;
+    part[sg * 32 + lane] = acc;
+    if (lane == 0) stat[sg] = float2(top, sum);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg != 0) return;
+    for (uint i = 0; i < groups; i++) top = max(top, stat[i].x);
+    float4 total = 0;
+    sum = 0;
+    for (uint i = 0; i < groups; i++) {
+        const float share = exp(stat[i].x - top);
+        total += part[i * 32 + lane] * share;
+        sum += stat[i].y * share;
     }
+    out[at] = total / sum;
 }
 
 // ---------- the loop ----------
