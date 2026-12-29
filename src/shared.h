@@ -25,6 +25,7 @@ enum : uint {
     TILE_ROWS = 32,      // the prompt kernel's tile of weights
     TILE_COLS = 64,
     TILE_TOKENS = 32,    // tokens per SIMD group in that kernel
+    HEAD_SCALE = 104,    // smallest scale byte of the output head that its rough copy can store, in four bits
 };
 
 struct MatArgs {
