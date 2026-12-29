@@ -48,6 +48,7 @@ enum Format { NVFP4, MXFP8, BF16 };
 struct Mat {
     Format fmt = BF16;
     uint rows = 0, cols = 0;
+    bool by_column = false;
     Buf w, s;
     float scale2 = 1;
 };
@@ -78,16 +79,24 @@ struct Weights {
     std::vector<id<MTLBuffer>> buf;
     std::map<std::string, Tensor> t;
 
+    // Maps a file so that the CPU and the GPU both read it straight from the page cache.
+    id<MTLBuffer> map(const std::string &path) {
+        int fd = open(path.c_str(), O_RDONLY);
+        struct stat st;
+        if (fd < 0 || fstat(fd, &st)) fail("cannot open " + path);
+        size_t page = getpagesize(), len = (st.st_size + page - 1) / page * page;
+        void *p = mmap(nullptr, len, PROT_READ, MAP_SHARED, fd, 0);
+        if (p == MAP_FAILED) fail("cannot map " + path);
+        close(fd);
+        id<MTLBuffer> b = [dev newBufferWithBytesNoCopy:p length:len options:MTLResourceStorageModeShared deallocator:nil];
+        if (!b) fail("cannot give the GPU " + path);
+        return b;
+    }
+
     void open_all(const std::string &dir) {
         for (int i = 1; i <= 2; i++) {
-            std::string path = dir + "/model-0000" + std::to_string(i) + "-of-00002.safetensors";
-            int fd = open(path.c_str(), O_RDONLY);
-            struct stat st;
-            if (fd < 0 || fstat(fd, &st)) fail("cannot open " + path);
-            size_t page = getpagesize(), len = (st.st_size + page - 1) / page * page;
-            void *p = mmap(nullptr, len, PROT_READ, MAP_SHARED, fd, 0);
-            if (p == MAP_FAILED) fail("cannot map " + path);
-            close(fd);
+            id<MTLBuffer> file = map(dir + "/model-0000" + std::to_string(i) + "-of-00002.safetensors");
+            const void *p = file.contents;
             uint64_t n;
             memcpy(&n, p, 8);
             NSData *json = [NSData dataWithBytesNoCopy:(char *)p + 8 length:n freeWhenDone:NO];
@@ -101,9 +110,54 @@ struct Weights {
                 t[name.UTF8String] = x;
             }
             base.push_back((uint8_t *)p);
-            buf.push_back([dev newBufferWithBytesNoCopy:p length:len options:MTLResourceStorageModeShared deallocator:nil]);
-            if (!buf.back()) fail("cannot give the GPU " + path);
+            buf.push_back(file);
         }
+    }
+
+    // Moves matrices to a file that stores them by column, written on first use.
+    void store_by_column(const std::vector<Mat *> &mats, const std::string &dir) {
+        std::vector<size_t> at;
+        size_t size = 0;
+        for (Mat *m : mats) {
+            at.push_back(size);
+            const size_t n = size_t(m->rows) * m->cols;
+            size += m->fmt == NVFP4 ? n / 2 + n / 16 : n + n / 32;
+        }
+        const std::string path = dir + "/by_column.bin";
+        struct stat st;
+        if (stat(path.c_str(), &st) || size_t(st.st_size) != size) {
+            fprintf(stderr, "dory: writing %s, once\n", path.c_str());
+            mkdir(dir.c_str(), 0755);
+            std::vector<uint8_t> out(size);
+            for (size_t i = 0; i < mats.size(); i++) transpose(*mats[i], &out[at[i]]);
+            const std::string tmp = path + "." + std::to_string(getpid());
+            FILE *f = fopen(tmp.c_str(), "wb");
+            if (!f || fwrite(out.data(), 1, size, f) != size || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
+        }
+        id<MTLBuffer> file = map(path);
+        for (size_t i = 0; i < mats.size(); i++) {
+            Mat &m = *mats[i];
+            m.w = {file, at[i]};
+            m.s = {file, at[i] + size_t(m.rows) * m.cols / (m.fmt == NVFP4 ? 2 : 1)};
+            m.by_column = true;
+        }
+    }
+
+    static void transpose(const Mat &m, uint8_t *out) {
+        const uint8_t *w = (uint8_t *)m.w.b.contents + m.w.off, *s = (uint8_t *)m.s.b.contents + m.s.off;
+        const uint rows = m.rows, cols = m.cols, share = m.fmt == NVFP4 ? 16 : 32;
+        const bool four = m.fmt == NVFP4;
+        uint8_t *scales = out + size_t(rows) * cols / (four ? 2 : 1);
+        dispatch_apply(cols / share, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t block) {
+            for (uint r = 0; r < rows; r++) {
+                scales[block * rows + r] = s[size_t(r) * (cols / share) + block];
+                for (size_t c = block * share; c < (block + 1) * share; c++) {
+                    const size_t from = size_t(r) * cols + c, to = c * rows + r;
+                    if (four) out[to / 2] |= (w[from / 2] >> (from % 2 * 4) & 15) << (to % 2 * 4);
+                    else out[to] = w[from];
+                }
+            }
+        });
     }
 
     const Tensor &get(const std::string &name) const {
@@ -276,6 +330,10 @@ struct Engine {
             }
             layers.push_back(l);
         }
+        std::vector<Mat *> down;
+        for (Layer &l : layers)
+            if (l.kind == 'M') down.push_back(&l.down);
+        w.store_by_column(down, dir + "/../repack");
     }
 
     Vec condition(uint k) {
@@ -390,15 +448,18 @@ struct Engine {
 
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
-        std::string name = std::string(T == 1 ? "vec_" : "mat_") + formats[m.fmt];
+        std::string name = std::string(T > 1 ? (m.by_column ? "matc_" : "mat_") : m.by_column ? "skip_" : "vec_") + formats[m.fmt];
         [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
         bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
-        MatArgs a{m.cols, in_stride, out_stride, m.scale2};
+        MatArgs a{m.rows, m.cols, in_stride, out_stride, m.scale2};
         [enc setBytes:&a length:sizeof a atIndex:4];
         if (mul.b) bind(5, mul);
         if (add.b) bind(6, add);
         std::string label = name + " " + std::to_string(m.rows) + "x" + std::to_string(m.cols);
-        if (T == 1) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
+        if (T == 1 && m.by_column) {
+            [enc setThreadgroupMemoryLength:SKIP_ROWS * SKIP_GROUPS * 4 atIndex:0];
+            go(label, MTLSizeMake(m.rows / SKIP_ROWS, 1, 1), MTLSizeMake(32 * SKIP_GROUPS, 1, 1), true);
+        } else if (T == 1) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
         else {
             const uint groups = (T + TILE_TOKENS - 1) / TILE_TOKENS;
             [enc setThreadgroupMemoryLength:TILE_ROWS * TILE_COLS * 4 atIndex:0];
