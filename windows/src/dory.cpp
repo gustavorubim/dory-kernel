@@ -230,6 +230,7 @@ struct Engine {
     unsigned char *live;                                    // which outputs of the MLP's first matrix are not zero
     float *partial;                                         // what each core adds to the MLP's result
     void *halves;                                           // the latest matrix input, split for the tensor cores
+    float *related;                                         // what the rows of the latest recurrent state share
     const float *split_from = nullptr;                      // and which one that is
     std::vector<Op> ops;
     Op *on_gpu;
@@ -243,6 +244,7 @@ struct Engine {
         big = gpu.floats(T * FFN); mixed = gpu.floats(T * CONV);
         ga = gpu.floats(T * VHEADS); gb = gpu.floats(T * STEPS * VHEADS); adapter = gpu.floats(T * 256);
         halves = gpu.floats(T * FFN + T);
+        related = gpu.floats(T * (KHEADS * 12 + VHEADS * 4));
         live = (unsigned char *)gpu.take(FFN / ROWS);
         rows = gpu.floats(DEPTHS * SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
@@ -453,7 +455,10 @@ struct Engine {
             });
             Op &conv = add(CONVOLVE, nullptr, mixed);
             conv.w = l.conv; conv.state = zeroed(RING * CONV);
+            Op &r = add(RELATE, mixed, related);
+            r.in2 = ga; r.in3 = gb; r.mul = l.rate; r.add = l.bias;
             Op &g = add(GDP, mixed, o);
+            g.halves = related;
             g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(VHEADS * VDIM * KDIM);
             float *kept = gpu.floats(FEW * (CONV + VHEADS + STEPS * VHEADS));
             g.kept = kept;
@@ -631,6 +636,7 @@ struct Engine {
 
     Pass prepare(const int *ids, int T) {
         if (pos + T > ctx) fail("context is full");
+        if (T > FEW && replay) fail("only a pass with a few tokens can replay guesses");
         while (int(past.size()) * PAST < pos + T) check(cudaMalloc(&past.emplace_back(), block));
         for (int t = 0; t < T; t++) memcpy(embedded + size_t(t) * WIDTH, words + size_t(ids[t]) * WIDTH, WIDTH * 2);
         Pass p{T, pos, 0, 0, std::exchange(replay, 0), T};
@@ -652,7 +658,7 @@ struct Engine {
     std::map<int, Spent> spent;
 
     void add_times(int tokens, int first, int last) {
-        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "head", "rivals", "guess", "gather"};
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "relate", "head", "rivals", "guess", "gather"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
