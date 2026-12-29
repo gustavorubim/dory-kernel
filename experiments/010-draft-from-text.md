@@ -45,7 +45,7 @@ The 4-bit kernel held a whole block of 16 inputs for each of 4 tokens, plus the 
 
 ## Result
 
-**Verdict:** merge · +32.0% score, won 5 of 5 rounds (on battery) · decode 25.0 → 33.2 tok/s, prefill 138 → 139 tok/s, memory 3.01 → 3.02 GB, answers identical
+**Verdict:** merge · +32.0% score, won 5 of 5 rounds (started on battery, plugged in during the run) · decode 25.0 → 33.2 tok/s, prefill 138 → 139 tok/s, memory 3.01 → 3.02 GB, answers identical
 
 **Was the prediction right?** Close: I predicted +25% decode and got +32%. The simulation of how often guesses are right held up. The gain was larger because a checking pass costs 1.3x a normal one, not the 1.6x I assumed.
 
