@@ -41,23 +41,23 @@ static float e4m3(uint8_t b) {
     return b & 128 ? -v : v;
 }
 
-// GPU memory, handed out from large pieces.
+constexpr size_t PAGE = 2 << 20;   // CUDA hands out memory in steps of this
+
+// GPU memory, handed out from large pieces. Each array goes into the smallest gap that is large enough.
 struct Arena {
-    char *at = nullptr;
-    size_t left = 0;
+    std::multimap<size_t, char *> gaps;
     char *take(size_t size) {
         size = (size + 255) / 256 * 256;
-        if (size > left) {
-            const size_t piece = std::max<size_t>(size, 16 << 20);
+        auto gap = gaps.lower_bound(size);
+        if (gap == gaps.end()) {
+            const size_t piece = (std::max<size_t>(size, 16 << 20) + PAGE - 1) / PAGE * PAGE;
             char *p;
             check(cudaMalloc(&p, piece));
-            if (piece - size < left) return p;      // the rest of the old piece is still the larger one
-            at = p;
-            left = piece;
+            gap = gaps.emplace(piece, p);
         }
-        char *p = at;
-        at += size;
-        left -= size;
+        const auto [left, p] = *gap;
+        gaps.erase(gap);
+        if (left > size) gaps.emplace(left - size, p + size);
         return p;
     }
     float *floats(size_t n) { return (float *)take(n * 4); }
@@ -822,6 +822,7 @@ int main(int argc, char **argv) {
     std::map<std::string, std::string> opt;
     for (int i = 1; i + 1 < argc; i += 2) opt[argv[i]] = argv[i + 1];
     check(cudaSetDeviceFlags(cudaDeviceScheduleSpin));
+    check(cudaDeviceSetLimit(cudaLimitStackSize, 0));   // CUDA would reserve 1 KB for each of 94,208 threads. It adds what a kernel needs
     Engine engine(opt["--model"], std::stoi(opt["--loops"]), std::stoi(opt["--ctx"]));
     puts("{\"ready\": true}");
     fflush(stdout);
