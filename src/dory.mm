@@ -25,7 +25,7 @@ static const char kSource[] = {
 #embed "kernels.metal"
     , 0};
 
-constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = 8, kFfn = 12288;
+constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = 16, kFfn = 12288;
 
 [[noreturn]] static void fail(const std::string &why) {
     fprintf(stderr, "dory: %s\n", why.c_str());
@@ -388,7 +388,12 @@ struct Engine {
         if (add.b) bind(6, add);
         std::string label = name + " " + std::to_string(m.rows) + "x" + std::to_string(m.cols);
         if (T == 1) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
-        else go(label, MTLSizeMake(m.rows, (T + GROUP - 1) / GROUP, 1), MTLSizeMake(32, 1, 1), false);
+        else {
+            const uint groups = (T + TILE_TOKENS - 1) / TILE_TOKENS;
+            [enc setThreadgroupMemoryLength:TILE_ROWS * TILE_COLS * 4 atIndex:0];
+            [enc setThreadgroupMemoryLength:groups * 64 * 4 atIndex:1];
+            go(label, MTLSizeMake(m.rows / TILE_ROWS, 1, 1), MTLSizeMake(32 * groups, 1, 1), true);
+        }
     }
 
     void norm(Buf in, Buf out, Buf scale, uint T, Buf shift = {}, Buf extra = {}, Buf mix = {}) {
