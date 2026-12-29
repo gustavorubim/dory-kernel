@@ -41,10 +41,10 @@ template <typename F> FN void share(int n, F work) {
 }
 
 // ---------- number formats ----------
-// Each reads N weights at a time, and unpacks four of them. Small floats become a 32-bit float by moving their bits into
-// place. That gives the right value times a power of two, even for zero and the smallest numbers, because the GPU
-// handles 32-bit floats below 2^-126 at full speed. The inputs are multiplied by PRE first, to stay clear of that range
-// in the sums, and POST puts the size right at the end.
+// Each reads N weights at a time. Small floats become a 32-bit float by moving their bits into place: up until the sign is
+// in the top bit, and down again until the size is where it belongs, which fills the gap with copies of the sign. That gives
+// the right value times a power of two, even for zero and the smallest numbers, because the GPU handles 32-bit floats below
+// 2^-126 at full speed. PRE keeps the sums clear of that range, and POST puts the size right at the end.
 
 FN float place(uint32_t bits) { return __uint_as_float(bits); }
 
@@ -58,11 +58,7 @@ struct Nvfp4 {
     FN Nvfp4() {}
     FN Nvfp4(const void *w, const void *s, size_t i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i])) {}
     FN static float size(uint32_t b) { return place(b << 20) * 0x1p120f; }
-    FN float4 four(int j) const {
-        const uint32_t q = (j < 2 ? bits.x : bits.y) >> (j % 2 * 16);
-        return {place((q & 7) << 22 | (q & 8) << 28), place((q & 0x70) << 18 | (q & 0x80) << 24),
-                place((q & 0x700) << 14 | (q & 0x800) << 20), place((q & 0x7000) << 10 | (q & 0x8000) << 16)};
-    }
+    FN float weight(int j) const { return place(int((j < 8 ? bits.x : bits.y) << (7 - j % 8) * 4) >> 6 & 0x81c00000); }
 };
 
 struct Mxfp8 {
@@ -75,11 +71,7 @@ struct Mxfp8 {
     FN Mxfp8() {}
     FN Mxfp8(const void *w, const void *s, size_t i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i / 4])) {}
     FN static float size(uint32_t b) { return place(b << 23); }
-    FN float4 four(int j) const {
-        const uint32_t q = j ? bits.y : bits.x;
-        return {place((q & 0x7f) << 20 | (q & 0x80) << 24), place((q & 0x7f00) << 12 | (q & 0x8000) << 16),
-                place((q & 0x7f0000) << 4 | (q & 0x800000) << 8), place((q >> 4 & 0x7f00000) | (q & 0x80000000))};
-    }
+    FN float weight(int j) const { return place(int((j < 4 ? bits.x : bits.y) << (3 - j % 4) * 8) >> 4 & 0x87f00000); }
 };
 
 struct Bf16 {
@@ -89,10 +81,7 @@ struct Bf16 {
     uint4 bits;
     FN Bf16() {}
     FN Bf16(const void *w, const void *, size_t i) : bits(((const uint4 *)w)[i]) {}
-    FN float4 four(int j) const {
-        const uint32_t a = j ? bits.z : bits.x, b = j ? bits.w : bits.y;
-        return {place(a << 16), place(a & 0xffff0000), place(b << 16), place(b & 0xffff0000)};
-    }
+    FN float weight(int j) const { return place((&bits.x)[j / 2] << (1 - j % 2) * 16 & 0xffff0000); }
 };
 
 // ---------- matrix multiply ----------
@@ -140,16 +129,17 @@ template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *sh
         const float *x = op.in + size_t((top + job) / groups * NT) * op.in_stride;
         const float pre = n % across * 32 + lane() < reads ? F::PRE : 0;
         F piece[ROWS];
-        float4 in[NT][F::N / 4];
+        float in[NT][F::N];
         UNROLL for (int r = 0; r < ROWS; r++) piece[r] = F(op.w, op.s, size_t(row + r) * reads + i);
         UNROLL for (int t = 0; t < NT; t++)
-            UNROLL for (int j = 0; j < F::N / 4; j++) in[t][j] = ((const float4 *)(x + t * op.in_stride))[i * (F::N / 4) + j];
-        UNROLL for (int j = 0; j < F::N / 4; j++)
-            UNROLL for (int r = 0; r < ROWS; r++) {
-                const float4 v = piece[r].four(j);
-                UNROLL for (int t = 0; t < NT; t++)
-                    acc[t][r] += (v.x * (in[t][j].x * pre) + v.y * (in[t][j].y * pre) + v.z * (in[t][j].z * pre) + v.w * (in[t][j].w * pre)) * piece[r].scale;
+            UNROLL for (int j = 0; j < F::N; j += 4) *(float4 *)&in[t][j] = *(const float4 *)(x + t * op.in_stride + i * F::N + j);
+        UNROLL for (int r = 0; r < ROWS; r++) {
+            const float size = piece[r].scale * pre;
+            UNROLL for (int j = 0; j < F::N; j++) {
+                const float exact = piece[r].weight(j) * size;      // they have few digits
+                UNROLL for (int t = 0; t < NT; t++) acc[t][r] += exact * in[t][j];
             }
+        }
         if (n + 1 < to && (n + 1) % across) continue;
         const float mine = sums_of_lanes<SUMS>(acc[0]);
         UNROLL for (int t = 0; t < NT; t++)
@@ -226,9 +216,7 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, int tokens, float
             }
             UNROLL for (int a = 0; a < AHEAD; a++)
                 UNROLL for (int m = 0; m < 8; m++) {
-                    const float4 v = piece[a].four(m / 4);
-                    const float w = m % 4 == 0 ? v.x : m % 4 == 1 ? v.y : m % 4 == 2 ? v.z : v.w;
-                    const float exact = w * F::size((m < 4 ? s[a].x : s[a].y) >> m % 4 * 8 & 255);  // they have few digits
+                    const float exact = piece[a].weight(m) * F::size((m < 4 ? s[a].x : s[a].y) >> m % 4 * 8 & 255);
                     UNROLL for (int t = 0; t < NT; t++) acc[t][m] += exact * x[a][t];
                 }
         }
