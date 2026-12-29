@@ -212,6 +212,7 @@ struct Engine {
         rows = gpu.floats(SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
         check(cudaMallocHost((void **)&chosen, SCORED * 4));
+        if (profile) check(cudaMallocHost(&times, 4096 * 8));
         words = (const uint16_t *)w.map("model.embed_tokens.weight");
         load_layers(dir);
         record();
@@ -415,9 +416,50 @@ struct Engine {
     Pass prepare(const int *ids, int T) {
         if (pos + T > ctx) fail("context is full");
         for (int t = 0; t < T; t++) memcpy(embedded + size_t(t) * WIDTH, words + size_t(ids[t]) * WIDTH, WIDTH * 2);
-        Pass p{T, pos, ctx, 0, 0};
+        Pass p{T, pos, ctx, 0, 0, profile ? times : nullptr};
         pos += T;
         return p;
+    }
+
+    // With DORY_PROFILE set, adds up the time of each kind of operation, and prints it after every request.
+    // Operations that nobody waits for are counted with the next one that somebody does.
+    bool profile = getenv("DORY_PROFILE") != nullptr;
+    long long *times = nullptr;
+    std::map<std::string, std::pair<double, int>> spent;
+    int passes = 0;
+
+    void add_times(int first, int last) {
+        static const char *kinds[] = {"embed", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "best", "pick"};
+        static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
+        std::string label;
+        long long from = times[first];
+        for (int n = first; n < last; n++) {
+            const Op &op = ops[n];
+            label += (label.empty() ? "" : " + ") + (op.kind != MAT ? std::string(kinds[op.kind]) :
+                std::string(formats[op.format]) + " " + std::to_string(op.rows) + "x" + std::to_string(op.cols));
+            if (!op.wait && n + 1 < last) continue;
+            auto &s = spent[label];
+            s.first += double(times[n + 1] - from);
+            s.second++;
+            from = times[n + 1];
+            label.clear();
+        }
+        passes++;
+    }
+    void report() {
+        std::vector<std::pair<double, std::string>> v;
+        double total = 0;
+        for (auto &[name, s] : spent) {
+            total += s.first;
+            char line[400];
+            snprintf(line, sizeof line, "%8.0f kcycles %5d x %7.0f cycles  %s", s.first / passes / 1e3, s.second / passes, s.first / s.second, name.c_str());
+            v.push_back({s.first, line});
+        }
+        std::sort(v.rbegin(), v.rend());
+        fprintf(stderr, "%d passes of %.0f kcycles\n", passes, total / passes / 1e3);
+        for (auto &[t, line] : v) fprintf(stderr, "%5.1f%% %s\n", 100 * t / total, line.c_str());
+        spent.clear();
+        passes = 0;
     }
 
     // Reads the prompt and scores its last token.
@@ -427,13 +469,15 @@ struct Engine {
             Pass p = prepare(&prompt[at], T);
             p.score_from = T - 1;
             p.scored = 1;
-            launch(on_gpu, 0, at + T == int(prompt.size()) ? int(ops.size()) : body, p, true);
+            launch(on_gpu, ops.data(), 0, at + T == int(prompt.size()) ? int(ops.size()) : body, p, true);
+            if (profile) add_times(0, body);
         }
     }
 
     void generate(const std::vector<int> &prompt, int n) {
         reset();
         read_prompt(prompt);
+        if (profile) report();
         for (int said = 0; said < n; said++) {
             const int token = chosen[0];
             printf("{\"token\": %d}\n", token);
@@ -441,7 +485,8 @@ struct Engine {
             if (said + 1 == n) break;
             Pass p = prepare(&token, 1);
             p.scored = 1;
-            launch(on_gpu, 0, int(ops.size()), p, true);
+            launch(on_gpu, ops.data(), 0, int(ops.size()), p, true);
+            if (profile) add_times(0, int(ops.size()));
         }
     }
 
@@ -463,11 +508,11 @@ struct Engine {
         for (int at = 0, T; at < int(prompt.size()); at += T) {
             T = std::min<int>(CHUNK, int(prompt.size()) - at);
             Pass p = prepare(&prompt[at], T);
-            launch(on_gpu, 0, body, p, true);
+            launch(on_gpu, ops.data(), 0, body, p, true);
             for (; next < want.size() && want[next] < at + T; next++) {
                 p.score_from = want[next] - at;
                 p.scored = 1;
-                launch(on_gpu, body, int(ops.size()), p, true);
+                launch(on_gpu, ops.data(), body, int(ops.size()), p, true);
                 write(f, logits, VOCAB);
             }
         }
@@ -480,7 +525,7 @@ struct Engine {
         const Pass p = prepare(prompt.data(), int(prompt.size()));
         int from = 0;
         for (auto &[name, m] : marks) {
-            launch(on_gpu, from, m.first, p, true);
+            launch(on_gpu, ops.data(), from, m.first, p, true);
             from = m.first;
             FILE *f = create(dir + "/" + name + ".f32");
             write(f, m.second, prompt.size() * WIDTH);
@@ -508,6 +553,7 @@ int main(int argc, char **argv) {
         else if (op == "logits") engine.write_logits(prompt, r["positions"].ints(), r["out"].text);
         else if (op == "trace") engine.trace(prompt, r["dir"].text);
         else fail("unknown op");
+        if (engine.profile) engine.report();
         puts("{\"done\": true}");
         fflush(stdout);
     }

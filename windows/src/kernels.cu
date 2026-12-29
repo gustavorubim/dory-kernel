@@ -286,12 +286,29 @@ FN void pick(const Op &op, int tokens) {
 }
 
 // ---------- running a list of operations ----------
+// One launch works through the whole list, because launching is slow on Windows. A block stays on every core, and after
+// an operation that others depend on, the blocks wait for each other. All of them must be on the GPU at once, so there
+// can never be more blocks than cores.
+
+// Every block adds 1 to the counter and waits until all have. The acquire also empties the core's L1 cache, which does
+// not notice what other cores write.
+FN void meet(uint32_t *counter, uint32_t &target) {
+    target += gridDim.x;
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        __nv_atomic_fetch_add(counter, 1u, __NV_ATOMIC_ACQ_REL, __NV_THREAD_SCOPE_DEVICE);
+        while (int(__nv_atomic_load_n(counter, __NV_ATOMIC_ACQUIRE, __NV_THREAD_SCOPE_DEVICE) - target) < 0) {}
+    }
+    __syncthreads();
+}
 
 // The registers of a core are shared by its threads: 1024 of them get 64 each, 512 get 128. Launch bounds make the
 // compiler keep to that. Unpacking weights for four tokens at once needs the larger share.
 template <int NT> constexpr int threads = NT == 1 ? 1024 : 512;
 
-template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p) {
+template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
+    const bool timing = p.times && !blockIdx.x && !threadIdx.x;
+    if (timing) p.times[first] = clock64();
     __shared__ float shared[threads<NT> * 4 + threads<NT> / 32 * 2];
     for (int n = first; n < last; n++) {
         const Op &op = ops[n];
@@ -318,6 +335,8 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
         case BEST: best(op, tokens); break;
         case PICK: pick(op, tokens); break;
         }
+        if (op.wait && n + 1 < last) meet(counter, count);
+        if (timing) p.times[n + 1] = clock64();
     }
 }
 
@@ -327,12 +346,13 @@ static void check(cudaError_t e) {
     exit(1);
 }
 
-void launch(const Op *ops, int first, int last, const Pass &p, bool finish) {
+void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p, bool finish) {
     static const int cores = [] { int n; check(cudaDeviceGetAttribute(&n, cudaDevAttrMultiProcessorCount, 0)); return n; }();
-    for (int i = first; i < last; i++) {
-        if (p.tokens == 1) run<1><<<cores, (threads<1>)>>>(ops, i, i + 1, p);
-        else run<4><<<cores, (threads<4>)>>>(ops, i, i + 1, p);
-    }
+    static uint32_t *const counter = [] { uint32_t *c; check(cudaMalloc(&c, 4)); check(cudaMemset(c, 0, 4)); return c; }();
+    static uint32_t count = 0;      // what the counter will be when this launch starts
+    if (p.tokens == 1) run<1><<<cores, (threads<1>)>>>(on_gpu, first, last, p, counter, count);
+    else run<4><<<cores, (threads<4>)>>>(on_gpu, first, last, p, counter, count);
+    for (int n = first; n + 1 < last; n++) count += ops[n].wait * cores;
     check(cudaGetLastError());
     if (finish) check(cudaDeviceSynchronize());
 }

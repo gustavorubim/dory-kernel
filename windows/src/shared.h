@@ -43,9 +43,10 @@ struct Op {
 struct Pass {
     int tokens, pos, ctx;
     int score_from, scored; // which tokens to score
+    long long *times;       // when profiling: a core's clock at the start and after each operation
 };
 
 struct Best { float score; int token; };
 
-// Runs operations first to last-1 on the GPU.
-void launch(const Op *ops, int first, int last, const Pass &pass, bool finish);
+// Runs operations first to last-1 on the GPU, which has its own copy of the list.
+void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pass, bool finish);
