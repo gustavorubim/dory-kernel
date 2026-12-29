@@ -17,11 +17,13 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | ⬜ A7 | **Split the big kernel** into a few, launched one behind the other, so that the compiler can fit each to its work. | 010 did it for the last steps: free, and it undid a 20% slowdown elsewhere | |
 | 🔴 A8 | **Ask for the next weights before waiting.** Memory has nothing to do for about 17% of a pass, while the cores wait or do small steps. | 016: 1 word 1.6% faster, 4 words 3% slower. The small steps wait for memory themselves, and the requests stand in their way | |
 | ⬜ A9 | **Faster small steps when writing:** GDP reads 4 numbers at a time, every core does its own norm so that nobody waits for it, and the two adapter matrices in one go. | Decode up to x1.04 | |
-| ⬜ A10 | **A shorter gap between passes.** Measured after 015: of about 12 ms per pass, the CPU spends 0.065 ms on launching, 0.066 ms on handing out words and 0.009 ms on the rest. It could hand out the words while the next pass runs. | Up to +1% | |
-| ⬜ A11 | **Fetch the description of the next operation early.** All cores wait for memory about 500 times per pass, only to learn what to do next. | Measured: decode +1.9%. Printing words while the next pass runs: +0.3% | |
+| ⬜ A10 | **A shorter gap between passes.** The CPU prints words while the next pass runs since 017. What is left of about 11.5 ms: launching 0.045 ms and choosing the exact words 0.049 ms. That is not arithmetic: vector instructions changed nothing. The rows of the output head come from a file in memory, and the CPU waits for them. It could load the rows of the likely words while the card works. | Up to +0.4% | |
+| 🟢 A11 | **Fetch the description of the next operation early.** | 017: +1.9% alone, almost nothing on top of A14 | |
 | 🔴 A12 | **Read the weights in another order**, so that memory opens fewer rows. | Five orders in a small test, all 447 to 463 GB/s of the 504 on paper. Nothing to gain | |
-| ⬜ A13 | **A smaller program.** The kernel for 4 words is 158 KB. Making it 41 KB longer with code that never runs costs 1.3%, so the instruction cache seems too small for it. | Unknown, test it | |
-| ⬜ A14 | **Add up many sums at once.** 16 sums over 32 lanes take 80 exchanges one by one, or 16 if each lane passes on the half that it won't get. | Unknown, test it | |
+| 🟢 A13 | **A smaller program.** The kernel for 4 words went from 158 to 137 KB. | 017: almost nothing on top of A14 | |
+| 🟢 A14 | **Add up many sums at once.** 16 sums over 32 lanes take 80 exchanges one by one, or 16 if each lane passes on the half that it won't get. | 017: most of its +3.9% | |
+| ⬜ A16 | **Warps take pieces when they are free.** Every large matrix loses about 15,000 cycles, whatever its size. A warp has a fixed list of about 12 pieces, and memory answers some warps later than others, so a core waits for its slowest warp. | Up to +3%: waiting for the slowest core takes 6% of a pass | |
+| 🔴 A17 | **24 warps per core instead of 16** for four words, so that the small matrices divide evenly. | Tried: every operation got slower, the pass by 5%. Fewer registers per warp, and memory was already asked for more than it can deliver | |
 | 🔴 A15 | **No separate norm:** the adapter's first matrix normalizes its own input. | Tried: right, but 4.4% slower. It doubled the size of the program | |
 
 ## B. Read less per token
