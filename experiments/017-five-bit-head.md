@@ -41,3 +41,13 @@ One more bit halves the limit, and the number of words left falls much faster th
 
 "Clear" follows from the arithmetic: what a rounded row lost adds up like noise, to about its limit divided by the square root of 3072, so 1/55. A lead of a tenth of the limit is more than five times that.
 
+**Attempt 2: merged at +5.9%, 5 of 5 rounds.** Decode 45.19 → 46.77 tok/s, prefill unchanged, memory 2.964 → 2.830 GB, score 4.45.
+
+**Was the prediction right?** Yes: +5.7% predicted, +5.9% measured. The parts were x1.035 for decode (predicted x1.037 less 0.6% for the disk) and x1.024 for memory (predicted x1.025).
+
+**Learned:**
+- **A bound gets better much faster than the copy gets bigger.** From 4 to 5 bits the copy grows by 23%, the limit halves, and the words left to check fall from hundreds to one. 009 failed on exactly this: its copy was too rough, not too big.
+- **Four tokens at once can run out of registers.** My first kernel held a whole block of 32 weights and took 4.83 ms for four tokens. Holding half a block took 2.97 ms.
+- **Pack bits so that one mask unpacks several weights.** Four neighbouring weights sit in four different bytes of a word, so one shift and one mask on that word unpack all four.
+- **Scattered data costs one read per place.** The exact scales were in a file of their own, so each exact row needed two reads from disk. Moving them into spare bits of the copy's scale bytes made it one.
+- **Starting early has a price too.** Beginning the next pass before the check is done hides the check, but a wrong start costs 37 ms and a check 0.3 ms. So it only pays if it is wrong less than once in a hundred times.
