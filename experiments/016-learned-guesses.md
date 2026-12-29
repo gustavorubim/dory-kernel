@@ -45,3 +45,20 @@ The benchmark was in view while I compared these, but the choices rest on the an
 
 ## Result
 
+**Verdict:** merge · +6.9% score, won 5 of 5 rounds (on battery) · decode 42.3 → 45.2 tok/s, prefill unchanged, memory +10 MB, answers identical
+
+**Was the prediction right?** Too high: x1.10 predicted, x1.070 measured for decode. The judge asks for 96 tokens per answer, and I had simulated and measured with 128. Repeating my own test with both lengths settles it:
+
+| Tokens per answer | All | chat | code | math | long |
+|---|---|---|---|---|---|
+| 96 (as the judge) | x1.074 | x1.03 | x1.06 | x1.13 | x1.08 |
+| 128 | x1.104 | x1.03 | x1.14 | x1.12 | x1.15 |
+
+The model opens its answers with stock phrases, and the table of 014 already guessed those. The network pulls ahead once the real content starts, so longer answers gain more than the official number says.
+
+**Learned:**
+- The best input for a guesser was already lying in memory. The model's last hidden state knows far more about the next words than the last two words do: 37% right instead of 21%.
+- Begin from what the model knows. Starting the network from the model's own word vectors was worth more than any other choice. From random numbers it lost over half of its gain on the holdout.
+- Give every guess a price. Because each guess comes with its chance of being right, the engine can weigh it against the milliseconds it costs, and choose not to guess.
+- Measure with the judge's settings. I wrote that down in 008 and still used the wrong answer length here.
+- Time code where it really runs. A separate test program said a guess costs 1.75 ms. It slept between calls, so the processor had slowed down. In the engine it is 0.27 ms.
