@@ -18,6 +18,7 @@
 
 #include "json.h"
 #include "shared.h"
+#include <io.h>
 
 constexpr int kLayers = 52, kInput = 14, kLoop = 24;
 constexpr int kPeek = 44;       // the guesser reads the state after this layer, the one after the last loop and the final one
@@ -118,10 +119,12 @@ struct Weights {
         if (fread(b.data(), 1, b.size(), files[x.file]) != b.size()) fail("cannot read " + name);
         return b;
     }
-    void read(const std::string &name, size_t from, void *to, size_t size) const {
-        const Tensor &x = get(name);
-        _fseeki64(files[x.file], x.off + from, SEEK_SET);
-        if (fread(to, 1, size, files[x.file]) != size) fail("cannot read " + name);
+    // A small part, straight from Windows: half the time of fseek and fread.
+    void read(const Tensor &x, size_t from, void *to, size_t size) const {
+        OVERLAPPED at{};
+        at.Offset = DWORD(x.off + from); at.OffsetHigh = DWORD((x.off + from) >> 32);
+        DWORD got;
+        if (!ReadFile(HANDLE(_get_osfhandle(_fileno(files[x.file]))), to, DWORD(size), &got, &at) || got != size) fail("cannot read a row");
     }
     const void *load(const std::string &name) const {
         const Bytes b = read(name);
@@ -224,6 +227,7 @@ struct Engine {
     const uint16_t *words;                                  // the embedding table, in a mapped file
     uint16_t *embedded;                                     // the rows of this pass, where the GPU can read them
     int cores;
+    float *seen;                                            // the last hidden states, where the CPU can read them
     Rivals *rivals;                                         // the words that could have the highest score, where the CPU can read them
     float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
     unsigned char *live;                                    // which outputs of the MLP's first matrix are not zero
@@ -246,6 +250,7 @@ struct Engine {
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
         check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
         partial = gpu.floats(size_t(cores) * SCORED * WIDTH);
+        check(cudaMallocHost(&seen, SCORED * WIDTH * 4));
         check(cudaMallocHost(&rivals, SCORED * cores * sizeof(Rivals)));
         if (profile) check(cudaMallocHost(&times, 4096 * 8));
         words = (const uint16_t *)w.map("model.embed_tokens.weight");
@@ -522,16 +527,19 @@ struct Engine {
         }
         body = int(ops.size());
         const float *last_norm = gpu.upload(w.vec("model.norm_f.weight"));
-        add(NORM, state, rows).mul = last_norm;
+        float *spread = gpu.floats(SCORED * WIDTH);     // the same in another order
+        Op &norm = add(NORM, state, rows);
+        norm.mul = last_norm; norm.state = spread;
         auto guess = [&](int step) { Op &op = add(GUESS, nullptr, nullptr); op.w = guesser_on_gpu; op.rows = step; };
         together([&] {
             guess(0);
             Op &op = add(HEAD, rows, logits);
-            op.state = (void *)guesser.best;
-            rough_head(op);
+            op.in2 = spread; op.state = (void *)guesser.best;
+            op.w = rough_head();
         });
         together([&] {
-            add(RIVALS, logits, rivals).state = (void *)guesser.best;
+            Op &op = add(RIVALS, logits, rivals);
+            op.in2 = rows; op.kept = seen; op.state = (void *)guesser.best;
             guess(1);
         });
         for (int i = 2; i <= GUESSES; i++) guess(i);
@@ -544,57 +552,70 @@ struct Engine {
 
     // ----- the output head -----
 
-    void rough_head(Op &op) {
+    const Rough *rough_head() {
         const size_t blocks = size_t(VOCAB) * (WIDTH / 32);
         if (w.shape("lm_head").format != MXFP8) fail("unexpected format of the output head");
         void *exact = w.lend("lm_head.weight"), *scale = w.lend("lm_head.weight_scale");
-        char *high = gpu.take(blocks * 20), *steps = gpu.take(blocks);
-        op.w = high; op.s = steps;
-        op.scale = round_head(exact, scale, high, high + blocks * 16, steps);
+        Rough r;
+        r.high = (uint4 *)gpu.take(blocks * 16); r.low = (unsigned *)gpu.take(blocks * 4);
+        r.steps = (unsigned char *)gpu.take(blocks); r.lost = gpu.floats(VOCAB);
+        round_head(exact, scale, r);
         check(cudaFree(exact));
         check(cudaFree(scale));
+        Rough *p = (Rough *)gpu.take(sizeof r);
+        check(cudaMemcpy(p, &r, sizeof r, cudaMemcpyHostToDevice));
+        return p;
     }
 
-    // The word with the highest score. If the rough copy leaves several, their exact scores decide. Those need a few rows of
-    // the model file, which are read and not mapped, because mapped pages stay in memory.
+    // The word with the highest exact score. The GPU lists all words that could reach a certain bar. If the winner of the
+    // list does, no other word can beat it. If it doesn't, or the list was too long, look at all words.
     int best(int scored) const {
+        const Rivals *r = rivals + scored * cores;
+        const float *x = seen + scored * WIDTH;
         std::vector<Best> words;
+        bool all = true;
         for (int i = 0; i < cores; i++) {
-            const Rivals &r = rivals[scored * cores + i];
-            if (r.count > int(std::size(r.word))) {     // too many to list, so look at all words
-                Vec all(VOCAB);
-                check(cudaMemcpy(all.data(), logits + size_t(scored) * VOCAB, VOCAB * 4, cudaMemcpyDeviceToHost));
-                words.clear();
-                for (int t = 0; t < VOCAB; t++) words.push_back({all[t], t});
-                break;
-            }
-            words.insert(words.end(), r.word, r.word + r.count);
+            words.insert(words.end(), r[i].word, r[i].word + std::min(r[i].count, int(std::size(r[i].word))));
+            all &= r[i].count <= int(std::size(r[i].word));
         }
-        if (words.size() == 1) return words[0].token;
-        std::sort(words.begin(), words.end(), [](const Best &a, const Best &b) { return a.score > b.score; });
-        Vec x(WIDTH);
-        check(cudaMemcpy(x.data(), rows + scored * WIDTH, WIDTH * 4, cudaMemcpyDeviceToHost));
-        Best top = {-INFINITY, 0};
-        for (const Best &b : words) {
-            if (b.score < top.score) break;             // nor can any of the words after it win
-            const float exact = exact_score(b.token, x);
-            if (exact > top.score || (exact == top.score && b.token < top.token)) top = {exact, b.token};
+        Best top = winner(words, x);
+        if (!all || top.score < r->bar) {
+            Vec most(VOCAB);
+            check(cudaMemcpy(most.data(), logits + size_t(scored) * VOCAB, VOCAB * 4, cudaMemcpyDeviceToHost));
+            words.clear();
+            for (int t = 0; t < VOCAB; t++) if (most[t] >= top.score) words.push_back({most[t], t});
+            top = winner(words, x);
         }
         return top.token;
     }
 
-    float exact_score(int token, const Vec &x) const {
-        static const Vec value = [] { Vec v(256); for (int i = 0; i < 256; i++) v[i] = e4m3(uint8_t(i)); return v; }();
-        uint8_t row[WIDTH], scale[WIDTH / 32];
-        w.read("lm_head.weight", size_t(token) * sizeof row, row, sizeof row);
-        w.read("lm_head.weight_scale", size_t(token) * sizeof scale, scale, sizeof scale);
-        double sum = 0;
-        for (int b = 0; b < WIDTH / 32; b++) {
-            float part = 0;
-            for (int c = b * 32; c < b * 32 + 32; c++) part += value[row[c]] * x[c];
-            sum += part * ldexpf(1, scale[b] - 127);
+    // Takes the words in the order of the highest score they could have, so that it can stop early.
+    Best winner(std::vector<Best> &words, const float *x) const {
+        std::sort(words.begin(), words.end(), [](const Best &a, const Best &b) { return a.score > b.score; });
+        Best top = {-INFINITY, 0};
+        for (const Best &b : words) {
+            if (b.score < top.score) break;
+            const float exact = exact_score(b.token, x);
+            if (exact > top.score || (exact == top.score && b.token < top.token)) top = {exact, b.token};
         }
-        return float(sum);
+        return top;
+    }
+
+    // The rows are read from the model file and not mapped, because mapped pages would stay in memory.
+    float exact_score(int token, const float *x) const {
+        static const Vec value = [] { Vec v(256); for (int i = 0; i < 256; i++) v[i] = e4m3(uint8_t(i)); return v; }();
+        static const Tensor &weights = w.get("lm_head.weight"), &scales = w.get("lm_head.weight_scale");
+        uint8_t row[WIDTH], scale[WIDTH / 32];
+        w.read(weights, size_t(token) * sizeof row, row, sizeof row);
+        w.read(scales, size_t(token) * sizeof scale, scale, sizeof scale);
+        float sum = 0;
+        for (int b = 0; b < WIDTH / 32; b++) {
+            float part[4] = {0, 0, 0, 0};       // four sums, so that the CPU need not wait for each addition
+            for (int c = b * 32; c < b * 32 + 32; c += 4)
+                for (int k = 0; k < 4; k++) part[k] += value[row[c + k]] * x[c + k];
+            sum += (part[0] + part[1] + part[2] + part[3]) * from_bits(uint32_t(scale[b]) << 23);
+        }
+        return sum;
     }
 
     // ----- running -----

@@ -66,8 +66,8 @@ struct Pass {
 struct Best { float score; int token; };
 
 // The output head finds the highest score with a rough copy of its weights, see round_head(). These are the words of one
-// core that could still win, with the highest score that each could have.
-struct Rivals { int count, unused; Best word[15]; };
+// core that could reach the bar, with the highest score that each could have.
+struct Rivals { int count; float bar; Best word[15]; };
 
 // A tiny network that guesses the next words from the model's hidden states h. mac/src/train_guesser.py made its weights.
 //   a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)
@@ -93,6 +93,9 @@ void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pa
 // are neighbours, because the tensor cores take them together.
 void turn(Format format, int rows, int cols, const void *w, const void *s, void *w_out, void *s_out);
 
-// Makes the rough copy: 5 bits per weight, the upper 4 in `high` and the lowest in `low`, and a step for every 32 weights.
-// Returns the factor that all steps have in common.
-float round_head(const void *w, const void *s, void *high, void *low, void *steps);
+// The rough copy has 5 bits per weight, the upper 4 in `high` and the lowest in `low`, and a step for every 32 weights.
+// `lost` is the length of each row's rounding errors. The error of a score is the product of those errors and x, so it
+// can't be larger than lost * |x|. SLACK is far more than the rounding of the sums themselves can add.
+struct Rough { uint4 *high; unsigned *low; unsigned char *steps; float *lost, scale; };
+constexpr float SLACK = 0.005f;
+void round_head(const void *w, const void *s, Rough &rough);        // fills in all of it, except for the addresses
