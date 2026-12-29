@@ -9,6 +9,13 @@
 //
 // With --block 1 it guesses all words at once, like DFlash: word i has a = V h + E[w] + P[i], and doesn't know the guesses
 // before it. With --block 2, like DFlash 2, z also gets A E[guess before], so that the words fit together.
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#undef IN
+#undef OUT
+#undef far
+#undef near
 #include <cuda_runtime.h>
 #include <algorithm>
 #include <chrono>
@@ -189,7 +196,7 @@ __global__ void attend_back_kv(float *dk, float *dv, const float *S, const float
 }
 // The loss, and its gradient in place of the scores. guess: the best word. sure: its share of the odds.
 // The right answer is partly the word that the model chose, and partly all words by the model's own odds.
-__global__ void judge(float *x, int cols, const int *want, const float *weight, float *loss, int *guess, float *sure, const float *odds, float mix) {
+__global__ void judge(float *x, int cols, const int *want, const float *weight, float *loss, int *guess, float *sure, const float *odds, float mix, float tv, bool hard) {
     __shared__ float tops[8], sums[8]; __shared__ int at[8];
     x += size_t(blockIdx.x) * cols;
     float top = -1e30f, sum = 0;
@@ -209,15 +216,37 @@ __global__ void judge(float *x, int cols, const int *want, const float *weight, 
     const float how = w < 0 ? 0 : weight[blockIdx.x];
     if (threadIdx.x == 0) { loss[blockIdx.x] = w < 0 ? 0 : how * (top + logf(sum) - x[w]); guess[blockIdx.x] = best; sure[blockIdx.x] = 1 / sum; }
     __syncthreads();
-    if (how == 0) mix = 0;
+    if (how == 0) mix = tv = 0;
     else odds += size_t(blockIdx.x) * cols;         // the caller has moved it to the right token
-    for (int i = threadIdx.x; i < cols; i += 256) x[i] = how * (expf(x[i] - top) / sum - (1 - mix) * (i == w) - (mix > 0 ? mix * odds[i] : 0));
+    // DSpark's loss, the sum of |ours - the model's|: twice the chance that a guess drawn from our odds is refused.
+    // hard: the model always takes its best word, so its odds are 1 for that word.
+    float balance = 0, apart = 0;
+    auto side = [&](int i, float q) { const float p = hard ? float(i == w) : odds[i]; return q > p ? 1.f : -1.f; };
+    if (tv > 0) {
+        for (int i = threadIdx.x; i < cols; i += 256) { const float q = expf(x[i] - top) / sum; const float g = side(i, q); balance += q * g; apart += g * (q - (hard ? float(i == w) : odds[i])); }
+        balance = sum_lanes(balance);
+        if (lane() == 0) sums[warp()] = balance;
+        __syncthreads();
+        balance = 0;
+        for (int j = 0; j < 8; j++) balance += sums[j];
+        apart = sum_lanes(apart);
+        __syncthreads();
+        if (lane() == 0) sums[warp()] = apart;
+        __syncthreads();
+        apart = 0;
+        for (int j = 0; j < 8; j++) apart += sums[j];
+        if (threadIdx.x == 0) loss[blockIdx.x] = (1 - tv) * loss[blockIdx.x] + tv * how * apart;
+    }
+    for (int i = threadIdx.x; i < cols; i += 256) {
+        const float q = expf(x[i] - top) / sum, away = tv > 0 ? tv * q * (side(i, q) - balance) : 0;
+        x[i] = how * ((1 - tv) * (q - (1 - mix) * (i == w) - (mix > 0 ? mix * odds[i] : 0)) + away);
+    }
 }
-__global__ void soften(float *x, int cols) {        // softmax in place
+__global__ void soften(float *x, int cols, float sharp) {        // softmax in place
     __shared__ float some[8];
     x += size_t(blockIdx.x) * cols;
     float top = -1e30f, sum = 0;
-    for (int i = threadIdx.x; i < cols; i += 256) top = fmaxf(top, x[i]);
+    for (int i = threadIdx.x; i < cols; i += 256) { x[i] *= sharp; top = fmaxf(top, x[i]); }
     for (int k = 16; k; k /= 2) top = fmaxf(top, __shfl_xor_sync(~0u, top, k));
     if (lane() == 0) some[warp()] = top;
     __syncthreads();
@@ -268,7 +297,7 @@ static void back(float *dx, const float *dy, const float *x, const Weights &w) {
     mul(w.g, t1, t2, w.rows, w.cols, N, true);
 }
 
-struct Text { size_t at; int n, prompt; const int *ids; };
+struct Text { const signed char *states; int n, prompt; const int *ids; bool packed; };        // packed: two numbers in a byte, see fill
 
 int main(int argc, char **argv) {
     std::map<std::string, std::string> opt;
@@ -276,7 +305,10 @@ int main(int argc, char **argv) {
     auto number = [&](const char *name, double otherwise) { return opt.count(name) ? std::stod(opt[name]) : otherwise; };
     const std::string data = opt["--data"], init = opt["--init"], out = opt["--out"];
     const bool attention = number("--attention", 1);
-    const int block = int(number("--block", 0));
+    // block: 0 one word at a time, 1 DFlash (all words at once), 2 DFlash 2 (then a small step that knows the word before),
+    // 3 DSpark (the same, with tables of its own).
+    const int block = int(number("--block", 0)), layers = int(number("--layers", 1));
+    const float tv = float(number("--tv", 0)), sharp = float(number("--sharp", 1));    // the share of DSpark's loss; sharp 0: only the model's best word counts
     double top_rate = number("--rate", 1e-3);
     const int depths = int(number("--depths", 7));       // which hidden states to use, a bit for each
     const double seconds = number("--seconds", 60), every = number("--every", 500), decay = number("--decay", 0.02);
@@ -287,6 +319,15 @@ int main(int argc, char **argv) {
         for (size_t at = 0; at < b.size();) at += fread(&b[at], 1, std::min<size_t>(b.size() - at, 1 << 30), f);
         fclose(f); return b;
     };
+    auto map_file = [](const std::string &path, size_t &bytes) {
+        HANDLE f = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        LARGE_INTEGER size;
+        if (f == INVALID_HANDLE_VALUE || !GetFileSizeEx(f, &size)) { fprintf(stderr, "no %s\n", path.c_str()); exit(1); }
+        bytes = size_t(size.QuadPart);
+        const void *p = MapViewOfFile(CreateFileMappingA(f, nullptr, PAGE_READONLY, 0, 0, nullptr), FILE_MAP_READ, 0, 0, 0);
+        if (!p) { fprintf(stderr, "cannot map %s\n", path.c_str()); exit(1); }
+        return (const signed char *)p;
+    };
     // init: int32 words, padded, then the token of each row, E, U
     const std::vector<char> start = read_all(init);
     const int words = ((int *)start.data())[0], padded = ((int *)start.data())[1];
@@ -295,24 +336,41 @@ int main(int argc, char **argv) {
     const float *H0 = U0 + size_t(padded) * DIM;        // the model's own output head for these words
     std::vector<int> row(131072, -1);
     for (int i = 0; i < words; i++) row[known[i]] = i;
-    const std::vector<char> tokens = read_all(data + ".tokens"), states = read_all(data + ".states");
+    // Several sets of texts, with commas between them. All texts that test the drafter come from the first one, so that results
+    // can be compared. The states stay on the disk, and Windows keeps in memory what fits.
     std::vector<Text> texts, held, final_texts;
-    size_t at = 0, total = 0;
-    for (const int *p = (int *)tokens.data(), *end = p + tokens.size() / 4; p + 2 < end; p += 2 + p[0]) {
-        Text t{at, p[0] - 1, p[1], p + 2};        // n: tokens with hidden states
-        at += t.n;
-        if (at * IN > states.size()) break;
-        if (t.n - t.prompt < 8 || t.n > LONGEST) continue;
-        const size_t which = (texts.size() + held.size() + final_texts.size()) % 50;
-        (which == 0 ? held : which == 25 ? final_texts : texts).push_back(t);      // held decides when to stop, final_texts only gives the result
-        total += t.n;
+    std::vector<std::vector<char>> all_tokens;
+    size_t total = 0, count = 0;
+    for (size_t from = 0, set = 0; from < data.size(); set++) {
+        const size_t to = std::min(data.find(',', from), data.size());
+        const std::string name = data.substr(from, to - from);
+        from = to + 1;
+        all_tokens.push_back(read_all(name + ".tokens"));
+        size_t bytes = 0, at = 0;
+        FILE *halves = fopen((name + ".states4").c_str(), "rb");
+        const bool packed = halves;
+        if (halves) fclose(halves);
+        const size_t per_token = packed ? IN / 2 : IN;
+        const signed char *states = map_file(name + (packed ? ".states4" : ".states"), bytes);
+        const std::vector<char> &tokens = all_tokens.back();
+        for (const int *p = (int *)tokens.data(), *end = p + tokens.size() / 4; p + 2 < end; p += 2 + p[0]) {
+            if (p + 2 + p[0] > end) break;
+            Text t{states + at * per_token, p[0] - 1, p[1], p + 2, packed};        // n: tokens with hidden states
+            at += t.n;
+            if (at * per_token > bytes) break;
+            if (t.n - t.prompt < 8 || t.n > LONGEST) continue;
+            const size_t which = set ? 1 : count++ % 50;
+            (which == 0 ? held : which == 25 ? final_texts : texts).push_back(t);      // held decides when to stop, final_texts only gives the result
+            total += t.n;
+        }
     }
     if (opt.count("--most") && texts.size() > number("--most", 0)) texts.resize(size_t(number("--most", 0)));
     printf("%zu texts to learn from, %zu to decide when to stop, %zu for the result, %zu tokens, %d words\n", texts.size(), held.size(), final_texts.size(), total, words);
 
-    std::mt19937 dice(1);
+    const uint32_t seed = uint32_t(number("--seed", 1));       // another one gives other starting numbers, another order and other gaps
+    std::mt19937 dice(seed);
     std::vector<Weights> all;
-    all.reserve(20);
+    all.reserve(40);
     auto weights = [&](const char *name, int rows, int cols, float size, const float *from = nullptr) -> Weights & {
         Weights w{name, rows, cols, room<float>(size_t(rows) * cols), room<float>(size_t(rows) * cols), room<float>(size_t(rows) * cols), room<float>(size_t(rows) * cols)};
         std::vector<float> v(w.size());
@@ -326,14 +384,27 @@ int main(int argc, char **argv) {
     Weights &V = weights("V", DIM, IN, 1 / sqrtf(IN)), &E = weights("E", padded, DIM, 0, E0), &U = weights("U", padded, DIM, 0, U0);
     Weights &A = weights("A", DIM, DIM, unit), &C = weights("C", FF, DIM, unit), &D = weights("D", DIM, FF, 0);
     Weights &Q = weights("Q", DIM, DIM, unit), &K = weights("K", DIM, DIM, unit), &X = weights("X", DIM, DIM, unit), &O = weights("O", DIM, DIM, 0), &P = weights("P", WORDS, DIM, unit);
+    struct Layer { Weights *C, *D, *Q, *K, *X, *O; float *k, *v, *dk, *dv; };
+    std::vector<Layer> net = {{&C, &D, &Q, &K, &X, &O}};
+    for (int l = 1; l < layers; l++) {
+        auto of = [&](const char *name, int rows, int cols, float size) { return &weights((name + std::to_string(l)).c_str(), rows, cols, size); };
+        Layer y; y.C = of("C", FF, DIM, unit); y.D = of("D", DIM, FF, 0); y.Q = of("Q", DIM, DIM, unit); y.K = of("K", DIM, DIM, unit); y.X = of("X", DIM, DIM, unit); y.O = of("O", DIM, DIM, 0);
+        net.push_back(y);
+    }
+    Weights *M1 = block == 3 ? &weights("M1", padded, DIM, unit) : nullptr, *M2 = block == 3 ? &weights("M2", padded, DIM, 0) : nullptr;
 
     t1 = room<uint16_t>(size_t(std::max<int>(N, FF)) * padded); t2 = room<uint16_t>(size_t(std::max<int>(padded, IN)) * std::max<int>(N, FF));
     uint16_t *h = room<uint16_t>(size_t(N) * IN), *h_turned = room<uint16_t>(size_t(N) * IN);
     signed char *h8 = room<signed char>(size_t(N) * IN);
     auto wide = [&](int cols = DIM) { return room<float>(size_t(N) * cols); };
-    struct Step { float *a, *n1, *s1, *q, *o, *P, *b, *n2, *s2, *u, *z, *n3, *s3, *e; } s[WORDS];
-    for (Step &x : s) x = {wide(), wide(), wide(1), wide(), wide(), room<float>(size_t(N) * HEADS * LONGEST), wide(), wide(), wide(1), wide(FF), wide(), wide(), wide(1), wide()};
-    float *k = wide(), *v = wide(), *dk = wide(), *dv = wide(), *scores = wide(padded), *dz = wide(), *dn = wide(), *db = wide(), *da = wide(), *du = wide(FF), *dO = wide(), *dq = wide(), *S = room<float>(size_t(N) * HEADS * LONGEST);
+    struct Inner { float *n1, *s1, *q, *o, *P, *n2, *s2, *u; };
+    struct Step { std::vector<Inner> in; float *a, *z, *n3, *s3, *e; } s[WORDS];
+    for (Step &x : s) {
+        for (int l = 0; l < layers; l++) x.in.push_back({wide(), wide(1), wide(), wide(), room<float>(size_t(N) * HEADS * LONGEST), wide(), wide(1), wide(FF)});
+        x.a = wide(); x.z = wide(); x.n3 = wide(); x.s3 = wide(1); x.e = wide();
+    }
+    for (Layer &y : net) { y.k = wide(); y.v = wide(); y.dk = wide(); y.dv = wide(); }
+    float *scores = wide(padded), *dz = wide(), *dn = wide(), *db = wide(), *da = wide(), *du = wide(FF), *dO = wide(), *dq = wide(), *dnotes = wide(), *S = room<float>(size_t(N) * HEADS * LONGEST);
     uint16_t *head = room<uint16_t>(size_t(padded) * 3072), *last = room<uint16_t>(size_t(N) * 3072);
     { float *f = room<float>(size_t(padded) * 3072); check(cudaMemcpy(f, H0, size_t(padded) * 3072 * 4, cudaMemcpyHostToDevice)); narrower(head, f, size_t(padded) * 3072); check(cudaDeviceSynchronize()); check(cudaFree(f)); }
     float *odds = room<float>(size_t(N + WORDS + 1) * padded);
@@ -366,7 +437,13 @@ int main(int argc, char **argv) {
             const Text &t = from[next];
             const int take = std::min(t.n, N - n);
             if (take < t.n && n) break;
-            memcpy(b.h + size_t(n) * IN, states.data() + t.at * IN, size_t(take) * IN);
+            if (t.packed) {     // 15 levels, 7/16 apart
+                static const std::vector<uint16_t> pair = [] { std::vector<uint16_t> v(256); for (int i = 0; i < 256; i++) v[i] = uint16_t(uint8_t(((i & 15) - 8) * 7) | uint8_t(((i >> 4) - 8) * 7) << 8); return v; }();
+                uint16_t *to = (uint16_t *)(b.h + size_t(n) * IN);
+                const uint8_t *from = (const uint8_t *)t.states;
+                for (size_t i = 0; i < size_t(take) * IN / 2; i++) to[i] = pair[from[i]];
+            }
+            else memcpy(b.h + size_t(n) * IN, t.states, size_t(take) * IN);
             for (int d = 0; d < 3; d++) if (!(depths >> d & 1)) for (int i = 0; i < take; i++) memset(b.h + size_t(n + i) * IN + d * 3072, 0, 3072);
             for (int i = 0; i < take; i++) {
                 b.first[n + i] = n;
@@ -395,8 +472,8 @@ int main(int argc, char **argv) {
         mul(s[0].a, h, t2, N, DIM, IN, false);
         const float leave = learn ? dropped : 0, leave_in = learn ? dropped_in : 0, teach = learn ? mix : 0;
         if (leave_in) ALL(drop, wideN)(s[0].a, wideN, leave_in, seed);
-        if (teach) { ALL(first_state, size_t(N) * 3072)(last, h); mul(odds, last, head, N, padded, 3072, false); RUN(soften, N, 256)(odds, padded); }
-        if (learn) { zero(dk, wideN); zero(dv, wideN); }
+        if (teach || (tv && learn && sharp)) { ALL(first_state, size_t(N) * 3072)(last, h); mul(odds, last, head, N, padded, 3072, false); RUN(soften, N, 256)(odds, padded, sharp ? sharp : 1); }
+        if (learn) { for (Layer &y : net) { zero(y.dk, wideN); zero(y.dv, wideN); } zero(dnotes, wideN); }
         struct Kept { float *dn; };
         static float *dn3[WORDS] = {};        // gradients of norm(z)
         if (!dn3[0]) for (float *&d : dn3) d = wide();
@@ -405,25 +482,30 @@ int main(int argc, char **argv) {
             if (i && !block) ahead(x.a, s[i - 1].n3, A);
             if (block && i) { copy(x.a, s[0].a, wideN); ALL(add_row, wideN)(x.a, P.x + i * DIM); }
             else ALL(look_up, wideN)(x.a, E.x, word[i]);
-            copy(x.b, x.a, wideN);
-            if (attention) {
-                ROWS(norm)(x.n1, x.s1, x.a);
-                ahead(x.q, x.n1, Q);
-                if (i == 0) { ahead(k, x.n1, K); ahead(v, x.n1, X); }
-                RUN(attend, N * HEADS / 8, 256)(x.o, x.P, x.q, k, v, first);
-                ahead(x.b, x.o, O, true);
+            copy(x.z, x.a, wideN);
+            for (int l = 0; l < layers; l++) {
+                Layer &w = net[l]; Inner &y = x.in[l];
+                if (attention) {
+                    ROWS(norm)(y.n1, y.s1, x.z);
+                    ahead(y.q, y.n1, *w.Q);
+                    // As in DFlash, the notes of every layer come straight from the model's states, so a prompt's can be made at once.
+                    if (i == 0) { ahead(w.k, x.in[0].n1, *w.K); ahead(w.v, x.in[0].n1, *w.X); }
+                    RUN(attend, N * HEADS / 8, 256)(y.o, y.P, y.q, w.k, w.v, first);
+                    ahead(x.z, y.o, *w.O, true);
+                }
+                ROWS(norm)(y.n2, y.s2, x.z);
+                ahead(y.u, y.n2, *w.C);
+                ALL(relu2, size_t(N) * FF)(y.u, size_t(N) * FF);
+                if (leave) ALL(drop, size_t(N) * FF)(y.u, size_t(N) * FF, leave, seed + 1 + i + 1000 * l);
+                ahead(x.z, y.u, *w.D, true);
             }
-            ROWS(norm)(x.n2, x.s2, x.b);
-            ahead(x.u, x.n2, C);
-            ALL(relu2, size_t(N) * FF)(x.u, size_t(N) * FF);
-            if (leave) ALL(drop, size_t(N) * FF)(x.u, size_t(N) * FF, leave, seed + 1 + i);
-            copy(x.z, x.b, wideN);
-            ahead(x.z, x.u, D, true);
             if (block == 2 && i) { zero(x.e, wideN); ALL(look_up, wideN)(x.e, E.x, word[i]); ahead(x.z, x.e, A, true); }
             ROWS(norm)(x.n3, x.s3, x.z);
             ahead(scores, x.n3, U);
-            RUN(judge, N, 256)(scores, padded, word[i + 1], weight[i], loss, guess, sure, odds + size_t(i + 1) * padded, teach);
+            if (block == 3) { zero(x.e, wideN); ALL(look_up, wideN)(x.e, M1->x, word[i]); ahead(scores, x.e, *M2, true); }
+            RUN(judge, N, 256)(scores, padded, word[i + 1], weight[i], loss, guess, sure, odds + size_t(i + 1) * padded, teach, learn ? tv : 0, sharp == 0);
             if (learn) { zero(dn3[i], wideN); back(dn3[i], scores, x.n3, U); }
+            if (learn && block == 3) { zero(db, wideN); back(db, scores, x.e, *M2); ALL(look_up_back, wideN)(M1->g, db, word[i]); }
             if (losses) {
                 check(cudaMemcpy(host.data(), loss, N * 4, cudaMemcpyDeviceToHost));
                 for (float l : host) losses[i] += l / share[i];
@@ -435,18 +517,20 @@ int main(int argc, char **argv) {
             Step &x = s[i];
             zero(dz, wideN); ROWS(norm_back)(dz, dn3[i], x.n3, x.s3);
             if (block == 2 && i) { zero(db, wideN); back(db, dz, x.e, A); ALL(look_up_back, wideN)(E.g, db, word[i]); }
-            zero(du, size_t(N) * FF); back(du, dz, x.u, D);
-            if (leave) ALL(drop, size_t(N) * FF)(du, size_t(N) * FF, leave, seed + 1 + i);
-            ALL(relu2_back, size_t(N) * FF)(du, x.u, size_t(N) * FF, 1 - leave);
-            zero(dn, wideN); back(dn, du, x.n2, C);
-            ROWS(norm_back)(dz, dn, x.n2, x.s2);            // dz is now the gradient of b
-            if (attention) {
-                zero(dO, wideN); back(dO, dz, x.o, O);
-                RUN(attend_back_q, N * HEADS / 8, 256)(dq, S, x.P, dO, k, v, first);
-                RUN(attend_back_kv, N * HEADS / 8, 256)(dk, dv, S, x.P, dO, x.q, first);
-                zero(dn, wideN); back(dn, dq, x.n1, Q);
-                if (i == 0) { back(dn, dk, x.n1, K); back(dn, dv, x.n1, X); }
-                ROWS(norm_back)(dz, dn, x.n1, x.s1);
+            for (int l = layers - 1; l >= 0; l--) {         // dz is the gradient of what the layer passes on
+                Layer &w = net[l]; Inner &y = x.in[l];
+                zero(du, size_t(N) * FF); back(du, dz, y.u, *w.D);
+                if (leave) ALL(drop, size_t(N) * FF)(du, size_t(N) * FF, leave, seed + 1 + i + 1000 * l);
+                ALL(relu2_back, size_t(N) * FF)(du, y.u, size_t(N) * FF, 1 - leave);
+                zero(dn, wideN); back(dn, du, y.n2, *w.C);
+                ROWS(norm_back)(dz, dn, y.n2, y.s2);
+                if (!attention) continue;
+                zero(dO, wideN); back(dO, dz, y.o, *w.O);
+                RUN(attend_back_q, N * HEADS / 8, 256)(dq, S, y.P, dO, w.k, w.v, first);
+                RUN(attend_back_kv, N * HEADS / 8, 256)(w.dk, w.dv, S, y.P, dO, y.q, first);
+                zero(dn, wideN); back(dn, dq, y.n1, *w.Q);
+                if (i == 0) { back(dnotes, w.dk, x.in[0].n1, *w.K); back(dnotes, w.dv, x.in[0].n1, *w.X); if (l == 0) ALL(add, wideN)(dn, dnotes, wideN); }
+                ROWS(norm_back)(dz, dn, y.n1, y.s1);
             }
             if (block) {
                 if (i == WORDS - 1) zero(da, wideN);
@@ -460,7 +544,7 @@ int main(int argc, char **argv) {
     };
     if (opt.count("--check")) {         // compares each gradient with the change of the loss
         Batch b = new_batch(); size_t next = 0; fill(b, texts, next);
-        for (Weights &w : all) { if (w.name == "O" || w.name == "D") { std::vector<float> r(w.size()); std::normal_distribution<float> bell(0, .02f); for (float &x : r) x = bell(dice); check(cudaMemcpy(w.x, r.data(), r.size() * 4, cudaMemcpyHostToDevice)); } }
+        for (Weights &w : all) { if (w.name[0] == 'O' || w.name[0] == 'D' || w.name == "M2") { std::vector<float> r(w.size()); std::normal_distribution<float> bell(0, .02f); for (float &x : r) x = bell(dice); check(cudaMemcpy(w.x, r.data(), r.size() * 4, cudaMemcpyHostToDevice)); } }
         const bool checked = true;     // with the same numbers dropped
         double l[WORDS] = {}; run(b, true, l, 7); printf("loss %.4f\n", l[0]);
         for (Weights &w : all) {        // step along the gradient
@@ -483,11 +567,17 @@ int main(int argc, char **argv) {
     auto test = [&](const std::vector<Text> &held, const char *dump) {
         static Batch b = new_batch();
         double right[WORDS] = {}, tried[WORDS] = {};
-        FILE *f = dump ? fopen(dump, "wb") : nullptr;
+        FILE *f = dump ? fopen(dump, "wb") : nullptr, *f2 = dump ? fopen((dump + std::string(".all")).c_str(), "wb") : nullptr;
         for (size_t next = 0; next < held.size();) {
             fill(b, held, next);
             double l[WORDS] = {};
             run(b, false, l, 0);
+            // For simulate.py: for each place and distance, whether the guess is right if all words before it are known, and how sure it is.
+            if (f) for (int i = 0; i < b.used; i++) {
+                const int start = b.first[i] == i, answer = b.weight[0][i] > 0;
+                fwrite(&start, 4, 1, f2); fwrite(&answer, 4, 1, f2);
+                for (int w = 0; w < WORDS; w++) { const float v = b.word[w + 1][i] < 0 ? -2 : guesses[w * N + i] == b.word[w + 1][i] ? sures[w * N + i] : -sures[w * N + i]; fwrite(&v, 4, 1, f2); }
+            }
             for (int i = 0; i < b.used; i++) {
                 if (i + WORDS < N && b.word[WORDS][i] < 0 && b.first[i] != b.first[std::min(N - 1, i + WORDS)]) continue;
                 bool ok = b.weight[0][i] > 0 || (b.word[1][i] < 0 && i + 1 < b.used && b.weight[0][i + 1] > 0);
@@ -499,7 +589,7 @@ int main(int argc, char **argv) {
                 }
             }
         }
-        if (f) fclose(f);
+        if (f) { fclose(f); fclose(f2); }
         printf("right:");
         for (int w = 0; w < WORDS; w++) printf(" %.1f%%", 100 * right[w] / tried[w]);
         double few = 1; for (int w = 2; w >= 0; w--) few = 1 + right[w] / tried[w] * few;
@@ -538,7 +628,7 @@ int main(int argc, char **argv) {
         const double done = spent() / seconds;
         if (done >= 1 || step >= number("--steps", 1e9)) { filler.join(); break; }
         double l[WORDS] = {};
-        run(ready[step % 2], true, step % 8 ? nullptr : l, uint32_t(step) * 7919 + 13);
+        run(ready[step % 2], true, step % 8 ? nullptr : l, uint32_t(step) * 7919 + 13 * seed);
         if (step % 8 == 0) { for (int i = 0; i < WORDS; i++) mean[i] += l[i]; since++; }
         check(cudaMemsetAsync(norm2, 0, 4));
         for (Weights &w : all) ALL(squares, w.size())(w.g, w.size(), norm2);
