@@ -126,3 +126,27 @@ The 40 varied prompts were kept out of the training. Still, those numbers flatte
 - **More of the same text did nothing; other text did a lot.** 540 extra one-line questions gave 0% on the benchmark, 613 varied prompts gave 11%.
 - **If you write both the training and the test questions, the test tells you little.** I only saw the problem after testing on text of another kind.
 - **A bigger gain than most kernels gave.** At this point the engine is quick at checking guesses, so better guesses are worth more than faster arithmetic.
+
+## Correction, after the merge
+
+The verdict stands, but I checked where the gain comes from, and the numbers above flatter it.
+
+**1. One prompt gives two thirds of it.** Estimated from the pass counts:
+
+| Benchmark prompt | Faster by | Share of the time saved |
+|---|---|---|
+| Long (summarise a document) | 34% | 67% |
+| Chat | 6% | 19% |
+| Code | 10% | 15% |
+| Math | 0% | 0% |
+| **Without the long prompt** | **4.9%** | |
+
+The new training tasks include "Summarize this text in three bullet points" about other documents. The model starts such answers in its own fixed way, and the guesser learned that: a third of the 8-word runs in the long prompt's answer also occur in training answers. No text from the benchmark was used, and the skill is a real one, but the benchmark happens to contain a task that I trained for.
+
+**2. The "unseen" prompts were not all unseen.** Three of the 16 messages share 38 to 59% of their text with a training prompt, because the model repeats itself when it makes up messages. All 17 document answers share phrases with training answers. On the 13 clean prompts the estimate is 46.0 to 50.9 tok/s, **+10.6%**, instead of the +14 to +33% in the table.
+
+**What to believe:** about +10% on everyday messages and more on summaries, but nothing on math, and about -3% on the four holdout prompts.
+
+**Learned:**
+- **Keep the test set apart by content, not by number.** Leaving out the last 40 prompts is not enough if the same generator made them all.
+- **Split a gain by prompt before believing it.** An average over four prompts can be one prompt.
