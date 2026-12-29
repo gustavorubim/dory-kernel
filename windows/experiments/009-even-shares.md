@@ -31,3 +31,36 @@ With one token there are 32 warps for those 17 groups: a single round, but with 
 | The six matrices of the GDP together | | | 275 | 190 |
 
 About 5.7 of 36.5 million cycles, so a checking pass takes 16% less. Normal passes perhaps 4% less. Decode x1.10, the rest unchanged.
+
+## Result
+
+**Verdict:** merge · **Score:** 3.678, +14.1%, won 4 of 5 rounds · decode 175.1 → 198.2 tok/s, prefill 1,453 → 1,506, memory unchanged, answers identical
+
+**Was the prediction right?** Yes, and a little more. Decode x1.13, x1.10 predicted. In thousands of cycles:
+
+| 4 tokens | Before | Predicted | After | With 1 token |
+|---|---|---|---|---|
+| NVFP4 12288 x 3072 | 187 | 162 | 152 | 140 |
+| NVFP4 3072 x 3072 | 75 | 44 | 51 | 46 |
+| MXFP8 3072 x 3072 | 105 | 71 | 77 | 71 |
+| The six matrices of the GDP together | 275 | 190 | 217 | 190 |
+| A whole pass | 36,484 | 30,800 | 30,041 | 25,048 |
+
+A checking pass now costs 1.2 normal ones, not 1.48. The engine uses that price to decide how many guesses to check, so I changed it from 1.4 to 1.2. That brought 2.5% on the benchmark and nothing on the holdout.
+
+**On the holdout** decode went from 133.9 to 142.7 tok/s, x1.07, against x1.13 on the benchmark. Fewer guesses are right there, so there are fewer checking passes to speed up.
+
+**Prompts gained 4%** without my aiming for it: the few BF16 matrices still use this kernel, with 64 groups of four tokens, and take half the time.
+
+**Normal passes lost 2%**, in matrices with 256 rows or fewer. First it was 7%, for two reasons:
+- The loop that adds up divided by the number of warps, which the compiler did not know. A GPU has no instruction for dividing whole numbers, so each division became dozens. As a constant, it is a shift.
+- 12 pieces were spread over 32 warps, and that loop also visited the idle ones.
+
+I looked for the remaining 2% (the loop, the order of the jobs) and found 0.5% at most. Not worth the extra code.
+
+**A test that fooled me for a moment:** with three engines loaded, the third was 20% slower. Each takes 3.5 GB, and the card has 12 GB of which other programs use 2.8. The third had spilled into the PC's own memory. Two at a time from now on.
+
+**Learned:**
+- **Compare the extra time with the size of the work.** A cost that is the same for large and small matrices is neither arithmetic nor memory. That one table led straight to the cause.
+- **Count the rounds.** 17 jobs for 16 workers take as long as 32. Cut the work finer than the number of workers, or share it exactly.
+- One kernel that shares evenly replaced two: 13 lines fewer.
