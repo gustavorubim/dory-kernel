@@ -70,7 +70,8 @@ Now it is 1.85 on the benchmark. So better guesses come first, and longer blocks
 
 | | Idea | Expected |
 |---|---|---|
-| ⏸ F1 | **A drafter like DFlash 2.** [DFlash](https://arxiv.org/abs/2602.06036) guesses a whole block of words at once with a few transformer layers. They read the large model's hidden states for *all* earlier words, where our guesser only sees the last one. [DFlash 2](https://inco.ai/blog/dflash2/) adds a step that picks words that fit together. Ours would be small: 1 or 2 narrow layers and blocks of 4. Nobody published one for this model, so it has to be trained here, from scratch in C++ and CUDA. | 65% right: decode x1.08. 70%: x1.17. 80%: x1.36. Less 1 to 2% for its own work |
+| ⬜ F0 | **A larger guesser of the same kind, trained here** on far more text, one word after the other. | 015. A first test: 1.74 words per pass instead of 1.56 | Needs a trainer in CUDA |
+| ⬜ F1 | **A drafter like DFlash 2.** [DFlash](https://arxiv.org/abs/2602.06036) guesses a whole block of words at once with a few transformer layers. They read the large model's hidden states for *all* earlier words, where our guesser only sees the last one. [DFlash 2](https://inco.ai/blog/dflash2/) adds a step that picks words that fit together. Ours would be small: 1 or 2 narrow layers and blocks of 4. Nobody published one for this model, so it has to be trained here, from scratch in C++ and CUDA. | 65% right: decode x1.08. 70%: x1.17. 80%: x1.36. Less 1 to 2% for its own work |
 | ⬜ F2 | **A kernel for 8 words.** Only after F1, or for copying long passages. | See the table |
 | 🔴 F3 | **Two candidates for the same word** (a tree, as in EAGLE or Medusa). With 4 words per pass, the second candidate takes the place of a third guess, which is worth about as much. It also needs a copy of the recurrent state per branch. | Nothing, by arithmetic |
 | 🔴 F4 | **Drafting with the model itself**, one loop instead of two. | Ruled out on the Mac: right 7.6% of the time |
