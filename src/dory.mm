@@ -75,8 +75,9 @@ static float e4m3(uint8_t b) {
 struct Weights {
     id<MTLDevice> dev;
     std::vector<uint8_t *> base;
-    std::vector<id<MTLBuffer>> buf;
+    std::vector<size_t> length;
     std::map<std::string, Tensor> t;
+    mutable std::map<std::string, Buf> views;
 
     void open_all(const std::string &dir) {
         for (int i = 1; i <= 2; i++) {
@@ -101,8 +102,7 @@ struct Weights {
                 t[name.UTF8String] = x;
             }
             base.push_back((uint8_t *)p);
-            buf.push_back([dev newBufferWithBytesNoCopy:p length:len options:MTLResourceStorageModeShared deallocator:nil]);
-            if (!buf.back()) fail("cannot give the GPU " + path);
+            length.push_back(len);
         }
     }
 
@@ -113,18 +113,44 @@ struct Weights {
     }
     const uint8_t *data(const Tensor &x) const { return base[x.shard] + x.off; }
 
+    // A GPU buffer over the pages of one tensor. The GPU makes whole buffers resident, so they must not cover more.
+    Buf view(const std::string &name) const {
+        auto it = views.find(name);
+        if (it != views.end()) return it->second;
+        const Tensor &x = get(name);
+        const size_t page = getpagesize(), start = x.off / page * page, end = (x.off + x.size + page - 1) / page * page;
+        id<MTLBuffer> b = [dev newBufferWithBytesNoCopy:base[x.shard] + start length:end - start
+                                                options:MTLResourceStorageModeShared deallocator:nil];
+        if (!b) fail("cannot give the GPU " + name);
+        return views[name] = {b, x.off - start};
+    }
+
+    // Drops the pages of everything the GPU has no view of, such as matrices that were only needed while loading.
+    void drop_unused() {
+        const size_t page = getpagesize();
+        std::vector<std::vector<bool>> used;
+        for (size_t len : length) used.emplace_back(len / page);
+        for (auto &[name, v] : views) {
+            const Tensor &x = get(name);
+            for (size_t p = x.off / page; p <= (x.off + x.size - 1) / page; p++) used[x.shard][p] = true;
+        }
+        for (size_t s = 0; s < used.size(); s++)
+            for (size_t p = 0, q; p < used[s].size(); p = q) {
+                for (q = p; q < used[s].size() && used[s][q] == used[s][p]; q++) {}
+                if (!used[s][p]) msync(base[s] + p * page, (q - p) * page, MS_INVALIDATE);
+            }
+    }
+
     Mat mat(const std::string &name) const {
         const Tensor &x = get(name + ".weight");
         Mat m;
         m.rows = x.shape[0];
-        m.w = {buf[x.shard], x.off};
-        m.s = m.w;
+        m.w = m.s = view(name + ".weight");
         if (x.dtype == "BF16") {
             m.cols = x.shape[1];
             return m;
         }
-        const Tensor &s = get(name + ".weight_scale");
-        m.s = {buf[s.shard], s.off};
+        m.s = view(name + ".weight_scale");
         m.fmt = x.dtype == "U8" ? NVFP4 : MXFP8;
         m.cols = x.shape[1] * (m.fmt == NVFP4 ? 2 : 1);
         if (m.fmt == NVFP4) memcpy(&m.scale2, data(get(name + ".weight_scale_2")), 4);
@@ -142,20 +168,22 @@ struct Weights {
     // W x + b on the CPU, only used once at load for the small conditioning matrices.
     Vec affine(const std::string &name, const Vec &x) const {
         static const float two[8] = {0, .5, 1, 1.5, 2, 3, 4, 6};
-        Mat m = mat(name);
+        const Tensor &t = get(name + ".weight");
+        const uint rows = t.shape[0], cols = x.size();
         Vec y = vec(name + ".bias");
-        const uint8_t *w = data(get(name + ".weight"));
-        const uint8_t *s = m.fmt == BF16 ? nullptr : data(get(name + ".weight_scale"));
-        for (uint r = 0; r < m.rows; r++) {
+        const uint8_t *w = data(t), *s = t.dtype == "BF16" ? nullptr : data(get(name + ".weight_scale"));
+        float scale2 = 1;
+        if (t.dtype == "U8") memcpy(&scale2, data(get(name + ".weight_scale_2")), 4);
+        for (uint r = 0; r < rows; r++) {
             double sum = 0;
-            for (uint c = 0; c < m.cols; c++) {
-                size_t i = size_t(r) * m.cols + c;
+            for (uint c = 0; c < cols; c++) {
+                size_t i = size_t(r) * cols + c;
                 float v;
-                if (m.fmt == BF16) v = bf16(((const uint16_t *)w)[i]);
-                else if (m.fmt == MXFP8) v = e4m3(w[i]) * ldexpf(1, s[i / 32] - 127);
+                if (!s) v = bf16(((const uint16_t *)w)[i]);
+                else if (t.dtype != "U8") v = e4m3(w[i]) * ldexpf(1, s[i / 32] - 127);
                 else {
                     int n = i & 1 ? w[i / 2] >> 4 : w[i / 2] & 15;
-                    v = (n & 8 ? -two[n & 7] : two[n & 7]) * e4m3(s[i / 16]) * m.scale2;
+                    v = (n & 8 ? -two[n & 7] : two[n & 7]) * e4m3(s[i / 16]) * scale2;
                 }
                 sum += v * x[c];
             }
@@ -233,6 +261,7 @@ struct Engine {
         w.open_all(dir);
         load_layers(dir);
         load_steps();
+        w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
         big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
