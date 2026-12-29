@@ -625,8 +625,17 @@ struct Engine {
 
     // ----- running -----
 
-    void pass(const Pass &p, bool choose) const {
+    // Printing takes as long as starting a pass, so the words wait until the GPU is working on the next one.
+    std::string words_to_print;
+    void print_words() {
+        if (words_to_print.empty()) return;
+        fwrite(words_to_print.data(), 1, words_to_print.size(), stdout);
+        fflush(stdout);
+        words_to_print.clear();
+    }
+    void pass(const Pass &p, bool choose) {
         launch(on_gpu, ops.data(), 0, body, p, !choose);
+        print_words();
         if (choose) launch(on_gpu, ops.data(), body, end, p, true, true);
     }
 
@@ -724,11 +733,11 @@ struct Engine {
         bool stopped = false;
         std::vector<int> text = prompt;
         auto say = [&](int token) {
-            printf("{\"token\": %d}\n", token);
-            fflush(stdout);
+            words_to_print += "{\"token\": " + std::to_string(token) + "}\n";
             text.push_back(token);
             n--;
             if constexpr (Chat) stopped = std::find(stop_ids.begin(), stop_ids.end(), token) != stop_ids.end();
+            if (n == 0 || stopped) print_words();       // there is no next pass
         };
         say(best(0));
         if constexpr (Chat) if (stopped) return;

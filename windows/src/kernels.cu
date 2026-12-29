@@ -18,6 +18,17 @@ FN float sum_lanes(float v, int lanes = 32) {       // adds up groups of 2, 4, 8
     for (int k = lanes / 2; k; k /= 2) v += __shfl_xor_sync(~0u, v, k);
     return v;
 }
+// Adds up N different sums at once. Lane l gets sum number l / (32 / N). At first every lane holds a part of all sums, and
+// with each exchange it passes on the half that it won't get. That's 16 exchanges for 16 sums, where one by one takes 80.
+template <int N, int STEP = 16> FN float sums_of_lanes(float *v) {
+    const bool second = lane() & STEP;
+    UNROLL for (int i = 0; i < (N + 1) / 2; i++) {
+        const float keep = N > 1 && second ? v[i + N / 2] : v[i], give = N > 1 && !second ? v[i + N / 2] : v[i];
+        v[i] = keep + __shfl_xor_sync(~0u, give, STEP);
+    }
+    if constexpr (STEP > 1) return sums_of_lanes<(N + 1) / 2, STEP / 2>(v); else return v[0];
+}
+FN void prefetch(const void *at) { asm volatile("prefetch.global.L1 [%0];" :: "l"(at)); }
 FN float sigmoid(float x) { return 1 / (1 + expf(-x)); }
 
 // The registers of a core are shared by its threads: 1024 of them get 64 each, 512 get 128. Launch bounds make the
@@ -99,28 +110,31 @@ FN float finish(const Op &op, float o, int row, int at) {
 // more or fewer than there are warps, and then most warps have nothing to do in the last round.
 // If several warps share a job, they leave their sums in shared memory and one of them adds up, always in the same order.
 template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *shared) {
-    enum { WARPS = threads<NT> / 32 };      // known to the compiler, or else it has to do real divisions
+    enum { WARPS = threads<NT> / 32, SUMS = ROWS * NT, EACH = 32 / SUMS };      // known to the compiler, or else it has to do real divisions
     const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / ROWS, all = groups * ((tokens + NT - 1) / NT);
     const int top = all * blockIdx.x / gridDim.x, pieces = (all * (blockIdx.x + 1) / gridDim.x - top) * across;
     auto start = [&](int w) { return pieces < WARPS ? min(w, pieces) : pieces * w / WARPS; };
     const int from = start(warp()), to = start(warp() + 1);
 
     // A warp has at most two unfinished sums, those of its first job and of its last. A lane has one row of one token.
-    const int r = lane() % ROWS, t = lane() / ROWS;
-    auto unfinished = [&](int w, int job) -> float & { return shared[(w * 2 + (start(w) < job * across)) * ROWS * NT + lane()]; };
+    const int r = lane() / EACH % ROWS, t = lane() / EACH / ROWS;
+    const bool speaks = lane() % EACH == 0;     // the others have the same sum
+    auto unfinished = [&](int w, int job) -> float & { return shared[(w * 2 + (start(w) < job * across)) * SUMS + lane() / EACH]; };
     auto store = [&](int job, float o) {
         const int row = (top + job) % groups * ROWS + r, token = (top + job) / groups * NT + t;
-        const bool real = t < NT && token < tokens;
+        const bool real = speaks && token < tokens;
         if (real) o = finish(op, o * (F::POST * op.scale), row, token * op.out_stride + row);
         if (op.live) {
             const uint32_t live = __ballot_sync(~0u, real && o != 0);
-            if (lane() == 0) op.live[row / ROWS] = (live | live >> 4 | live >> 8 | live >> 12) & 15;
+            uint32_t rows = 0;
+            UNROLL for (int k = 0; k < SUMS; k++) rows |= (live >> k * EACH & 1) << k % ROWS;
+            if (lane() == 0) op.live[row / ROWS] = rows;
         }
     };
 
-    float acc[ROWS][NT];
-    UNROLL for (int r = 0; r < ROWS; r++)
-        UNROLL for (int t = 0; t < NT; t++) acc[r][t] = 0;
+    float acc[NT][ROWS];
+    UNROLL for (int t = 0; t < NT; t++)
+        UNROLL for (int r = 0; r < ROWS; r++) acc[t][r] = 0;
     for (int n = from; n < to; n++) {
         const int job = n / across, row = (top + job) % groups * ROWS, i = min(n % across * 32 + lane(), reads - 1);
         const float *x = op.in + size_t((top + job) / groups * NT) * op.in_stride;
@@ -134,18 +148,14 @@ template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *sh
             UNROLL for (int r = 0; r < ROWS; r++) {
                 const float4 v = piece[r].four(j);
                 UNROLL for (int t = 0; t < NT; t++)
-                    acc[r][t] += (v.x * (in[t][j].x * pre) + v.y * (in[t][j].y * pre) + v.z * (in[t][j].z * pre) + v.w * (in[t][j].w * pre)) * piece[r].scale;
+                    acc[t][r] += (v.x * (in[t][j].x * pre) + v.y * (in[t][j].y * pre) + v.z * (in[t][j].z * pre) + v.w * (in[t][j].w * pre)) * piece[r].scale;
             }
         if (n + 1 < to && (n + 1) % across) continue;
-        float mine = 0;
+        const float mine = sums_of_lanes<SUMS>(acc[0]);
         UNROLL for (int t = 0; t < NT; t++)
-            UNROLL for (int r = 0; r < ROWS; r++) {
-                const float sum = sum_lanes(acc[r][t]);
-                if (lane() == t * ROWS + r) mine = sum;
-                acc[r][t] = 0;
-            }
+            UNROLL for (int r = 0; r < ROWS; r++) acc[t][r] = 0;
         if (from <= job * across && (job + 1) * across <= to) store(job, mine);
-        else if (lane() < ROWS * NT) unfinished(warp(), job) = mine;
+        else if (speaks) unfinished(warp(), job) = mine;
     }
     __syncthreads();
     // The second warp of a shared job adds up.
@@ -153,7 +163,7 @@ template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *sh
     if (from % across && start(warp() - 1) <= job * across) {
         float o = 0;
         for (int w = warp() - 1; w < WARPS && start(w) < (job + 1) * across; w++)
-            if (start(w) < start(w + 1) && lane() < ROWS * NT) o += unfinished(w, job);
+            if (start(w) < start(w + 1) && speaks) o += unfinished(w, job);
         store(job, o);
     }
     __syncthreads();        // the next operation may use the shared memory too
@@ -168,8 +178,8 @@ template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *sh
 // The row of entry m of unit u, in the order that turn() stores them. A unit is 8 rows.
 FN int turned_row(int u, int m) { return u / 2 * 16 + u % 2 * 4 + m / 2 + m % 2 * 8; }
 
-template <typename F, int NT> FN void skip_zeros(const Op &op, int tokens, float *shared) {
-    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, EACH = FFN / threads<NT>, AHEAD = 2 };
+template <int NT> FN int list_columns(const Op &op, float *shared) {
+    enum { EACH = FFN / threads<NT> };
     int *count = (int *)shared;
     uint16_t *list = (uint16_t *)(count + 32);          // the columns that this core takes
 
@@ -191,7 +201,12 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, int tokens, float
         at += __popc(live[j]);
     }
     __syncthreads();
+    return n;
+}
 
+template <typename F, int NT> FN void skip_zeros(const Op &op, int tokens, float *shared, int n) {
+    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, AHEAD = 2 };
+    const uint16_t *list = (const uint16_t *)((const int *)shared + 32);
     // SPAN warps cover all rows, 8 per lane. With 1024 threads there are two such sets, which share the columns.
     const int set = warp() / SPAN, u = threadIdx.x % UNITS;
     float acc[NT][8];
@@ -484,46 +499,53 @@ template <int AHEAD> FN void convolve(const Op &op, const Pass &p) {
     });
 }
 
-// The recurrent state, 96 heads of 32 x 64. A warp takes 4 rows of a head, and 8 lanes share the 64 columns of each.
-FN void gdp(const Op &op, const Pass &p) {
-    enum { PER_HEAD = VDIM / 4 };
+// The recurrent state, 96 heads of 32 x 64. A warp takes 4 rows of a head, and 8 lanes share the 64 columns of each. With half
+// as many warps, each takes 8 rows, because the steps depend on each other: a second turn would take as long as the first.
+template <int NT> FN void gdp(const Op &op, const Pass &p) {
+    enum { SETS = 1024 / threads<NT>, PER_HEAD = VDIM / 4 / SETS };
     share(VHEADS * PER_HEAD, [&](int i) {
-        const int head = i / PER_HEAD, row = i % PER_HEAD * 4 + lane() / 8, part = lane() % 8, khead = head / (VHEADS / KHEADS);
+        const int head = i / PER_HEAD, row = i % PER_HEAD * 4 * SETS + lane() / 8, part = lane() % 8, khead = head / (VHEADS / KHEADS);
         float *state = (float *)op.state + (head * VDIM + row) * KDIM + part * 8;
         const float bias = op.add[head], rate = op.mul[head];
-        float S[8];
-        UNROLL for (int j = 0; j < 8; j++) S[j] = state[j];
-        // Takes in token t of x, and returns what the state then answers to its query.
+        float S[SETS][8];
+        UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) S[n][j] = state[n * 4 * KDIM + j];
+        // Takes in token t of x. What the state then answers to its query ends up in have.
+        float have[SETS];
         auto step = [&](const float *x, const float *decays, const float *opens, int t) {
             x += t * CONV;
             const float *key = x + 9216 + khead * KDIM + part * 8;
-            float k[STEPS + 1][8], v[STEPS], open[STEPS];       // the last key is the query
+            float k[STEPS + 1][8], v[SETS][STEPS], open[STEPS];       // the last key is the query
             UNROLL for (int m = 0; m <= STEPS; m++)
                 UNROLL for (int j = 0; j < 8; j++) k[m][j] = key[m * KHEADS * KDIM + j];
-            UNROLL for (int m = 0; m < STEPS; m++) { v[m] = x[m * WIDTH + head * VDIM + row]; open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
+            UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int m = 0; m < STEPS; m++) v[n][m] = x[m * WIDTH + head * VDIM + row + n * 4];
+            UNROLL for (int m = 0; m < STEPS; m++) { open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
             const float z = decays[t * VHEADS + head] + bias;
             const float decay = expf(-rate * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
-            UNROLL for (int j = 0; j < 8; j++) S[j] *= decay;
-            // Returns S . k / |k|, and leaves 1 / |k| in inv.
+            UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) S[n][j] *= decay;
+            // have = S . k / |k|, and inv = 1 / |k|.
             float inv;
             auto along = [&](const float *k) {
-                float kk = 0, sk = 0;
-                UNROLL for (int j = 0; j < 8; j++) { kk += k[j] * k[j]; sk += S[j] * k[j]; }
+                float kk = 0, sk[SETS] = {};
+                UNROLL for (int j = 0; j < 8; j++) { kk += k[j] * k[j]; UNROLL for (int n = 0; n < SETS; n++) sk[n] += S[n][j] * k[j]; }
                 inv = rsqrtf(sum_lanes(kk, 8) + 1e-6f);
-                return sum_lanes(sk, 8) * inv;
+                UNROLL for (int n = 0; n < SETS; n++) have[n] = sum_lanes(sk[n], 8) * inv;
             };
             UNROLL for (int m = 0; m < STEPS; m++) {
-                const float have = along(k[m]), step = (v[m] - have) * inv * sigmoid(open[m]);
-                UNROLL for (int j = 0; j < 8; j++) S[j] += step * k[m][j];
+                along(k[m]);
+                const float gate = sigmoid(open[m]);
+                UNROLL for (int n = 0; n < SETS; n++) {
+                    const float step = (v[n][m] - have[n]) * inv * gate;
+                    UNROLL for (int j = 0; j < 8; j++) S[n][j] += step * k[m][j];
+                }
             }
-            return along(k[STEPS]) * 0.125f;
+            along(k[STEPS]);
         };
         const float *kept = (const float *)op.kept;
         for (int t = 1; t <= p.replayed; t++) step(kept, kept + FEW * CONV, kept + FEW * (CONV + VHEADS), t);
         for (int t = 0; t < p.tokens; t++) {
-            const float o = step(op.in, op.in2, op.in3, t);
-            if (part == 0) ((float *)op.out)[t * WIDTH + head * VDIM + row] = o;
-            if (t + 1 == p.stored) UNROLL for (int j = 0; j < 8; j++) state[j] = S[j];
+            step(op.in, op.in2, op.in3, t);
+            if (part == 0) UNROLL for (int n = 0; n < SETS; n++) ((float *)op.out)[t * WIDTH + head * VDIM + row + n * 4] = have[n] * 0.125f;
+            if (t + 1 == p.stored) UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) state[n * 4 * KDIM + j] = S[n][j];
         }
     });
 }
@@ -765,7 +787,7 @@ FN Best better(Best a, Best b) { return b.score > a.score || (b.score == a.score
 // Scores every word with the rough copy of the head. Stores the highest score that each word could have, and passes on the
 // word with the highest rough score. That one will most likely win.
 template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *shared) {
-    enum { BLOCKS = WIDTH / 32, EACH = BLOCKS * NT / WARPS };
+    enum { BLOCKS = WIDTH / 32, EACH = BLOCKS * NT / WARPS, SUMS = ROWS * NT, APART = 32 / SUMS };
     const Rough &rough = *(const Rough *)op.w;
     // The sum of x and of x * x in each block of 32 columns.
     float *sums = shared, *squares = shared + BLOCKS * NT, v[EACH], length[NT];
@@ -784,11 +806,12 @@ template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *share
     }
 
     Best mine = {-1e30f, 0};                            // a lane has one row in four, for one token
-    const int my_row = lane() % ROWS, my_token = lane() / ROWS;
+    const int my_row = lane() / APART % ROWS, my_token = lane() / APART / ROWS;
+    const bool speaks = lane() % APART == 0;            // the others have the same sum
     share(VOCAB / ROWS, [&](int i) {
-        float score[ROWS][NT];
-        UNROLL for (int r = 0; r < ROWS; r++)
-            UNROLL for (int t = 0; t < NT; t++) score[r][t] = 0;
+        float score[NT][ROWS];
+        UNROLL for (int t = 0; t < NT; t++)
+            UNROLL for (int r = 0; r < ROWS; r++) score[t][r] = 0;
         UNROLL for (int part = 0; part < BLOCKS / 32; part++) {
             const int b = part * 32 + lane();
             uint4 high[ROWS];
@@ -813,27 +836,24 @@ template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *share
             }
             UNROLL for (int t = 0; t < NT; t++) {
                 const float all = 47.5f * sums[t * BLOCKS + b];
-                UNROLL for (int r = 0; r < ROWS; r++) score[r][t] += place((step[r] << 20) + (64 << 23)) * (32 * sum[r][t] - all);  // the weight is 32 * w - 47.5 steps
+                UNROLL for (int r = 0; r < ROWS; r++) score[t][r] += place((step[r] << 20) + (64 << 23)) * (32 * sum[r][t] - all);  // the weight is 32 * w - 47.5 steps
             }
         }
-        float o = 0, far = 0;
-        UNROLL for (int t = 0; t < NT; t++)
-            UNROLL for (int r = 0; r < ROWS; r++) {
-                const float sum = sum_lanes(score[r][t]);
-                if (lane() == t * ROWS + r) { o = sum * rough.scale; far = length[t]; }
-            }
-        if (my_token < min(tokens, int(NT))) {
+        const float o = sums_of_lanes<SUMS>(score[0]) * rough.scale;
+        float far = 0;
+        UNROLL for (int t = 0; t < NT; t++) if (my_token == t) far = length[t];
+        if (speaks && my_token < min(tokens, int(NT))) {
             const int row = i * ROWS + my_row;
             far *= rough.lost[row];
             ((float *)op.out)[size_t(my_token) * VOCAB + row] = o + far + SLACK;
             mine = better(mine, {o, row});
         }
     });
-    auto of_lanes = [&](int from) { for (int k = from; k; k /= 2) mine = better(mine, {__shfl_xor_sync(~0u, mine.score, k), __shfl_xor_sync(~0u, mine.token, k)}); };
-    of_lanes(ROWS / 2);
+    auto of_lanes = [&](int from, int to = 1) { for (int k = from; k >= to; k /= 2) mine = better(mine, {__shfl_xor_sync(~0u, mine.score, k), __shfl_xor_sync(~0u, mine.token, k)}); };
+    of_lanes(ROWS / 2 * APART, APART);
     Best *of_warp = (Best *)shared;
     __syncthreads();
-    if (my_row == 0 && my_token < NT) of_warp[my_token * WARPS + warp()] = mine;
+    if (my_row == 0 && speaks) of_warp[my_token * WARPS + warp()] = mine;
     __syncthreads();
     if (warp() < tokens) {
         mine = of_warp[warp() * WARPS + lane() % WARPS];
@@ -1066,6 +1086,8 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
         const Op &op = ops[n];
         const int tokens = op.scoring ? p.scored : p.tokens;
         if (op.skipped(p.tokens)) continue;
+        // Nobody read the next description since the last pass, so it takes a while to arrive. One warp asks for it now.
+        if constexpr (NT <= FEW) if (warp() == 0) prefetch((const char *)&ops[n + 1] + lane() * 32);
         if constexpr (CHOOSE) switch (op.kind) {
         case NORM: norm<NT>(op, op.in + p.score_from * WIDTH, tokens, shared); break;
         case HEAD: head<NT == CHUNK ? 1 : NT, threads<NT> / 32>(op, tokens, shared); break;
@@ -1088,8 +1110,9 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
                 }
             if constexpr (NT <= FEW)
                 if (op.turned) {
-                    if (op.format == NVFP4) skip_zeros<Nvfp4, NT>(op, tokens, shared);
-                    else skip_zeros<Mxfp8, NT>(op, tokens, shared);
+                    const int n = list_columns<NT>(op, shared);
+                    if (op.format == NVFP4) skip_zeros<Nvfp4, NT>(op, tokens, shared, n);
+                    else skip_zeros<Mxfp8, NT>(op, tokens, shared, n);
                     break;
                 }
             if (op.format == NVFP4) matrix<Nvfp4, NT == 1 ? 1 : FEW>(op, tokens, shared);
@@ -1103,7 +1126,7 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
         case UPDATE: update(op, tokens); break;
         case CONVOLVE: convolve<NT == CHUNK ? 16 : 1>(op, p); break;
         case RELATE: if constexpr (NT == CHUNK) relate(op, p); break;
-        case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp(op, p); break;
+        case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp<NT>(op, p); break;
         case GATE: gate(op, tokens); break;
         case KV_STORE: kv_store(op, p); break;
         case ATTENTION: if constexpr (NT == CHUNK) attention_many(op, p, shared); else attention(op, p, shared); break;
