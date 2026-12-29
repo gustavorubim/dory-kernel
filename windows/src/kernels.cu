@@ -224,19 +224,24 @@ struct Mxfp8Tile {
 
 // A warp takes 16 rows and 8 * GROUPS tokens. It asks for BATCH tiles before it computes, because it would otherwise spend
 // most of its time waiting for memory. The warps of a block take different rows and the same tokens, so that one read of
-// the inputs from the L2 cache serves them all.
+// the inputs from the L2 cache serves them all. They only find it in the L1 cache if they come by soon enough, so they
+// wait for each other every STEP tiles. Otherwise they drift apart, and a large matrix can take 1.5 times as long.
 template <typename F> FN void tiles(const Op &op, int tokens) {
-    enum { GROUPS = 4, BATCH = 4 };
+    enum { GROUPS = 4, BATCH = 4, STEP = 64 };
     const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
     const Halves *x = (const Halves *)op.halves;
     const float *undo = (const float *)(x + size_t(CHUNK / 8) * (op.cols / 16) * 32);
     const int strips = op.rows / 16, all = strips * parts;
     const int end = all * (blockIdx.x + 1) / gridDim.x;
-    for (int n = all * blockIdx.x / gridDim.x + warp(); n < end; n += warps()) {
+    for (int from = all * blockIdx.x / gridDim.x; from < end; from += warps()) {
+        const int n = from + warp();
+        const bool idle = n >= end;
         const int row = n % strips * 16 + i, group = n / strips * GROUPS;
         float4 acc[GROUPS];
         UNROLL for (int g = 0; g < GROUPS; g++) acc[g] = {0, 0, 0, 0};
         for (int b = 0; b < op.cols / 16; b += BATCH) {
+            if (b % STEP == 0) __syncthreads();
+            if (idle) continue;
             uint2 w0[BATCH], w1[BATCH];
             float s0[BATCH], s1[BATCH];
             Halves h[BATCH][GROUPS];
@@ -258,7 +263,7 @@ template <typename F> FN void tiles(const Op &op, int tokens) {
         UNROLL for (int g = 0; g < GROUPS; g++)
             UNROLL for (int k = 0; k < 4; k++) {
                 const int token = (group + g) * 8 + j * 2 + k % 2, r = row + k / 2 * 8;
-                if (token >= tokens) continue;
+                if (token >= tokens || idle) continue;
                 const float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * (F::POST * op.scale) * undo[token];
                 finish(op, o, r, token * op.out_stride + r);
             }
