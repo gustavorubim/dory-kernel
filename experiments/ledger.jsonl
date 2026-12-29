@@ -1,0 +1,1 @@
+{"date": "2026-12-28T19:26:37", "id": "000", "slug": "llama.cpp", "kind": "baseline", "idea": "llama.cpp fork from NVIDIA's model card, official NVFP4 GGUF", "metrics": {"decode": 15.328941924271758, "prefill": 191.38467414861978, "memory": 5.403857528}, "score": 1.0, "verdict": "baseline", "reason": "the number to beat"}
