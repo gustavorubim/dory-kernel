@@ -24,3 +24,14 @@
 
 **Prediction:** decode x1.055 and prefill x1.05, so about +7% score. The rows above differ by about 1% from noise alone.
 
+## Result
+
+**Verdict:** merge · +7.4% score, won 5 of 5 rounds (on mains power) · decode 39.7 → 42.1 tok/s, prefill 223 → 236 tok/s, memory unchanged, answers identical
+
+**Was the prediction right?** Yes: +7% predicted, +7.4% measured. Decode gained x1.061 and prefill x1.061.
+
+**Learned:**
+- A rejected idea is not dead. 003 was worth +2.0% when it was judged. The same idea, finished, is worth +7.4% now, because guessing several words per pass created many small kernels that don't depend on each other.
+- Write down why something was rejected. The note in 003 said when to try again, and that is what led here.
+- Overlap kernels that need different things. One that waits for memory and one that computes can share the GPU.
+- The CPU can hold up the GPU too. Sending the first layer off early was worth about 1%, for a dozen lines.
