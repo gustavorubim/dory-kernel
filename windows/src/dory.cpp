@@ -199,6 +199,8 @@ struct Engine {
     uint16_t *embedded;                                     // the rows of this pass, where the GPU can read them
     volatile int *chosen;                                   // the highest-scoring tokens, where the CPU can read them
     float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
+    void *halves;                                           // the latest matrix input, split for the tensor cores
+    const float *split_from = nullptr;                      // and which one that is
     std::vector<Op> ops;
     const Op *on_gpu;
     int body;                                               // operations before the output head
@@ -209,6 +211,7 @@ struct Engine {
         for (float **p : {&hin, &u, &x, &h, &z, &o, &wu, &state}) *p = gpu.floats(T * WIDTH);
         big = gpu.floats(T * kFfn); mixed = gpu.floats(T * CONV);
         ga = gpu.floats(T * VHEADS); gb = gpu.floats(T * STEPS * VHEADS); adapter = gpu.floats(T * 256);
+        halves = gpu.floats(T * kFfn + T);
         rows = gpu.floats(SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
         check(cudaMallocHost((void **)&chosen, SCORED * 4));
@@ -272,11 +275,19 @@ struct Engine {
         op.out = out;
         op.wait = true;
         ops.push_back(op);
+        if (out == split_from) split_from = nullptr;
         return ops.back();
     }
 
     Op &mat(const Mat &m, const float *in, int in_stride, float *out, int out_stride, const float *mul = nullptr, const float *plus = nullptr) {
+        const bool tensor = m.format != BF16 && m.rows != VOCAB;
+        if (tensor && split_from != in) {
+            Op &op = add(SPLIT, in, halves);
+            op.cols = m.cols; op.in_stride = in_stride;
+            split_from = in;
+        }
         Op &op = add(MAT, in, out);
+        op.halves = tensor ? halves : nullptr;
         op.format = m.format; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.w = m.w; op.s = m.s;
         op.in_stride = in_stride; op.out_stride = out_stride; op.mul = mul; op.add = plus;
         return op;
@@ -286,7 +297,7 @@ struct Engine {
     template <typename F> void together(F record_all) {
         const size_t from = ops.size();
         record_all();
-        for (size_t i = from; i + 1 < ops.size(); i++) ops[i].wait = false;
+        for (size_t i = from; i + 1 < ops.size(); i++) ops[i].wait = ops[i].kind == SPLIT;
     }
 
     float *zeroed(size_t n) {
@@ -428,13 +439,14 @@ struct Engine {
     std::map<std::string, std::pair<double, int>> spent;
     int passes = 0;
 
-    void add_times(int first, int last) {
-        static const char *kinds[] = {"embed", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "best", "pick"};
+    void add_times(int tokens, int first, int last) {
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "best", "pick"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
         for (int n = first; n < last; n++) {
             const Op &op = ops[n];
+            if (op.skipped(tokens)) continue;
             label += (label.empty() ? "" : " + ") + (op.kind != MAT ? std::string(kinds[op.kind]) :
                 std::string(formats[op.format]) + " " + std::to_string(op.rows) + "x" + std::to_string(op.cols));
             if (!op.wait && n + 1 < last) continue;
@@ -470,7 +482,7 @@ struct Engine {
             p.score_from = T - 1;
             p.scored = 1;
             launch(on_gpu, ops.data(), 0, at + T == int(prompt.size()) ? int(ops.size()) : body, p, true);
-            if (profile) add_times(0, body);
+            if (profile) add_times(T, 0, body);
         }
     }
 
@@ -486,7 +498,7 @@ struct Engine {
             Pass p = prepare(&token, 1);
             p.scored = 1;
             launch(on_gpu, ops.data(), 0, int(ops.size()), p, true);
-            if (profile) add_times(0, int(ops.size()));
+            if (profile) add_times(1, 0, int(ops.size()));
         }
     }
 

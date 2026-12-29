@@ -1,6 +1,7 @@
 // What the C++ host and the GPU kernels both need to know.
 #pragma once
 #include <cstdint>
+#include <cuda_runtime.h>
 
 enum : int {
     WIDTH = 3072,        // model width
@@ -16,12 +17,13 @@ enum : int {
     VOCAB = 131072,
     CHUNK = 256,         // most tokens in a pass
     SCORED = 4,          // most tokens scored in a pass
+    FEW = 4,             // up to this many tokens, matrices are limited by memory, and beyond it by arithmetic
     RING = 8,            // past convolution inputs kept
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
     WARPS = 32,          // most warps per block; one block runs on each GPU core
 };
 
-enum Kind : int { EMBED, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, BEST, PICK };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, BEST, PICK };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -37,6 +39,10 @@ struct Op {
     const float *in, *in2, *in3;
     const float *mul, *add, *mix;
     void *out, *state;
+    const void *halves;     // the input again, split for the tensor cores
+
+    // Splitting is only useful with many tokens.
+    __host__ __device__ bool skipped(int tokens) const { return kind == SPLIT && tokens <= FEW; }
 };
 
 // What changes from pass to pass.
