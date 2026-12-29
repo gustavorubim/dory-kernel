@@ -35,9 +35,10 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | 🟢 C2 | **Tensor cores**, with each input split in two 16-bit halves so that nothing is lost. | 003 | not available |
 | 🟢 C4 | **Keep the warps of a core in step** in the large matrices, so that they keep sharing each read of the inputs. | 005: +3.7%, prefill x1.20 | not needed |
 | 🟢 C5 | **Add up the lost half in 16 bits**, which costs half as much, with the block scales already in the weights. | 011: +3.6%, prefill x1.18. Now ahead of llama.cpp | not available |
-| ⬜ C7 | **Read ahead in the small kernels.** In a prompt, attention, GDP, splitting and convolution take 90 of 352 million cycles and mostly wait: they read one token or number at a time. Attention also reads every past key again for each token. | Prefill x1.15 to x1.2 | |
+| 🟢 C7 | **Small kernels that wait less** in a prompt: attention reads each key once for 8 tokens, GDP breaks its chain of dependent steps with algebra. | 014: +5.0%, prefill x1.165 | |
+| ⏸ C8 | **Share the matrices evenly over the warps** in the last round, by cutting pieces into columns. | Measured after 014: 256 tokens 3% faster, 25 tokens 22%. Too small alone | |
 | ⬜ C6 | **Fewer ordinary instructions around the tensor cores.** 371 for 4 tiles, 32 of them tensor instructions. Unpacking weights and computing addresses are most of it. | Without all else they take a third of the time | |
-| ⬜ C3 | **Attention for many tokens** that reads each key once for several of them. | Depends on the profile | 008: +6.3% |
+| 🟢 C3 | **Attention for many tokens** that reads each key once for several of them. | 014, with C7 | 008: +6.3% |
 
 ## D. Less memory
 
