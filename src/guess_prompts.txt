@@ -1,0 +1,277 @@
+How do vaccines train the immune system?
+Write a short story about a lighthouse keeper who finds a letter.
+Explain the difference between a compiler and an interpreter.
+Write a Python class for a bank account with deposits, withdrawals and a history.
+What caused the fall of the Western Roman Empire?
+Give me a recipe for vegetable curry for four people.
+Solve for x: 3x^2 - 12x + 9 = 0.
+Compare renting and buying a home for a young family.
+Write a SQL query that finds the five customers with the highest total orders.
+Describe how a refrigerator works.
+Draft a polite email asking a landlord to repair a broken heater.
+What is the derivative of x^3 * sin(x)?
+Explain photosynthesis to a ten-year-old.
+Write a JavaScript function that debounces another function.
+What are the main arguments for and against nuclear power?
+A train leaves at 3 pm at 80 km/h and another at 4 pm at 100 km/h. When does the second catch up?
+Summarise the plot of Romeo and Juliet.
+How should I prepare for a job interview at a bank?
+Write a Rust function that counts words in a file.
+Why is the sky blue and the sunset red?
+Suggest a weekly exercise plan for a beginner.
+Explain how public key encryption works.
+Write a poem about winter in the mountains.
+What is the probability of drawing two aces from a deck without replacement?
+Describe the water cycle.
+How does a bill become a law in the United States?
+Write a Java method that checks whether a string is a palindrome.
+What are the symptoms of iron deficiency?
+Explain supply and demand with an example.
+Plan a birthday party for a six-year-old who loves dinosaurs.
+Prove that the square root of 2 is irrational.
+What is the difference between a virus and a bacterium?
+Write a bash script that renames all .txt files to .md.
+How do noise-cancelling headphones work?
+Give three tips for learning a new language as an adult.
+Explain the rules of chess briefly.
+What does the French Revolution have to do with modern democracy?
+Write a Go program that serves a static folder over HTTP.
+Find the area of a triangle with sides 7, 8 and 9.
+Why do leaves change colour in autumn?
+Write a product description for a wooden desk lamp.
+How does a hash table handle collisions?
+What should I check before buying a used car?
+Explain the theory of plate tectonics.
+Convert 72 degrees Fahrenheit to Celsius and show the steps.
+Write a unit test for a function that parses dates.
+What is inflation and how do central banks respond to it?
+Describe a day in the life of a medieval farmer.
+Write a Go function that converts Roman numerals to numbers.
+Write a Rust function that splits a string on several separators.
+Write a Ruby function that implements a linked list.
+How many ways can 5 people sit in a row if two refuse to sit together?
+What do people often get wrong about deserts?
+What do people often get wrong about the Cold War?
+What do people often get wrong about the Renaissance?
+Write a Java function that caches the results of another function.
+Simplify (2x+3)(x-4) - x(x+1). Explain each step.
+Explain how to understand the internet in simple terms.
+Write a Ruby function that checks balanced brackets.
+Write a C++ function that implements a queue with two stacks.
+Write a Go function that parses command line options.
+How many diagonals does a polygon with 12 sides have? Explain each step.
+What do people often get wrong about cats?
+Give me ideas for a packing list for Iceland.
+Write a Go function that logs messages with timestamps.
+Factor x^4 - 16. Explain each step.
+Explain how to understand diabetes in simple terms.
+What are the most important facts about cats?
+Give me ideas for a slogan for a bakery.
+Give me a short history of paper.
+Help me plan a week of vegetarian dinners.
+How many four-digit numbers have all digits different? Explain each step.
+Help me plan a speech for a friend's wedding.
+What do people often get wrong about cricket?
+What are the most important facts about anxiety?
+How many diagonals does a polygon with 12 sides have?
+What are the most important facts about concrete?
+What are the most important facts about recycling?
+What are the most important facts about wine?
+What do people often get wrong about paper?
+Explain how to understand chocolate in simple terms.
+What do people often get wrong about yoga?
+Give me a short history of elections.
+Help me plan a short horror story.
+Write a thank-you note to a teacher.
+Write a Python function that sorts a list of records by two keys.
+Write a Java function that finds the longest common prefix.
+What are the most important facts about gravity?
+Explain how to understand the human heart in simple terms.
+Write a C++ function that sorts a list of records by two keys.
+Write a Python function that generates a random password.
+What are the most important facts about submarines?
+What do people often get wrong about taxes?
+Write a JavaScript function that simulates a bank queue.
+What do people often get wrong about electric cars?
+Explain how to understand glaciers in simple terms.
+Help me plan a LinkedIn summary for a nurse.
+Explain how to understand the Olympic Games in simple terms.
+What are the most important facts about clocks?
+Explain how to understand the Silk Road in simple terms.
+A shop sells pens at 3 dollars and books at 12 dollars. Ana spends 66 dollars on 10 items. How many books did she buy?
+What do people often get wrong about the printing press?
+Give me ideas for a complaint letter to an airline.
+What are the most important facts about machine learning?
+Give me a short history of tides.
+What are the most important facts about diabetes?
+Give me ideas for a cover letter for a marketing role.
+Help me plan a fair chore rota for flatmates.
+What are the most important facts about glaciers?
+Explain how to understand batteries in simple terms.
+Write a Java function that parses command line options.
+Write a C++ function that implements a linked list.
+Give me a short history of allergies.
+What do people often get wrong about GPS?
+Write a Go function that splits a string on several separators.
+Write a C++ function that finds the longest common prefix.
+Explain how to understand tides in simple terms.
+What do people often get wrong about the stock market?
+Explain how to understand sleep in simple terms.
+Write a Rust function that parses command line options.
+What are the most important facts about mushrooms?
+Write a packing list for Iceland.
+Help me plan a small balcony garden.
+Explain how to understand compound interest in simple terms.
+Explain how to understand machine learning in simple terms.
+Write a team meeting agenda.
+Write a LinkedIn summary for a nurse.
+Explain how to understand the ozone layer in simple terms.
+Give me a short history of the human heart.
+Help me plan a complaint letter to an airline.
+What do people often get wrong about the human heart?
+Give me a short history of GPS.
+What do people often get wrong about wifi?
+Write a TypeScript function that finds the longest common prefix.
+A rectangle has perimeter 40 and area 96. Find its sides.
+Write a JavaScript function that removes HTML tags from text.
+What are the most important facts about elections?
+Explain how to understand elections in simple terms.
+What are the most important facts about antibiotics?
+Give me a short history of the ozone layer.
+What is the integral of x times e to the x?
+A tank fills in 6 hours and empties in 9. Both are open. When is it full? Explain each step.
+Solve the system 2x+y=11 and x-3y=-5.
+Write a Rust function that caches the results of another function.
+What are the most important facts about the human heart?
+What are the most important facts about tides?
+Give me a short history of bridges.
+Help me plan a cover letter for a marketing role.
+Explain how to understand tea in simple terms.
+What is the remainder when 7 to the 100 is divided by 5?
+What do people often get wrong about the ozone layer?
+Write a Go function that implements binary search.
+What do people often get wrong about insurance?
+Give me a short history of the Aztecs.
+What do people often get wrong about the Olympic Games?
+Help me plan a thank-you note to a teacher.
+Give me ideas for a fair chore rota for flatmates.
+What are the most important facts about whales?
+Write a move to a new city.
+Write a Python function that retries a network request with backoff.
+Write a study timetable for final exams.
+What are the most important facts about the Renaissance?
+Write a weekly budget for a student.
+Write a Ruby function that simulates a bank queue.
+Give me a short history of electric cars.
+Write a Ruby function that merges overlapping intervals.
+Explain how to understand mushrooms in simple terms.
+Explain how to understand antibiotics in simple terms.
+What are the most important facts about lightning?
+What is the sum of the first 50 odd numbers? Explain each step.
+Write a Go function that retries a network request with backoff.
+A rectangle has perimeter 40 and area 96. Find its sides. Explain each step.
+Write a lesson plan about fractions.
+What are the most important facts about DNA?
+Give me a short history of taxes.
+Write a book club discussion of Frankenstein.
+Give me a short history of antibiotics.
+Write a Python function that removes HTML tags from text.
+Explain how to understand coffee in simple terms.
+Give me ideas for an apology to a customer.
+Explain how to understand vitamins in simple terms.
+Write a JavaScript function that draws a multiplication table.
+Write a TypeScript function that flattens a nested list.
+Write a Rust function that reads a CSV file and prints column averages.
+What do people often get wrong about satellites?
+What do people often get wrong about clocks?
+Write a small balcony garden.
+Give me ideas for an itinerary for Kyoto.
+What do people often get wrong about the Vikings?
+Write a Java function that implements a queue with two stacks.
+Explain how to understand volcanoes in simple terms.
+What are the most important facts about migration of birds?
+What are the most important facts about black holes?
+Write a C++ function that finds the shortest path in a grid.
+Explain how to understand insurance in simple terms.
+Explain how to understand the Great Wall of China in simple terms.
+Give me a short history of the printing press.
+Explain how to understand the Aztecs in simple terms.
+Write a TypeScript function that computes a moving average.
+Explain how to understand anxiety in simple terms.
+What is the integral of x times e to the x? Explain each step.
+What do people often get wrong about tea?
+What are the most important facts about migraine?
+Explain how to understand solar panels in simple terms.
+What are the most important facts about the Industrial Revolution?
+What are the most important facts about memory?
+Write a Go function that groups anagrams together.
+What do people often get wrong about compound interest?
+Write a Java function that calculates the distance between two coordinates.
+What do people often get wrong about chocolate?
+What do people often get wrong about anxiety?
+Give me ideas for a three-day camping trip.
+Write a TypeScript function that converts Roman numerals to numbers.
+Give me a short history of the Industrial Revolution.
+What are the most important facts about jazz?
+Explain how to understand the printing press in simple terms.
+Write a Ruby function that finds the longest common prefix.
+Explain how to understand concrete in simple terms.
+Write a Ruby function that draws a multiplication table.
+What do people often get wrong about submarines?
+Give me a short history of the stock market.
+What do people often get wrong about vitamins?
+What do people often get wrong about elections?
+What is the volume of a cone with radius 3 and height 7?
+Write a Python function that computes a moving average.
+Write a Java function that flattens a nested list.
+Give me a short history of migration of birds.
+What do people often get wrong about black holes?
+What are the most important facts about the Great Wall of China?
+Give me ideas for a week of vegetarian dinners.
+Give me ideas for a move to a new city.
+Explain how to understand wine in simple terms.
+What is the remainder when 7 to the 100 is divided by 5? Explain each step.
+What do people often get wrong about mushrooms?
+Give me a short history of architecture.
+What are the most important facts about rainbows?
+What do people often get wrong about steel?
+What do people often get wrong about coral reefs?
+Give me ideas for a thank-you note to a teacher.
+Give me a short history of the internet.
+Write a TypeScript function that generates a random password.
+What do people often get wrong about the Industrial Revolution?
+Write a press release for a new app.
+What do people often get wrong about the Great Wall of China?
+Help me plan a move to a new city.
+Write a Java function that computes the nth Fibonacci number.
+Explain how to understand democracy in simple terms.
+How many four-digit numbers have all digits different?
+Give me a short history of clocks.
+Give me ideas for a bedtime story about a robot.
+Explain how to understand lightning in simple terms.
+Find the limit of sin(3x)/x as x goes to 0.
+What are the most important facts about the Olympic Games?
+Explain how to understand dreams in simple terms.
+A ladder of 5 m leans on a wall with its foot 3 m away. How high does it reach? Explain each step.
+Give me a short history of earthquakes.
+Write a dialogue between two old friends.
+Give me a short history of migraine.
+Give me a short history of opera.
+Write a C++ function that implements a trie.
+What are the most important facts about volcanoes?
+What do people often get wrong about the internet?
+Write a JavaScript function that finds the shortest path in a grid.
+Help me plan a guide for a first-time cat owner.
+Give me a short history of vitamins.
+Write a Go function that flattens a nested list.
+Write a Java function that reads a CSV file and prints column averages.
+Write a TypeScript function that implements a trie.
+What are the most important facts about taxes?
+What are the most important facts about soil?
+What are the most important facts about earthquakes?
+Explain how to understand migration of birds in simple terms.
+Write a TypeScript function that caches the results of another function.
+Write a Java function that generates a random password.
+What do people often get wrong about migration of birds?
+Write a TypeScript function that draws a multiplication table.
+Write a Java function that counts word frequencies.

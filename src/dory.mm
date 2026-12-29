@@ -25,6 +25,11 @@ static const char kSource[] = {
 #embed "kernels.metal"
     , 0};
 
+alignas(8) static const unsigned char kGuesses[] = {
+#embed "guesses.bin"
+};
+constexpr uint kNone = (1 << 17) - 1;
+
 constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = DRAFT, kFfn = 12288;
 
 [[noreturn]] static void fail(const std::string &why) {
@@ -699,13 +704,28 @@ struct Engine {
         fflush(stdout);
     }
 
+    // The token that usually follows the last two (or one), or kNone. The table is built by make_guesses.py.
+    static uint usual(uint before, uint last) {
+        const uint64_t *table = (const uint64_t *)kGuesses, *end = table + sizeof kGuesses / 8;
+        for (uint first : {before, kNone}) {
+            const uint64_t key = uint64_t(first) << 17 | last;
+            const uint64_t *e = std::lower_bound(table, end, key << 17);
+            if (e < end && *e >> 17 == key) return *e & kNone;
+        }
+        return kNone;
+    }
+
     // Guesses up to n tokens: finds the latest earlier place where the last 3 (or 2) tokens occurred and copies on.
+    // If there is none, it asks the table of likely next tokens.
     static std::vector<int> draft(const std::vector<int> &text, uint n) {
         for (size_t len = 3; len >= 2 && n; len--)
             for (size_t at = text.size() - 1; at >= len; at--)      // `at` is where the copy would start
                 if (std::equal(text.end() - len, text.end(), text.begin() + (at - len)))
                     return {text.begin() + at, text.begin() + std::min(at + n, text.size())};
-        return {};
+        std::vector<int> guesses;
+        uint before = text[text.size() - 2], last = text.back();
+        for (uint next; guesses.size() < n && (next = usual(before, last)) != kNone; before = last, last = next) guesses.push_back(next);
+        return guesses;
     }
 
     void write_logits(const std::vector<int> &prompt, const std::vector<uint> &want, const char *path) {
