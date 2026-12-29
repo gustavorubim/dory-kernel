@@ -8,6 +8,7 @@
 struct Json {
     std::string text;                   // a string, or the letters of true, false and null
     double number = 0;
+    bool is_number = false, is_array = false; // type information for opt-in chat request validation
     std::vector<Json> list;
     std::map<std::string, Json> map;
 
@@ -52,6 +53,7 @@ private:
                 next(p, ',');
             }
         } else if (next(p, '[')) {
+            j.is_array = true;
             while (*p && !next(p, ']')) {
                 j.list.push_back(value(p));
                 next(p, ',');
@@ -61,6 +63,7 @@ private:
         else {
             char *end;
             j.number = strtod(p, &end);
+            j.is_number = end != p;
             p = end == p ? p + (*p != 0) : end;
         }
         return j;

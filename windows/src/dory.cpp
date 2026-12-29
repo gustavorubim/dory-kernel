@@ -6,6 +6,7 @@
 #include <cuda_runtime.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -699,17 +700,30 @@ struct Engine {
         }
     }
 
-    void generate(const std::vector<int> &prompt, int n) {
+    // Chat is opt-in; the fixed-count benchmark instantiation has no timers or stop checks.
+    template<bool Chat = false>
+    void generate(const std::vector<int> &prompt, int n, const std::vector<int> &stop_ids = {}) {
+        std::chrono::steady_clock::time_point start;
+        if constexpr (Chat) start = std::chrono::steady_clock::now();
         reset();
         read_prompt(prompt);
+        if constexpr (Chat) {
+            // read_prompt finishes the last-token GPU logits before CPU winner selection.
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            printf("{\"prefill\": true, \"prompt_tokens\": %zu, \"seconds\": %.9f}\n", prompt.size(), seconds);
+            fflush(stdout);
+        }
+        bool stopped = false;
         std::vector<int> text = prompt;
         auto say = [&](int token) {
             printf("{\"token\": %d}\n", token);
             fflush(stdout);
             text.push_back(token);
             n--;
+            if constexpr (Chat) stopped = std::find(stop_ids.begin(), stop_ids.end(), token) != stop_ids.end();
         };
         say(best(0));
+        if constexpr (Chat) if (stopped) return;
         int right = 0;          // the row of the last pass that chose the latest token
         while (n > 0) {
             std::vector<int> ids = {text.back()};
@@ -720,7 +734,11 @@ struct Engine {
             p.stored = 1;
             pass(p, true);
             if (profile) add_times(T, 0, end);
-            for (right = 0; say(best(right)), right + 1 < T && ids[right + 1] == text.back();) right++;
+            for (right = 0;; right++) {
+                say(best(right));
+                if constexpr (Chat) if (stopped) return; // no speculative tail is emitted
+                if (right + 1 >= T || ids[right + 1] != text.back()) break;
+            }
             pos -= T - 1 - right;
             replay = right;
         }
@@ -824,14 +842,32 @@ int main(int argc, char **argv) {
     check(cudaSetDeviceFlags(cudaDeviceScheduleSpin));
     check(cudaDeviceSetLimit(cudaLimitStackSize, 0));   // CUDA would reserve 1 KB for each of 94,208 threads. It adds what a kernel needs
     Engine engine(opt["--model"], std::stoi(opt["--loops"]), std::stoi(opt["--ctx"]));
-    puts("{\"ready\": true}");
+    const bool chat = opt["--chat"] == "1";
+    puts(chat ? "{\"ready\": true, \"chat_v1\": true}" : "{\"ready\": true}");
     fflush(stdout);
     for (std::string line; std::getline(std::cin, line);) {
         const Json r = Json::parse(line);
         const std::string &op = r["op"].text;
+        if (chat && op == "chat_generate") {
+            if (!r["prompt"].is_array || !r["stop_ids"].is_array) fail("invalid chat token arrays");
+            for (const Json &j : r["prompt"].list)
+                if (!j.is_number || !std::isfinite(j.number) || std::floor(j.number) != j.number || j.number < 0 || j.number >= VOCAB)
+                    fail("invalid prompt token");
+        }
         const std::vector<int> prompt = r["prompt"].ints();
         if (prompt.empty()) fail("empty prompt");
         if (op == "generate") engine.generate(prompt, int(r["n"].number));
+        else if (chat && op == "chat_generate") {
+            const double n = r["n"].number;
+            if (!r["n"].is_number || !std::isfinite(n) || n < 1 || std::floor(n) != n ||
+                double(prompt.size()) + n > engine.ctx) fail("chat generation exceeds context or has invalid n");
+            const auto valid_id = [](const Json &j) {
+                return j.is_number && std::isfinite(j.number) && std::floor(j.number) == j.number &&
+                       j.number >= 0 && j.number < VOCAB;
+            };
+            for (const Json &j : r["stop_ids"].list) if (!valid_id(j)) fail("invalid stop token");
+            engine.generate<true>(prompt, int(n), r["stop_ids"].ints());
+        }
         else if (op == "logits") engine.write_logits(prompt, r["positions"].ints(), r["out"].text);
         else if (op == "trace") engine.trace(prompt, r["dir"].text);
         else fail("unknown op");

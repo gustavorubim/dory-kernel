@@ -12,7 +12,7 @@ from tokenizers.models import BPE
 from tokenizers.pre_tokenizers import ByteLevel as ByteLevelPre
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from chat_dory import ASSISTANT, END, START, ChatTokens, Engine, safe_text
+from chat_dory import ASSISTANT, END, START, ChatTokens, Engine, safe_text, output_budget
 
 
 def tokenizer():
@@ -98,6 +98,106 @@ class EngineTest(unittest.TestCase):
             self.assertIn("prompt filled:", result.stderr)
             self.assertIn(f"{len(reply)} generated, {len(text_ids)} before stop", result.stderr)
 
+    @unittest.skipIf(sys.platform == "win32", "mock executable uses a POSIX shebang")
+    def test_cli_auto_budget_and_legacy_refusal(self):
+        tok = tokenizer()
+        end_id = tok.token_to_id(END)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tok.save(str(root / "tokenizer.json"))
+            engine = root / "mock"
+            client = Path(__file__).resolve().parents[1] / "scripts/chat_dory.py"
+            cmd = [sys.executable, str(client), "--engine", str(engine), "--model", tmp,
+                   "--ctx", "256", "--prompt", "test"]
+            engine.write_text(
+                f"#!{sys.executable}\nimport json,sys\n"
+                "print(json.dumps({'ready': True, 'chat_v1': True}),flush=True)\n"
+                "req=json.loads(input()); assert req['op']=='chat_generate'; assert req['n']+len(req['prompt'])==256\n"
+                "print(json.dumps({'prefill':True,'prompt_tokens':len(req['prompt']),'seconds':0.02}),flush=True)\n"
+                f"print(json.dumps({{'token':{end_id}}}),flush=True)\n"
+                "print(json.dumps({'done':True}),flush=True)\n",
+                encoding="utf-8")
+            engine.chmod(0o755)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("auto budget", result.stderr)
+            self.assertIn("engine prefill", result.stderr)
+            self.assertIn("engine stopped at delimiter", result.stderr)
+            engine.write_text(
+                f"#!{sys.executable}\nimport json,sys\n"
+                "print(json.dumps({'ready':True,'chat_v1':True}),flush=True)\n"
+                "req=json.loads(input()); assert req['n']+len(req['prompt'])==256\n"
+                "print(json.dumps({'prefill':True,'prompt_tokens':len(req['prompt']),'seconds':0.02}),flush=True)\n"
+                "for _ in range(req['n']): print(json.dumps({'token':1}),flush=True)\n"
+                "print(json.dumps({'done':True}),flush=True)\n", encoding="utf-8")
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("context limit reached", result.stderr)
+            self.assertNotIn("engine stopped at delimiter", result.stderr)
+            engine.write_text(
+                f"#!{sys.executable}\nimport json,sys\n"
+                "print(json.dumps({'ready':True}),flush=True)\n"
+                "assert not sys.stdin.read(), 'client must not send unbounded request to legacy engine'\n",
+                encoding="utf-8")
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("requires a rebuilt chat_v1 engine", result.stderr)
+
+    def test_native_prefill_stop_and_second_request(self):
+        mock = r"""
+import json, sys
+print(json.dumps({"ready": True, "chat_v1": True}), flush=True)
+for i, line in enumerate(sys.stdin):
+    request = json.loads(line)
+    assert request == {"op":"chat_generate","prompt":[7+i],"n":8,"stop_ids":[99]}, request
+    print(json.dumps({"prefill": True,"prompt_tokens":1,"seconds":0.012}), flush=True)
+    for token in ([1,99] if i == 0 else [99]):
+        print(json.dumps({"token":token}),flush=True)
+    print(json.dumps({"done":True}),flush=True)
+"""
+        with Engine([sys.executable, "-u", "-c", mock], Path.cwd()) as engine:
+            for i in range(2):
+                events = []
+                answer, stats = engine.generate(
+                    [7+i], 8, {99}, 100,
+                    lambda *_: events.append("ttft"),
+                    lambda t: events.append(t),
+                    lambda n, secs: events.append((n, secs)),
+                )
+                self.assertEqual(events, [(1, 0.012), "ttft"] + ([1] if i == 0 else []))
+                self.assertEqual(answer, [1] if i == 0 else [])
+                self.assertEqual(stats.generated_tokens, 2-i)
+                self.assertEqual(stats.prefill_seconds, 0.012)
+                self.assertTrue(stats.native_stop)
+                self.assertTrue(stats.stopped)
+
+    def test_native_protocol_rejects_tail_missing_prefill_and_premature_done(self):
+        prefill = {"prefill": True, "prompt_tokens": 1, "seconds": 0.001}
+        for messages in [
+            [{"token": 99}, {"done": True}],
+            [prefill, {"token": 99}, {"token": 1}, {"done": True}],
+            [prefill, {"token": 1}, {"done": True}],
+            [prefill, prefill, {"token": 99}, {"done": True}],
+        ]:
+            with self.subTest(messages=messages):
+                mock = ("import json,sys; print(json.dumps({'ready':True,'chat_v1':True}),flush=True); "
+                        "input(); " + f"messages={messages!r}; "
+                        "[print(json.dumps(m),flush=True) for m in messages]")
+                with Engine([sys.executable, "-u", "-c", mock], Path.cwd()) as engine:
+                    with self.assertRaises(RuntimeError):
+                        engine.generate([7], 5, {99}, 100, lambda *_: None, lambda *_: None)
+
+    def test_native_no_stop_uses_full_quota(self):
+        mock = ("import json,sys; print(json.dumps({'ready':True,'chat_v1':True}),flush=True); "
+                "input(); print(json.dumps({'prefill':True,'prompt_tokens':1,'seconds':0.001}),flush=True); "
+                "print(json.dumps({'token':1}),flush=True); print(json.dumps({'token':2}),flush=True); "
+                "print(json.dumps({'done':True}),flush=True)")
+        with Engine([sys.executable, "-u", "-c", mock], Path.cwd()) as engine:
+            answer, stats = engine.generate([7], 2, {99}, 100, lambda *_: None, lambda *_: None)
+            self.assertEqual(answer, [1, 2])
+            self.assertFalse(stats.stopped)
+            self.assertEqual(stats.generated_tokens, 2)
+
     def test_premature_done(self):
         mock = "import json,sys; print(json.dumps({'ready': True}),flush=True); input(); print(json.dumps({'done': True}),flush=True)"
         with Engine([sys.executable, "-u", "-c", mock], Path.cwd()) as engine:
@@ -132,6 +232,22 @@ class PromptTest(unittest.TestCase):
             self.tokens.prompt([], "long " * 100, 50, 5)
         with self.assertRaisesRegex(ValueError, "raw chat role delimiters"):
             self.tokens.prompt([], END, 100, 8)
+
+    def test_auto_uses_remaining_context_and_explicit_cap_retains_reserve(self):
+        self.assertIsNone(output_budget("auto"))
+        self.assertIsNone(output_budget("0"))
+        self.assertEqual(output_budget("256"), 256)
+        history = [("first", self.tokens.encode("answer"))]
+        prompt, kept, dropped = self.tokens.prompt(history, "next", 200, None)
+        self.assertEqual(kept, history)
+        self.assertEqual(dropped, 0)
+        self.assertGreater(200-len(prompt), 0)
+        minimum = len(self.tokens.prompt([], "next", 200, None)[0])+1
+        prompt, kept, dropped = self.tokens.prompt(history, "next", minimum, None)
+        self.assertEqual((kept, dropped), ([], 1))
+        self.assertEqual(minimum-len(prompt), 1)
+        with self.assertRaisesRegex(ValueError, "Current message needs"):
+            self.tokens.prompt([], "next", minimum-1, None)
 
     def test_unicode_decode_stream(self):
         tok = self.tokens.tokenizer
