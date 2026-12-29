@@ -358,31 +358,52 @@ struct Head {
         madvise((void *)(w - uintptr_t(w) % getpagesize()), t.size, MADV_RANDOM);     // else a row brings its neighbours into memory
     }
 
-    // The word with the highest exact score, from the rough scores and the state x that they were computed from.
-    int best(const float *score, const float *x) const {
-        const float far = length(x), slack = 0.005f;    // slack: far more than the rounding of the sums can add up to
+    static constexpr float SLACK = 0.005f;      // far more than the rounding of the sums can add up to
+
+    // The words that can have the highest exact score, given the rough scores and the state x that they come from.
+    struct Doubt {
+        std::vector<uint> left;
+        Vec most, x;        // the highest exact score each can have, and the state
+        uint likely;        // the one with the highest rough score
+        bool close;         // another one comes near it
+    };
+    Doubt contenders(const float *score, const float *x) const {
+        const float far = length(x);
         // The best rough score minus its limit is certain, so any word that cannot reach it is out.
         const uint n = rough.rows, step = 16;
         float32x4_t most[4] = {vdupq_n_f32(-INFINITY), vdupq_n_f32(-INFINITY), vdupq_n_f32(-INFINITY), vdupq_n_f32(-INFINITY)};
         for (uint r = 0; r < n; r += step)
             for (uint k = 0; k < 4; k++)
                 most[k] = vmaxq_f32(most[k], vfmsq_n_f32(vld1q_f32(score + r + k * 4), vld1q_f32(lost + r + k * 4), far));
-        const float sure = vmaxvq_f32(vmaxq_f32(vmaxq_f32(most[0], most[1]), vmaxq_f32(most[2], most[3]))) - slack;
+        const float sure = vmaxvq_f32(vmaxq_f32(vmaxq_f32(most[0], most[1]), vmaxq_f32(most[2], most[3]))) - SLACK;
         const float32x4_t bar4 = vdupq_n_f32(sure);
-        std::vector<uint> left;
+        Doubt d{};
         for (uint r = 0; r < n; r += step) {
             uint32x4_t any = vdupq_n_u32(0);
             for (uint k = 0; k < 4; k++)
                 any = vorrq_u32(any, vcgeq_f32(vfmaq_n_f32(vld1q_f32(score + r + k * 4), vld1q_f32(lost + r + k * 4), far), bar4));
             if (vmaxvq_u32(any))
                 for (uint i = r; i < r + step; i++)
-                    if (score[i] + lost[i] * far >= sure) left.push_back(i);
+                    if (score[i] + lost[i] * far >= sure) d.left.push_back(i);
         }
-        if (left.size() == 1) return left[0];           // proven without reading a single exact row
-        const uint top = *std::max_element(left.begin(), left.end(), [&](uint a, uint b) { return score[a] < score[b]; });
-        const float bar = exact(top, x) - slack;
-        std::erase_if(left, [&](uint r) { return score[r] + lost[r] * far < bar; });
-        if (getenv("DORY_HEAD")) fprintf(stderr, "head: %zu words left\n", left.size());
+        d.likely = *std::max_element(d.left.begin(), d.left.end(), [&](uint a, uint b) { return score[a] < score[b]; });
+        if (d.left.size() == 1) return d;               // proven without reading a single exact row
+        // What a row lost adds up like noise, to about 1/55 of its limit (the square root of WIDTH). A tenth is a safe lead.
+        for (uint r : d.left) {
+            d.most.push_back(score[r] + lost[r] * far);
+            d.close |= r != d.likely && score[d.likely] - score[r] < lost[r] * far / 10;
+        }
+        d.x.assign(x, x + WIDTH);
+        return d;
+    }
+
+    // Reads exact rows to find the winner.
+    int settle(const Doubt &d) const {
+        if (d.left.size() == 1) return d.likely;
+        const float *x = d.x.data(), bar = exact(d.likely, x) - SLACK;
+        std::vector<uint> left;
+        for (size_t i = 0; i < d.left.size(); i++)
+            if (d.most[i] >= bar) left.push_back(d.left[i]);
         Vec value(left.size());
         const uint *ids = left.data();
         float *out = value.data();
@@ -599,9 +620,11 @@ struct Engine {
         early = cmd;
         begin();
     }
-    void end() {
+    // `meanwhile` is work for the CPU while the GPU is busy.
+    void end(const std::function<void()> &meanwhile = nullptr) {
         [enc endEncoding];
         [cmd commit];
+        if (meanwhile) meanwhile();
         [cmd waitUntilCompleted];
         for (id<MTLCommandBuffer> c : {early, cmd})
             if (c.error) fail(c.error.localizedDescription.UTF8String);
@@ -761,7 +784,8 @@ struct Engine {
 
     // Runs up to kChunk tokens. The final hidden states end up in `u`, which holds the loop state by then.
     // With `score_all`, the logits of all T tokens are computed in the same go, which saves a round trip to the CPU.
-    void forward(const int *ids, uint T, bool check = false, bool score_all = false, const Watch &watch = nullptr) {
+    void forward(const int *ids, uint T, bool check = false, bool score_all = false, const Watch &watch = nullptr,
+                 const std::function<void()> &meanwhile = nullptr) {
         if (pos + T > ctx) fail("context is full");
         embed(ids, T);
         if (watch) watch("embed", hin);
@@ -802,7 +826,7 @@ struct Engine {
             see("out" + std::to_string(steps[n].layer), state);
         }
         if (score_all) queue_head(state, T);
-        end();
+        end(meanwhile);
         checking = false;
         pos += T;
     }
@@ -828,8 +852,8 @@ struct Engine {
         for (Buf &b : state_bufs) memset(b.b.contents, 0, b.b.length);
     }
 
-    int best(uint row) {
-        return head.best(logits.f() + size_t(row) * kVocab, rows.at(row * WIDTH).f());
+    Head::Doubt contenders(uint row) const {
+        return head.contenders(logits.f() + size_t(row) * kVocab, rows.at(row * WIDTH).f());
     }
 
     // ----- commands -----
@@ -844,23 +868,39 @@ struct Engine {
         if (profile) times.clear();
         score(1);
         std::vector<int> text = prompt, ids;
-        text.push_back(best(0));
+        text.push_back(head.settle(contenders(0)));
         say(text.back());
         uint last = 0;      // the row whose hidden state chose the latest token
+        // If the rough scores leave a small doubt about the latest token, the next pass starts with the likely one, and
+        // the exact rows are read while the GPU is busy. If another token wins, that pass is thrown away.
+        Head::Doubt doubt;
+        bool open = false;
         for (uint said = 1; said < n;) {
             ids = {text.back()};
             const uint room = std::min({n - said, ctx - pos, uint(DRAFT)}) - 1;
             for (int guess : draft(text, rows.at(last * WIDTH).f(), room)) ids.push_back(guess);
             const uint T = ids.size();
-            forward(ids.data(), T, T > 1, true);
+            const bool check = T > 1 || open;
+            forward(ids.data(), T, check, true, nullptr, [&] {
+                if (open) say(text.back() = head.settle(doubt));
+            });
+            if (std::exchange(open, false) && text.back() != ids[0]) {
+                memcpy(rows.f(), doubt.x.data(), WIDTH * 4);
+                last = 0;
+                pos -= T;
+                continue;
+            }
             uint right = 0;
             do {
-                text.push_back(best(right));
-                say(text.back());
+                doubt = contenders(right);
+                const bool more = right + 1 < T && ids[right + 1] == int(doubt.likely);
+                open = doubt.left.size() > 1 && !doubt.close && !more && said + 1 < n;
+                text.push_back(open ? doubt.likely : head.settle(doubt));
+                if (!open) say(text.back());
                 said++;
-            } while (++right < T && ids[right] == text.back());
+            } while (++right < T && !open && ids[right] == text.back());
             last = right - 1;
-            if (T > 1) {
+            if (check) {
                 pos -= T - right;
                 confirmed = right;
             }

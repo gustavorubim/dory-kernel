@@ -28,3 +28,16 @@ One more bit halves the limit, and the number of words left falls much faster th
 
 ## Result
 
+**Attempt 1: rejected at +5.18%, needed +5.31%.** It won 5 of 5 rounds: decode 45.30 → 46.53 tok/s, memory 2.964 → 2.829 GB. Close to the prediction of +5.7%.
+
+**What was left:** with cold files, choosing the words took 88 ms over the benchmark, and 20 ms with warm ones. The rest is the GPU doing nothing while exact rows come from disk.
+
+**Changed for attempt 2:** the next pass starts at once with the likely word, and the exact rows are read while the GPU is busy. If another word wins, that pass is thrown away.
+
+| | Time hidden | Passes thrown away | Net |
+|---|---|---|---|
+| Always start early | 51 ms | 4 of 171 doubts, about 37 ms each | **slower** |
+| Only with a clear lead | 39 ms | 0 of 147 | about +0.5% |
+
+"Clear" follows from the arithmetic: what a rounded row lost adds up like noise, to about its limit divided by the square root of 3072, so 1/55. A lead of a tenth of the limit is more than five times that.
+
