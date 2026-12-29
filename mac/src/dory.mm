@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -877,8 +878,11 @@ struct Engine {
     // ----- commands -----
 
     // With `states`, also writes the hidden states behind each word to a file, which train_guesser.py learns from.
-    void generate(const std::vector<int> &prompt, uint n, const char *states) {
+    template<bool Chat = false>
+    void generate(const std::vector<int> &prompt, uint n, const char *states, const std::vector<int> &stop_ids = {}) {
         FILE *f = states ? fopen(states, "wb") : nullptr;
+        std::chrono::steady_clock::time_point start;
+        if constexpr (Chat) start = std::chrono::steady_clock::now();
         reset();
         for (uint at = 0, T; at < prompt.size(); at += T) {
             T = std::min<uint>(kChunk, prompt.size() - at);
@@ -887,9 +891,20 @@ struct Engine {
         }
         if (profile) times.clear();
         score(1);
+        if constexpr (Chat) {
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            printf("{\"prefill\": true, \"prompt_tokens\": %zu, \"seconds\": %.9f}\n", prompt.size(), seconds);
+            fflush(stdout);
+        }
+        bool stopped = false;
+        auto emit = [&](int token) {
+            say(token);
+            if constexpr (Chat) stopped = std::find(stop_ids.begin(), stop_ids.end(), token) != stop_ids.end();
+        };
         std::vector<int> text = prompt, ids;
         text.push_back(head.settle(contenders(0)));
-        say(text.back());
+        emit(text.back());
+        if constexpr (Chat) if (stopped) return;
         Vec behind = depths(0);     // the hidden states that chose the latest token
         if (f) fwrite(behind.data(), 4, behind.size(), f);
         // If the rough scores leave a small doubt about the latest token, the next pass starts with the likely one, and
@@ -903,8 +918,9 @@ struct Engine {
             const uint T = ids.size();
             const bool check = T > 1 || open;
             forward(ids.data(), T, check, true, nullptr, [&] {
-                if (open) say(text.back() = head.settle(doubt));
+                if (open) emit(text.back() = head.settle(doubt));
             });
+            if constexpr (Chat) if (stopped) return; // the deferred winner, never the speculative candidate
             if (std::exchange(open, false) && text.back() != ids[0]) {
                 pos -= T;
                 continue;
@@ -915,7 +931,8 @@ struct Engine {
                 const bool more = right + 1 < T && ids[right + 1] == int(doubt.likely);
                 open = doubt.left.size() > 1 && !doubt.close && !more && said + 1 < n;
                 text.push_back(open ? doubt.likely : head.settle(doubt));
-                if (!open) say(text.back());
+                if (!open) emit(text.back());
+                if constexpr (Chat) if (stopped) return;
                 behind = depths(right);
                 if (f) fwrite(behind.data(), 4, behind.size(), f);
                 said++;
@@ -1017,7 +1034,8 @@ int main(int argc, char **argv) {
         std::map<std::string, std::string> opt;
         for (int i = 1; i + 1 < argc; i += 2) opt[argv[i]] = argv[i + 1];
         Engine engine(opt["--model"], std::stoi(opt["--loops"]), std::stoi(opt["--ctx"]));
-        puts("{\"ready\": true}");
+        const bool chat = opt["--chat"] == "1";
+        puts(chat ? "{\"ready\": true, \"chat_v1\": true}" : "{\"ready\": true}");
         fflush(stdout);
         char *line = nullptr;
         size_t cap = 0;
@@ -1026,9 +1044,35 @@ int main(int argc, char **argv) {
             @autoreleasepool {
                 NSDictionary *r = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:line length:len] options:0 error:nil];
                 NSString *op = r[@"op"];
+                if (chat && [op isEqualToString:@"chat_generate"]) {
+                    NSArray *source = r[@"prompt"];
+                    if (![source isKindOfClass:[NSArray class]]) fail("invalid prompt");
+                    for (id value in source) {
+                        if (![value isKindOfClass:[NSNumber class]]) fail("invalid prompt token");
+                        const double token = [value doubleValue];
+                        if (!std::isfinite(token) || std::floor(token) != token || token < 0 || token >= kVocab)
+                            fail("invalid prompt token");
+                    }
+                }
                 std::vector<int> prompt = ints(r[@"prompt"]);
                 if (prompt.empty()) fail("empty prompt");
                 if ([op isEqualToString:@"generate"]) engine.generate(prompt, [r[@"n"] unsignedIntValue], [r[@"states"] UTF8String]);
+                else if (chat && [op isEqualToString:@"chat_generate"]) {
+                    NSNumber *n = r[@"n"];
+                    if (![n isKindOfClass:[NSNumber class]]) fail("invalid chat n");
+                    const double count = n.doubleValue;
+                    if (!std::isfinite(count) || count < 1 || std::floor(count) != count ||
+                        double(prompt.size()) + count > engine.ctx) fail("chat generation exceeds context or has invalid n");
+                    NSArray *stop = r[@"stop_ids"];
+                    if (![stop isKindOfClass:[NSArray class]]) fail("invalid stop_ids");
+                    for (id value in stop) {
+                        if (![value isKindOfClass:[NSNumber class]]) fail("invalid stop token");
+                        const double token = [value doubleValue];
+                        if (!std::isfinite(token) || std::floor(token) != token || token < 0 || token >= kVocab)
+                            fail("invalid stop token");
+                    }
+                    engine.generate<true>(prompt, uint(count), nullptr, ints(stop));
+                }
                 else if ([op isEqualToString:@"logits"]) {
                     std::vector<int> p = ints(r[@"positions"]);
                     engine.write_logits(prompt, std::vector<uint>(p.begin(), p.end()), [r[@"out"] UTF8String]);

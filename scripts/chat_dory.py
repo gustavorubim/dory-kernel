@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -32,6 +33,8 @@ class TurnStats:
     decode_seconds: float
     total_seconds: float
     stopped: bool
+    prefill_seconds: float | None = None
+    native_stop: bool = False
 
     @property
     def decode_rate(self) -> float | None:
@@ -50,8 +53,10 @@ class Engine:
             stderr=None, text=True, encoding="utf-8", bufsize=1,
         )
         try:
-            if self.read().get("ready") is not True:
+            ready = self.read()
+            if ready.get("ready") is not True:
                 raise RuntimeError("Engine did not send its ready message.")
+            self.chat_v1 = ready.get("chat_v1") is True
         except BaseException:
             self.close()
             raise
@@ -69,13 +74,16 @@ class Engine:
             raise RuntimeError("Engine response must be a JSON object.")
         return message
 
-    def generate(self, prompt, n, stop_ids, vocab_size, on_prefill, on_token):
+    def generate(self, prompt, n, stop_ids, vocab_size, on_prefill, on_token, on_engine_prefill=None):
         if not prompt or n < 1:
             raise ValueError("A nonempty prompt and positive generation budget are required.")
         t0 = time.perf_counter()
-        self.process.stdin.write(json.dumps({"op": "generate", "prompt": prompt, "n": n}) + "\n")
+        request = {"op": "generate", "prompt": prompt, "n": n}
+        if self.chat_v1:
+            request.update(op="chat_generate", stop_ids=sorted(stop_ids))
+        self.process.stdin.write(json.dumps(request) + "\n")
         self.process.stdin.flush()
-        first = last = None
+        first = last = prefill = None
         generated = 0
         visible = []
         stopped = False
@@ -83,9 +91,22 @@ class Engine:
             message = self.read()
             now = time.perf_counter()
             if message.get("done") is True:
-                if generated != n:
+                if generated != n and not (self.chat_v1 and stopped):
                     raise RuntimeError(f"Engine emitted {generated} tokens; expected {n}.")
+                if self.chat_v1 and prefill is None:
+                    raise RuntimeError("Engine failed to send the prefill event.")
                 break
+            if self.chat_v1 and message.get("prefill") is True:
+                seconds = message.get("seconds")
+                if (prefill is not None or generated or message.get("prompt_tokens") != len(prompt)
+                        or type(seconds) not in (float, int) or not math.isfinite(seconds) or seconds < 0):
+                    raise RuntimeError("Invalid or out-of-order prefill event.")
+                prefill = float(seconds)
+                if on_engine_prefill is not None:
+                    on_engine_prefill(len(prompt), prefill)
+                continue
+            if self.chat_v1 and (prefill is None or stopped):
+                raise RuntimeError("Unexpected token before prefill or after stop.")
             token = message.get("token")
             if type(token) is not int or not 0 <= token < vocab_size:
                 raise RuntimeError(f"Invalid token ID in engine response: {token!r}")
@@ -102,11 +123,11 @@ class Engine:
                 else:
                     visible.append(token)
                     on_token(token)
-            # Do not interrupt the engine on EOS: current generate emits exactly n
-            # tokens. Drain the hidden remainder and its done response.
+            # Legacy engines emit exactly n tokens. Drain their hidden remainder.
+            # chat_v1 engines must finish immediately after the first stop token.
         return visible, TurnStats(
             len(prompt), generated, len(visible), first - t0, last - first,
-            now - t0, stopped,
+            now - t0, stopped, prefill, self.chat_v1,
         )
 
     def close(self):
@@ -172,16 +193,18 @@ class ChatTokens:
 
     def prompt(self, history, user, ctx, n):
         current = self.user_turn(user) + self.assistant_prefix
-        if len(current) + n > ctx:
+        # Auto mode reserves at least one token, then uses all remaining context.
+        reserve = 1 if n is None else n
+        if len(current) + reserve > ctx:
             raise ValueError(
-                f"Current message needs {len(current)} prompt tokens + {n} output tokens, "
+                f"Current message needs {len(current)} prompt tokens + {reserve} output tokens, "
                 f"but context is {ctx}. Shorten the message or reduce the output budget."
             )
         pairs = [self.user_turn(question) + self.assistant_prefix + answer + self.turn_end
                  for question, answer in history]
         length = sum(map(len, pairs)) + len(current)
         drop = 0
-        while length + n > ctx:
+        while length + reserve > ctx:
             length -= len(pairs[drop])
             drop += 1
         prompt = [token for pair in pairs[drop:] for token in pair] + current
@@ -199,12 +222,31 @@ def print_prefill(prompt_tokens, ttft):
           f"effective prompt rate {rate}]", file=sys.stderr, flush=True)
 
 
+def print_engine_prefill(prompt_tokens, seconds):
+    rate = f"{prompt_tokens / seconds:.1f} tok/s" if seconds > 0 else "n/a"
+    print(f"[engine prefill: {prompt_tokens} tokens | {seconds:.3f}s | {rate} | "
+          "reset through final prompt logits]", file=sys.stderr, flush=True)
+
+
 def print_stats(stats):
     rate = f"{stats.decode_rate:.1f} tok/s" if stats.decode_rate is not None else "n/a"
-    note = " | stopped at delimiter; engine tail drained" if stats.stopped else ""
+    note = (" | engine stopped at delimiter" if stats.native_stop else
+            " | stopped at delimiter; engine tail drained") if stats.stopped else ""
     print(f"[turn: {stats.generated_tokens} generated, {stats.visible_tokens} before stop | "
           f"decode {rate} | total {stats.total_seconds:.3f}s{note}]",
           file=sys.stderr, flush=True)
+
+
+def output_budget(value):
+    if value.lower() == "auto" or value == "0":
+        return None
+    try:
+        n = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected auto, 0, or a positive integer") from exc
+    if n < 1:
+        raise argparse.ArgumentTypeError("expected auto, 0, or a positive integer")
+    return n
 
 
 def arguments():
@@ -214,11 +256,14 @@ def arguments():
     parser.add_argument("--model", type=Path, default=ROOT / "models/Dory2.0-4B-NVFP4")
     parser.add_argument("--loops", type=int, choices=(1, 2, 3, 4), default=2)
     parser.add_argument("--ctx", type=int, default=4096)
-    parser.add_argument("--max-new-tokens", type=int, default=256)
+    parser.add_argument("--max-new-tokens", type=output_budget, default=None,
+                        metavar="auto|N", help="auto (default) or 0: generate until EOS or remaining context; N: explicit positive cap")
     parser.add_argument("--prompt", help="Ask one question and exit instead of opening a chat session.")
     args = parser.parse_args()
-    if not 1 <= args.max_new_tokens < args.ctx:
-        parser.error("require 1 <= --max-new-tokens < --ctx")
+    if args.ctx < 2:
+        parser.error("--ctx must be at least 2")
+    if args.max_new_tokens is not None and not 1 <= args.max_new_tokens < args.ctx:
+        parser.error("require 1 <= --max-new-tokens < --ctx; leave room for the prompt (e.g. --ctx 4096 --max-new-tokens 256)")
     args.engine = args.engine.resolve()
     args.model = args.model.resolve()
     if not args.engine.is_file():
@@ -231,10 +276,16 @@ def main():
     try:
         tokens = ChatTokens.load(args.model)
         command = [str(args.engine), "--model", str(args.model),
-                   "--loops", str(args.loops), "--ctx", str(args.ctx)]
+                   "--loops", str(args.loops), "--ctx", str(args.ctx), "--chat", "1"]
         with Engine(command, ROOT) as engine:
+            if args.max_new_tokens is None and not engine.chat_v1:
+                raise RuntimeError("Auto output budget requires a rebuilt chat_v1 engine; "
+                                   "use --max-new-tokens 256 with this legacy binary.")
+            budget_label = ("auto (remaining context)" if args.max_new_tokens is None
+                            else str(args.max_new_tokens))
             print(f"Dory ready in {engine.load_seconds:.2f}s; {args.loops} loops, "
-                  f"{args.ctx} context, {args.max_new_tokens} fixed output budget.")
+                  f"{args.ctx} context, {budget_label} output token limit "
+                  f"({'native EOS stop' if engine.chat_v1 else 'legacy fixed-count'})")
             if args.prompt is None:
                 print("Type a message. /reset clears history, /quit exits. No API keys or network needed.")
             history = []
@@ -265,6 +316,9 @@ def main():
                     continue
                 if dropped:
                     print(f"[context: dropped {dropped} oldest turn(s)]", file=sys.stderr)
+                n = args.ctx - len(prompt) if args.max_new_tokens is None else args.max_new_tokens
+                if args.max_new_tokens is None:
+                    print(f"[auto budget: {n} output tokens remaining in context]", file=sys.stderr, flush=True)
                 stream = DecodeStream(skip_special_tokens=False)
                 shown = []
                 def show(token):
@@ -274,7 +328,8 @@ def main():
                         print(safe_text(chunk), end="", flush=True)
                 print("Dory> ", end="", flush=True)
                 answer, stats = engine.generate(
-                    prompt, args.max_new_tokens, tokens.stop_ids, tokens.vocab_size, print_prefill, show
+                    prompt, n, tokens.stop_ids, tokens.vocab_size, print_prefill, show,
+                    print_engine_prefill
                 )
                 # DecodeStream buffers incomplete UTF-8; render the remaining suffix
                 # at the end only if batch decoding agrees with the streamed prefix.
@@ -284,6 +339,9 @@ def main():
                     print(safe_text(full[len(prefix):]), end="", flush=True)
                 print()
                 print_stats(stats)
+                if not stats.stopped:
+                    print("[context limit reached]" if args.max_new_tokens is None else "[output limit reached]",
+                          file=sys.stderr, flush=True)
                 history = kept + [(user, answer)]
                 if args.prompt is not None:
                     break
