@@ -268,6 +268,7 @@ struct Step {  // one execution of a layer: the shared block has one per loop
     uint layer;
     Buf scale, shift, gate, ad_gate;     // precomputed conditioning; empty in the input block
     Buf hist, state, kc, vc;
+    Buf mixed, ga, gb;                   // the state's inputs while guesses are being checked
 };
 
 struct Engine {
@@ -402,7 +403,10 @@ struct Engine {
         }
         s.scale = upload(scale);
         if (l.kind == 'G') {
-            s.hist = alloc(3 * CONV);
+            s.hist = alloc(RING * CONV);
+            s.mixed = alloc(DRAFT * CONV);
+            s.ga = alloc(DRAFT * VHEADS);
+            s.gb = alloc(DRAFT * STEPS * VHEADS);
             s.state = alloc(VHEADS * VDIM * KDIM);
             state_bufs.push_back(s.hist);
             state_bufs.push_back(s.state);
@@ -474,7 +478,8 @@ struct Engine {
 
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
-        std::string name = std::string(T > 1 ? (m.by_column ? "matc_" : "mat_") : m.by_column ? "skip_" : "vec_") + formats[m.fmt];
+        const bool few = T <= DRAFT;
+        std::string name = std::string(m.by_column ? (few ? "skip_" : "matc_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
         [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
         bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
         MatArgs a{m.rows, m.cols, in_stride, out_stride, m.scale2};
@@ -482,10 +487,10 @@ struct Engine {
         if (mul.b) bind(5, mul);
         if (add.b) bind(6, add);
         std::string label = name + " " + std::to_string(m.rows) + "x" + std::to_string(m.cols);
-        if (T == 1 && m.by_column) {
+        if (few && m.by_column) {
             [enc setThreadgroupMemoryLength:SKIP_ROWS * SKIP_GROUPS * 4 atIndex:0];
-            go(label, MTLSizeMake(m.rows / SKIP_ROWS, 1, 1), MTLSizeMake(32 * SKIP_GROUPS, 1, 1), true);
-        } else if (T == 1) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
+            go(label, MTLSizeMake(m.rows / SKIP_ROWS, T, 1), MTLSizeMake(32 * SKIP_GROUPS, 1, 1), true);
+        } else if (few) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
         else {
             const uint groups = (T + TILE_TOKENS - 1) / TILE_TOKENS;
             [enc setThreadgroupMemoryLength:TILE_ROWS * TILE_COLS * 4 atIndex:0];
@@ -504,8 +509,25 @@ struct Engine {
     }
 
     void args(uint i, uint T) {
-        RunArgs r{T, pos, ctx};
+        RunArgs r{T, pos, ctx, !checking};
         [enc setBytes:&r length:sizeof r atIndex:i];
+    }
+
+    // Passes that check guesses leave the recurrent state alone, because it could not be undone. Afterwards the first
+    // `confirmed` tokens are replayed from the saved inputs, at the start of the next pass.
+    bool checking = false;
+    uint confirmed = 0;
+
+    void update_state(const Layer &l, const Step &s, Buf mixed, Buf ga, Buf gb, uint T) {
+        [enc setComputePipelineState:pipe("gdp")];
+        bind(0, mixed); bind(1, ga); bind(2, gb); bind(3, l.rate); bind(4, l.bias); bind(5, s.state); bind(6, o); args(7, T);
+        go("gdp", MTLSizeMake(VHEADS, 1, 1), MTLSizeMake(32, 1, 1), true);
+    }
+
+    void replay_confirmed() {
+        for (const Step &s : steps)
+            if (confirmed && layers[s.layer].kind == 'G') update_state(layers[s.layer], s, s.mixed, s.ga, s.gb, confirmed);
+        confirmed = 0;
     }
 
     void layer(const Step &s, Buf io, uint T) {
@@ -533,6 +555,7 @@ struct Engine {
             go("attention", MTLSizeMake(QHEADS, T, 1), MTLSizeMake(32, 1, 1), true);
             mat(l.o, out, WIDTH, io, WIDTH, T, false, s.gate, io);
         } else {
+            const Buf mixed = checking ? s.mixed : this->mixed, ga = checking ? s.ga : this->ga, gb = checking ? s.gb : this->gb;
             mat(l.v, h, WIDTH, mixed, CONV, T);
             mat(l.k, h, WIDTH, mixed.at(9216), CONV, T);
             mat(l.q, h, WIDTH, mixed.at(10752), CONV, T);
@@ -542,9 +565,7 @@ struct Engine {
             [enc setComputePipelineState:pipe("conv")];
             bind(0, mixed); bind(1, s.hist); bind(2, l.conv); args(3, T);
             go("conv", MTLSizeMake(CONV, 1, 1), MTLSizeMake(32, 1, 1), false);
-            [enc setComputePipelineState:pipe("gdp")];
-            bind(0, mixed); bind(1, ga); bind(2, gb); bind(3, l.rate); bind(4, l.bias); bind(5, s.state); bind(6, o); args(7, T);
-            go("gdp", MTLSizeMake(VHEADS, 1, 1), MTLSizeMake(32, 1, 1), true);
+            update_state(l, s, mixed, ga, gb, T);
             [enc setComputePipelineState:pipe("gdp_gate")];
             bind(0, o); bind(1, z); bind(2, l.gnorm);
             go("gdp_gate", MTLSizeMake(8, T, 1), MTLSizeMake(32, 1, 1), true);
@@ -568,7 +589,7 @@ struct Engine {
     }
 
     // Runs up to kChunk tokens. The final hidden states end up in `u`, which holds the loop state by then.
-    void forward(const int *ids, uint T, const Watch &watch = nullptr) {
+    void forward(const int *ids, uint T, bool check = false, const Watch &watch = nullptr) {
         if (pos + T > ctx) fail("context is full");
         embed(ids, T);
         if (watch) watch("embed", hin);
@@ -576,6 +597,9 @@ struct Engine {
             if (watch) { end(); watch(n, b); begin(); }
         };
         begin();
+        checking = false;
+        replay_confirmed();
+        checking = check;
         uint n = 0;
         for (; n < kInput; n++) {
             layer(steps[n], hin, T);
@@ -605,6 +629,7 @@ struct Engine {
             see("out" + std::to_string(steps[n].layer), state);
         }
         end();
+        checking = false;
         pos += T;
     }
 
@@ -622,13 +647,12 @@ struct Engine {
     void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
 
     void reset() {
-        pos = 0;
+        pos = confirmed = 0;
         for (Buf &b : state_bufs) memset(b.b.contents, 0, b.b.length);
     }
 
-    int best() {
-        score(1);
-        const float *l = logits.f();
+    int best(uint row) {
+        const float *l = logits.f() + size_t(row) * kVocab;
         return int(std::max_element(l, l + kVocab) - l);
     }
 
@@ -642,14 +666,43 @@ struct Engine {
             if (at + T == prompt.size()) take_row(T - 1, 0);
         }
         if (profile) times.clear();
-        for (uint i = 0; i < n; i++) {
-            int token = best();
-            printf("{\"token\": %d}\n", token);
-            fflush(stdout);
-            if (i + 1 == n) break;
-            forward(&token, 1);
-            take_row(0, 0);
+        score(1);
+        std::vector<int> text = prompt, ids;
+        text.push_back(best(0));
+        say(text.back());
+        for (uint said = 1; said < n;) {
+            ids = {text.back()};
+            const uint room = std::min({n - said, ctx - pos, uint(DRAFT)}) - 1;
+            for (int guess : draft(text, room)) ids.push_back(guess);
+            const uint T = ids.size();
+            forward(ids.data(), T, T > 1);
+            for (uint t = 0; t < T; t++) take_row(t, t);
+            score(T);
+            uint right = 0;
+            do {
+                text.push_back(best(right));
+                say(text.back());
+                said++;
+            } while (++right < T && ids[right] == text.back());
+            if (T > 1) {
+                pos -= T - right;
+                confirmed = right;
+            }
         }
+    }
+
+    static void say(int token) {
+        printf("{\"token\": %d}\n", token);
+        fflush(stdout);
+    }
+
+    // Guesses up to n tokens: finds the latest earlier place where the last 3 (or 2) tokens occurred and copies on.
+    static std::vector<int> draft(const std::vector<int> &text, uint n) {
+        for (size_t len = 3; len >= 2 && n; len--)
+            for (size_t at = text.size() - 1; at >= len; at--)      // `at` is where the copy would start
+                if (std::equal(text.end() - len, text.end(), text.begin() + (at - len)))
+                    return {text.begin() + at, text.begin() + std::min(at + n, text.size())};
+        return {};
     }
 
     void write_logits(const std::vector<int> &prompt, const std::vector<uint> &want, const char *path) {
@@ -678,7 +731,7 @@ struct Engine {
             fwrite(b.f(), 4, size_t(T) * WIDTH, f);
             fclose(f);
         };
-        forward(prompt.data(), T, save);
+        forward(prompt.data(), T, false, save);
         std::vector<uint> all(T);
         for (uint i = 0; i < T; i++) all[i] = i;
         write_logits(prompt, all, (dir + "/logits.f32").c_str());
