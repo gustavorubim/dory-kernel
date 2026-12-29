@@ -1,0 +1,33 @@
+// Structs used by both the C++ host and the Metal kernels, so the two can never disagree.
+#pragma once
+#ifndef __METAL_VERSION__
+#include <cstdint>
+typedef uint32_t uint;
+#endif
+
+enum : uint {
+    WIDTH = 3072,        // model width
+    VHEADS = 96,         // GDP value heads
+    VDIM = 32,           // size of a value head
+    KHEADS = 8,          // GDP key heads
+    KDIM = 64,           // size of a key head
+    STEPS = 3,           // GDP updates per token
+    CONV = 11264,        // GDP convolution channels: 3*3072 (v) + 3*512 (k) + 512 (q)
+    QHEADS = 24,         // attention query heads
+    KVHEADS = 8,         // attention key/value heads
+    HDIM = 128,          // attention head size
+    GROUP = 8,           // tokens a matrix kernel handles per thread during prefill
+};
+
+struct MatArgs {
+    uint cols;           // input width
+    uint in_stride;      // floats between tokens in the input
+    uint out_stride;     // floats between tokens in the output
+    float scale2;        // NVFP4 per-tensor scale
+};
+
+struct RunArgs {
+    uint tokens;         // tokens in this chunk
+    uint pos;            // position of the first one
+    uint ctx;            // KV cache length
+};
