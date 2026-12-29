@@ -1,0 +1,51 @@
+// What the C++ host and the GPU kernels both need to know.
+#pragma once
+#include <cstdint>
+
+enum : int {
+    WIDTH = 3072,        // model width
+    VHEADS = 96,         // GDP value heads
+    VDIM = 32,           // size of a value head
+    KHEADS = 8,          // GDP key heads
+    KDIM = 64,           // size of a key head
+    STEPS = 3,           // GDP updates per token
+    CONV = 11264,        // GDP convolution channels: 3*3072 (v) + 3*512 (k) + 512 (q)
+    QHEADS = 24,         // attention query heads
+    KVHEADS = 8,         // attention key/value heads
+    HDIM = 128,          // attention head size
+    VOCAB = 131072,
+    CHUNK = 256,         // most tokens in a pass
+    SCORED = 4,          // most tokens scored in a pass
+    RING = 8,            // past convolution inputs kept
+    ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
+    WARPS = 32,          // most warps per block; one block runs on each GPU core
+};
+
+enum Kind : int { EMBED, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, BEST, PICK };
+enum Format : int { NVFP4, MXFP8, BF16 };
+
+// One operation. A pass is a list of these, recorded once at load.
+struct Op {
+    Kind kind;
+    Format format;
+    bool wait;              // later operations need this one's result
+    bool relu2;
+    bool scoring;           // works on the scored tokens only, not on all of them
+    int rows, cols, in_stride, out_stride;
+    float scale;            // NVFP4's scale for the whole matrix
+    const void *w, *s;      // weights and their block scales
+    const float *in, *in2, *in3;
+    const float *mul, *add, *mix;
+    void *out, *state;
+};
+
+// What changes from pass to pass.
+struct Pass {
+    int tokens, pos, ctx;
+    int score_from, scored; // which tokens to score
+};
+
+struct Best { float score; int token; };
+
+// Runs operations first to last-1 on the GPU.
+void launch(const Op *ops, int first, int last, const Pass &pass, bool finish);
