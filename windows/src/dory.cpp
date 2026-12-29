@@ -1,0 +1,514 @@
+// Dory2.0 engine for Windows: loads the weights, precomputes the loop conditioning, and records a pass as a list of
+// operations for the GPU. The maths is in docs/MODEL.md, the JSON contract with the judge in SPEC.md section 7.
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <cuda_runtime.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "json.h"
+#include "shared.h"
+
+constexpr int kLayers = 52, kInput = 14, kLoop = 24, kFfn = 12288;
+
+[[noreturn]] static void fail(const std::string &why) {
+    fprintf(stderr, "dory: %s\n", why.c_str());
+    exit(1);
+}
+static void check(cudaError_t e) { if (e != cudaSuccess) fail(cudaGetErrorString(e)); }
+
+typedef std::vector<float> Vec;
+typedef std::vector<uint8_t> Bytes;
+
+// ---------- weights ----------
+
+static float from_bits(uint32_t u) { float f; memcpy(&f, &u, 4); return f; }
+static float bf16(uint16_t v) { return from_bits(uint32_t(v) << 16); }
+static float e4m3(uint8_t b) {
+    const int e = (b >> 3) & 15, m = b & 7;
+    const float v = e ? ldexpf(1 + m / 8.0f, e - 7) : ldexpf(m / 8.0f, -6);
+    return b & 128 ? -v : v;
+}
+
+// GPU memory, handed out from large pieces.
+struct Arena {
+    char *at = nullptr;
+    size_t left = 0;
+    char *take(size_t size) {
+        size = (size + 255) / 256 * 256;
+        if (size > left) {
+            const size_t piece = std::max<size_t>(size, 16 << 20);
+            char *p;
+            check(cudaMalloc(&p, piece));
+            if (piece - size < left) return p;      // the rest of the old piece is still the larger one
+            at = p;
+            left = piece;
+        }
+        char *p = at;
+        at += size;
+        left -= size;
+        return p;
+    }
+    float *floats(size_t n) { return (float *)take(n * 4); }
+    float *upload(const Vec &v) {
+        float *p = floats(v.size());
+        check(cudaMemcpy(p, v.data(), v.size() * 4, cudaMemcpyHostToDevice));
+        return p;
+    }
+};
+
+struct Tensor {
+    int file;
+    size_t off, size;
+    std::string dtype;
+    std::vector<int> shape;
+};
+
+struct Mat {
+    Format format = BF16;
+    int rows = 0, cols = 0;
+    float scale = 1;
+    const void *w = nullptr, *s = nullptr;
+};
+
+struct Weights {
+    std::vector<FILE *> files;
+    std::vector<std::string> paths;
+    std::map<std::string, Tensor> t;
+    Arena &gpu;
+
+    Weights(const std::string &dir, Arena &gpu) : gpu(gpu) {
+        for (int i = 1; i <= 2; i++) {
+            paths.push_back(dir + "/model-0000" + std::to_string(i) + "-of-00002.safetensors");
+            FILE *f = fopen(paths.back().c_str(), "rb");
+            uint64_t n;
+            if (!f || fread(&n, 8, 1, f) != 1) fail("cannot open " + paths.back());
+            std::string head(n, ' ');
+            if (fread(head.data(), 1, n, f) != n) fail("cannot read " + paths.back());
+            for (auto &[name, d] : Json::parse(head).map)
+                if (name != "__metadata__") {
+                    const double a = d["data_offsets"].list[0].number, b = d["data_offsets"].list[1].number;
+                    t[name] = {int(files.size()), size_t(8 + n + a), size_t(b - a), d["dtype"].text, d["shape"].ints()};
+                }
+            files.push_back(f);
+        }
+    }
+
+    const Tensor &get(const std::string &name) const {
+        auto it = t.find(name);
+        if (it == t.end()) fail("missing tensor " + name);
+        return it->second;
+    }
+    Bytes read(const std::string &name) const {
+        const Tensor &x = get(name);
+        Bytes b(x.size);
+        _fseeki64(files[x.file], x.off, SEEK_SET);
+        if (fread(b.data(), 1, b.size(), files[x.file]) != b.size()) fail("cannot read " + name);
+        return b;
+    }
+    const void *load(const std::string &name) const {
+        const Bytes b = read(name);
+        void *p = gpu.take(b.size());
+        check(cudaMemcpy(p, b.data(), b.size(), cudaMemcpyHostToDevice));
+        return p;
+    }
+
+    // The format, size and scale of a matrix, without its weights.
+    Mat shape(const std::string &name) const {
+        const Tensor &x = get(name + ".weight");
+        Mat m;
+        m.format = x.dtype == "BF16" ? BF16 : x.dtype == "U8" ? NVFP4 : MXFP8;
+        m.rows = x.shape[0];
+        m.cols = x.shape[1] * (m.format == NVFP4 ? 2 : 1);
+        if (m.format == NVFP4) memcpy(&m.scale, read(name + ".weight_scale_2").data(), 4);
+        return m;
+    }
+    Mat mat(const std::string &name) const {
+        Mat m = shape(name);
+        m.w = load(name + ".weight");
+        if (m.format != BF16) m.s = load(name + ".weight_scale");
+        return m;
+    }
+    Vec vec(const std::string &name) const {
+        const Bytes b = read(name);
+        Vec v(b.size() / 2);
+        for (size_t i = 0; i < v.size(); i++) v[i] = bf16(((const uint16_t *)b.data())[i]);
+        return v;
+    }
+
+    // W x + b on the CPU, only used at load for the small conditioning matrices.
+    Vec affine(const std::string &name, const Vec &x) const {
+        static const float two[8] = {0, .5, 1, 1.5, 2, 3, 4, 6};
+        const Mat m = shape(name);
+        const Bytes w = read(name + ".weight"), s = m.format == BF16 ? Bytes() : read(name + ".weight_scale");
+        Vec y = vec(name + ".bias");
+        for (int r = 0; r < m.rows; r++) {
+            double sum = 0;
+            for (int c = 0; c < m.cols; c++) {
+                const size_t i = size_t(r) * m.cols + c;
+                float v;
+                if (m.format == BF16) v = bf16(((const uint16_t *)w.data())[i]);
+                else if (m.format == MXFP8) v = e4m3(w[i]) * ldexpf(1, s[i / 32] - 127);
+                else {
+                    const int n = i & 1 ? w[i / 2] >> 4 : w[i / 2] & 15;
+                    v = (n & 8 ? -two[n & 7] : two[n & 7]) * e4m3(s[i / 16]) * m.scale;
+                }
+                sum += v * x[c];
+            }
+            y[r] += float(sum);
+        }
+        return y;
+    }
+
+    // Maps a tensor's file. Only the pages that are read take up memory.
+    const uint8_t *map(const std::string &name) const {
+        const Tensor &x = get(name);
+        HANDLE f = CreateFileA(paths[x.file].c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, nullptr);
+        HANDLE m = f == INVALID_HANDLE_VALUE ? nullptr : CreateFileMappingA(f, nullptr, PAGE_READONLY, 0, 0, nullptr);
+        const uint8_t *p = m ? (const uint8_t *)MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0) : nullptr;
+        if (!p) fail("cannot map " + paths[x.file]);
+        return p + x.off;
+    }
+};
+
+// ---------- the model ----------
+
+struct Layer {
+    char kind;  // 'G'DP, 'M'LP or 'A'ttention
+    Vec norm;
+    Mat up, down, q, k, v, o, z, a, b, ad_down, ad_up;
+    const float *conv, *rate, *bias, *gnorm;
+};
+
+struct Engine {
+    Arena gpu;
+    Weights w;
+    int loops, ctx, pos = 0;
+    std::vector<Layer> layers;
+    std::vector<std::pair<float *, size_t>> states;         // the recurrent state, to be cleared for each new text
+    const uint16_t *words;                                  // the embedding table, in a mapped file
+    uint16_t *embedded;                                     // the rows of this pass, where the GPU can read them
+    volatile int *chosen;                                   // the highest-scoring tokens, where the CPU can read them
+    float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
+    std::vector<Op> ops;
+    const Op *on_gpu;
+    int body;                                               // operations before the output head
+    std::vector<std::pair<std::string, std::pair<int, float *>>> marks;     // for tracing: a name, the next operation, a result
+
+    Engine(const std::string &dir, int loops, int ctx) : w(dir, gpu), loops(loops), ctx(ctx) {
+        const size_t T = CHUNK;
+        for (float **p : {&hin, &u, &x, &h, &z, &o, &wu, &state}) *p = gpu.floats(T * WIDTH);
+        big = gpu.floats(T * kFfn); mixed = gpu.floats(T * CONV);
+        ga = gpu.floats(T * VHEADS); gb = gpu.floats(T * STEPS * VHEADS); adapter = gpu.floats(T * 256);
+        rows = gpu.floats(SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
+        check(cudaMallocHost(&embedded, T * WIDTH * 2));
+        check(cudaMallocHost((void **)&chosen, SCORED * 4));
+        words = (const uint16_t *)w.map("model.embed_tokens.weight");
+        load_layers(dir);
+        record();
+        Op *p = (Op *)gpu.take(ops.size() * sizeof(Op));
+        check(cudaMemcpy(p, ops.data(), ops.size() * sizeof(Op), cudaMemcpyHostToDevice));
+        on_gpu = p;
+    }
+
+    void load_layers(const std::string &dir) {
+        FILE *f = fopen((dir + "/config.json").c_str(), "rb");
+        if (!f) fail("cannot open config.json");
+        std::string text(1 << 20, 0);
+        text.resize(fread(text.data(), 1, text.size(), f));
+        fclose(f);
+        const Json config = Json::parse(text);
+        const auto &types = config["layer_types"].list;
+        if (types.size() != kLayers) fail("unexpected config.json");
+        for (int i = 0; i < kLayers; i++) {
+            const std::string p = "model.layers." + std::to_string(i) + ".", m = p + "mixer.";
+            Layer l{};
+            l.kind = types[i].text == "mlp" ? 'M' : types[i].text == "full_attention" ? 'A' : 'G';
+            l.norm = w.vec(p + "norm.weight");
+            if (l.kind == 'M') {
+                l.up = w.mat(m + "up_proj");
+                l.down = w.mat(m + "down_proj");
+            } else {
+                l.q = w.mat(m + "q_proj");
+                l.k = w.mat(m + "k_proj");
+                l.v = w.mat(m + "v_proj");
+                l.o = w.mat(m + (l.kind == 'A' ? "o_proj" : "out_proj"));
+            }
+            if (l.kind == 'G') {
+                l.z = w.mat(m + "z_proj");
+                l.a = w.mat(m + "a_proj");
+                l.b = w.mat(m + "b_proj");
+                l.conv = gpu.upload(w.vec(m + "conv1d.weight"));
+                Vec rate = w.vec(m + "A_log");
+                for (float &r : rate) r = expf(r);
+                l.rate = gpu.upload(rate);
+                l.bias = gpu.upload(w.vec(m + "dt_bias"));
+                l.gnorm = gpu.upload(w.vec(m + "norm.weight"));
+            }
+            if (i >= kInput) {
+                l.ad_down = w.mat(p + "loop_conditioning.down_proj");
+                l.ad_up = w.mat(p + "loop_conditioning.up_proj");
+            }
+            layers.push_back(l);
+        }
+    }
+
+    // ----- recording a pass -----
+
+    Op &add(Kind kind, const float *in, void *out) {
+        Op op{};
+        op.kind = kind;
+        op.in = in;
+        op.out = out;
+        op.wait = true;
+        ops.push_back(op);
+        return ops.back();
+    }
+
+    Op &mat(const Mat &m, const float *in, int in_stride, float *out, int out_stride, const float *mul = nullptr, const float *plus = nullptr) {
+        Op &op = add(MAT, in, out);
+        op.format = m.format; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.w = m.w; op.s = m.s;
+        op.in_stride = in_stride; op.out_stride = out_stride; op.mul = mul; op.add = plus;
+        return op;
+    }
+
+    // Operations recorded inside together() must not depend on each other. Only the last one is waited for.
+    template <typename F> void together(F record_all) {
+        const size_t from = ops.size();
+        record_all();
+        for (size_t i = from; i + 1 < ops.size(); i++) ops[i].wait = false;
+    }
+
+    float *zeroed(size_t n) {
+        float *p = gpu.floats(n);
+        states.push_back({p, n * 4});
+        return p;
+    }
+
+    // One layer, reading from and adding to io. c is the loop's conditioning vector, or null in the input block.
+    void layer(int i, float *io, const Vec *c) {
+        const Layer &l = layers[i];
+        Vec scale = l.norm;
+        const float *gate = nullptr, *shift = nullptr, *ad_gate = nullptr;
+        if (c) {
+            const std::string p = "model.layers." + std::to_string(i) + ".loop_conditioning.";
+            Vec g = w.affine(p + "gamma_head", *c), y = w.affine(p + "gate_head", *c);
+            for (int j = 0; j < WIDTH; j++) { scale[j] *= 1 + g[j]; y[j] += 1; }
+            shift = gpu.upload(w.affine(p + "beta_head", *c));
+            gate = gpu.upload(y);
+            ad_gate = gpu.upload(w.affine(p + "adapter_gate", *c));
+        }
+        Op &n = add(NORM, io, h);
+        n.mul = gpu.upload(scale); n.add = shift;
+        if (c) {
+            mat(l.ad_down, h, WIDTH, adapter, 256, ad_gate);
+            mat(l.ad_up, adapter, 256, h, WIDTH, nullptr, h);
+        }
+        if (l.kind == 'M') {
+            mat(l.up, h, WIDTH, big, kFfn).relu2 = true;
+            mat(l.down, big, kFfn, io, WIDTH, gate, io);
+        } else if (l.kind == 'A') {
+            float *kv = big, *vv = big + CHUNK * 1024, *out = big + CHUNK * 2048;
+            void *kc = gpu.take(size_t(ctx) * KVHEADS * HDIM * 2), *vc = gpu.take(size_t(ctx) * KVHEADS * HDIM * 2);
+            together([&] {
+                mat(l.q, h, WIDTH, o, WIDTH);
+                mat(l.k, h, WIDTH, kv, 1024);
+                mat(l.v, h, WIDTH, vv, 1024);
+            });
+            together([&] { add(KV_STORE, kv, kc); add(KV_STORE, vv, vc); });
+            Op &a = add(ATTENTION, o, out);
+            a.w = kc; a.s = vc;
+            mat(l.o, out, WIDTH, io, WIDTH, gate, io);
+        } else {
+            together([&] {
+                mat(l.v, h, WIDTH, mixed, CONV);
+                mat(l.k, h, WIDTH, mixed + 9216, CONV);
+                mat(l.q, h, WIDTH, mixed + 10752, CONV);
+                mat(l.a, h, WIDTH, ga, VHEADS);
+                mat(l.b, h, WIDTH, gb, STEPS * VHEADS);
+                mat(l.z, h, WIDTH, z, WIDTH);
+            });
+            Op &conv = add(CONVOLVE, nullptr, mixed);
+            conv.w = l.conv; conv.state = zeroed(RING * CONV);
+            Op &g = add(GDP, mixed, o);
+            g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(VHEADS * VDIM * KDIM);
+            add(GATE, z, o).mul = l.gnorm;
+            mat(l.o, o, WIDTH, io, WIDTH, gate, io);
+        }
+    }
+
+    Vec condition(int k) {
+        Vec e(512);
+        const float v[2] = {float(k + 1) / loops, std::min(loops, 4) / 4.0f};
+        for (int j = 0; j < 2; j++)
+            for (int i = 0; i < 128; i++) {
+                const double a = 100.0 * v[j] * pow(100.0, -i / 128.0);
+                e[j * 256 + i] = float(cos(a));
+                e[j * 256 + 128 + i] = float(sin(a));
+            }
+        Vec y = w.affine("model.loop_conditioner.mlp.0", e);
+        for (float &f : y) f = f / (1 + expf(-f));
+        return w.affine("model.loop_conditioner.mlp.2", y);
+    }
+
+    void mark(const std::string &name, float *result) { marks.push_back({name, {int(ops.size()), result}}); }
+
+    void record() {
+        const std::string seam = "model.loop_seam.";
+        add(EMBED, (const float *)embedded, hin);
+        mark("embed", hin);
+        for (int i = 0; i < kInput; i++) { layer(i, hin, nullptr); mark("in" + std::to_string(i), hin); }
+        Vec alpha = w.vec("model.state_update.base_alpha_raw"), entry = w.vec(seam + "entry_norm.weight"), c;
+        for (float &a : alpha) a = log1pf(expf(a));
+        const Mat upd = w.mat("model.state_update.proj");
+        const float *upd_bias = gpu.upload(w.vec("model.state_update.proj.bias"));
+        for (int k = 0; k < loops; k++) {
+            c = condition(k);
+            Vec g = w.affine(seam + "exit_gate", c), a = w.affine(seam + "entry_gamma", c);
+            for (int j = 0; j < WIDTH; j++) { g[j] = (g[j] + (k == 0)) * alpha[j]; a[j] = (1 + a[j]) * entry[j]; }
+            add(ADD, k ? state : hin, u).in2 = hin;
+            if (k == 0) {
+                add(ADD, u, x);
+                add(ADD, hin, state);
+            } else {
+                Op &n = add(NORM, u, x);
+                n.mul = gpu.upload(a); n.add = gpu.upload(w.affine(seam + "entry_beta", c));
+                n.in2 = hin; n.mix = gpu.upload(w.affine(seam + "input_mix", c));
+            }
+            for (int i = kInput; i < kInput + kLoop; i++) {
+                layer(i, x, &c);
+                mark("loop" + std::to_string(k) + "." + std::to_string(i), x);
+            }
+            mat(upd, u, WIDTH, wu, WIDTH);
+            Op &up = add(UPDATE, x, state);
+            up.in2 = wu; up.add = upd_bias; up.mul = gpu.upload(g);
+            mark("state" + std::to_string(k), state);
+        }
+        for (int i = kInput + kLoop; i < kLayers; i++) { layer(i, state, &c); mark("out" + std::to_string(i), state); }
+        body = int(ops.size());
+        add(NORM, state, rows).mul = gpu.upload(w.vec("model.norm_f.weight"));
+        mat(w.mat("lm_head"), rows, WIDTH, logits, VOCAB);
+        int cores;
+        check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
+        float *partial = gpu.floats(size_t(cores) * WARPS * SCORED * 2);
+        add(BEST, logits, partial);
+        add(PICK, partial, (void *)chosen);
+        for (size_t i = body; i < ops.size(); i++) ops[i].scoring = true;
+    }
+
+    // ----- running -----
+
+    void reset() {
+        pos = 0;
+        for (auto [p, size] : states) check(cudaMemsetAsync(p, 0, size));
+    }
+
+    Pass prepare(const int *ids, int T) {
+        if (pos + T > ctx) fail("context is full");
+        for (int t = 0; t < T; t++) memcpy(embedded + size_t(t) * WIDTH, words + size_t(ids[t]) * WIDTH, WIDTH * 2);
+        Pass p{T, pos, ctx, 0, 0};
+        pos += T;
+        return p;
+    }
+
+    // Reads the prompt and scores its last token.
+    void read_prompt(const std::vector<int> &prompt) {
+        for (int at = 0, T; at < int(prompt.size()); at += T) {
+            T = std::min<int>(CHUNK, int(prompt.size()) - at);
+            Pass p = prepare(&prompt[at], T);
+            p.score_from = T - 1;
+            p.scored = 1;
+            launch(on_gpu, 0, at + T == int(prompt.size()) ? int(ops.size()) : body, p, true);
+        }
+    }
+
+    void generate(const std::vector<int> &prompt, int n) {
+        reset();
+        read_prompt(prompt);
+        for (int said = 0; said < n; said++) {
+            const int token = chosen[0];
+            printf("{\"token\": %d}\n", token);
+            fflush(stdout);
+            if (said + 1 == n) break;
+            Pass p = prepare(&token, 1);
+            p.scored = 1;
+            launch(on_gpu, 0, int(ops.size()), p, true);
+        }
+    }
+
+    static FILE *create(const std::string &path) {
+        FILE *f = fopen(path.c_str(), "wb");
+        if (!f) fail("cannot write " + path);
+        return f;
+    }
+    static void write(FILE *f, const float *from, size_t n) {
+        Vec v(n);
+        check(cudaMemcpy(v.data(), from, n * 4, cudaMemcpyDeviceToHost));
+        fwrite(v.data(), 4, n, f);
+    }
+
+    void write_logits(const std::vector<int> &prompt, const std::vector<int> &want, const std::string &path) {
+        FILE *f = create(path);
+        reset();
+        size_t next = 0;
+        for (int at = 0, T; at < int(prompt.size()); at += T) {
+            T = std::min<int>(CHUNK, int(prompt.size()) - at);
+            Pass p = prepare(&prompt[at], T);
+            launch(on_gpu, 0, body, p, true);
+            for (; next < want.size() && want[next] < at + T; next++) {
+                p.score_from = want[next] - at;
+                p.scored = 1;
+                launch(on_gpu, body, int(ops.size()), p, true);
+                write(f, logits, VOCAB);
+            }
+        }
+        fclose(f);
+    }
+
+    // Writes the result of every layer, for tools/compare_trace.py.
+    void trace(const std::vector<int> &prompt, const std::string &dir) {
+        reset();
+        const Pass p = prepare(prompt.data(), int(prompt.size()));
+        int from = 0;
+        for (auto &[name, m] : marks) {
+            launch(on_gpu, from, m.first, p, true);
+            from = m.first;
+            FILE *f = create(dir + "/" + name + ".f32");
+            write(f, m.second, prompt.size() * WIDTH);
+            fclose(f);
+        }
+        std::vector<int> all(prompt.size());
+        for (size_t i = 0; i < all.size(); i++) all[i] = int(i);
+        write_logits(prompt, all, dir + "/logits.f32");
+    }
+};
+
+int main(int argc, char **argv) {
+    std::map<std::string, std::string> opt;
+    for (int i = 1; i + 1 < argc; i += 2) opt[argv[i]] = argv[i + 1];
+    check(cudaSetDeviceFlags(cudaDeviceScheduleSpin));
+    Engine engine(opt["--model"], std::stoi(opt["--loops"]), std::stoi(opt["--ctx"]));
+    puts("{\"ready\": true}");
+    fflush(stdout);
+    for (std::string line; std::getline(std::cin, line);) {
+        const Json r = Json::parse(line);
+        const std::string &op = r["op"].text;
+        const std::vector<int> prompt = r["prompt"].ints();
+        if (prompt.empty()) fail("empty prompt");
+        if (op == "generate") engine.generate(prompt, int(r["n"].number));
+        else if (op == "logits") engine.write_logits(prompt, r["positions"].ints(), r["out"].text);
+        else if (op == "trace") engine.trace(prompt, r["dir"].text);
+        else fail("unknown op");
+        puts("{\"done\": true}");
+        fflush(stdout);
+    }
+}
