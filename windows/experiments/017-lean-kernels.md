@@ -32,3 +32,32 @@
 | Exact scores on the CPU with vector instructions | No difference. The time goes to fetching the rows, not to arithmetic |
 
 In the lab, writing is 3.7% faster than main, and the text is the same. That is less than the 5% that I predicted.
+
+## Result
+
+**Verdict:** merge (attempt 1 of 3) · **Score:** 4.904, +3.9%, won 5 of 5 rounds · decode 215.8 → 224.0 tok/s (x1.038), prefill and memory unchanged, answers identical (KL 8e-8, the same texts) · llama.cpp: 64.2 tok/s, so 3.5 times as fast
+
+## Why
+
+**The cheaper sums did nearly all of it.** In the lab, the same kernel with the old sums was 3.6% slower than with the new ones. Two things come together: 16 exchanges instead of 80, and 303 function calls fewer in the program. I had guessed 2%.
+
+**The rest was worth less than I thought.** Separately, asking early for the next description had given +1.9%, and the smaller program should have given 0.9%. Together with the sums, almost nothing of that is left. All three shorten the same moment, the start and the end of an operation, where a core waits for something small. Once one of them has removed the wait, the others find little to remove. Gains that hide behind each other can't be added up.
+
+**The recurrent step got 30% faster, and the pass only 0.1%.** The profile, for four words per pass:
+
+| Operation | Times per pass | Before, cycles | After |
+|---|---|---|---|
+| Recurrent state (GDP) | 34 | 28,700 | 20,000 |
+| Small matrices, 3072 x 256 | 62 | 15,900 | 14,000 |
+| Norm | 79 | 6,900 | 6,300 |
+| Convolution | 34 | 7,300 | 6,800 |
+| MLP, 12288 x 3072 | 22 | 144,500 | 142,500 |
+| Whole pass | | 24.70 million | 23.76 million |
+
+That step alone should have saved 1.2% of a pass, and the profile agrees. Timing whole texts did not show it. The profile looks at a pass that has no earlier guesses to replay, and real passes do.
+
+## Lessons
+
+- **Count the turns.** 768 pieces for 736 workers takes twice as long as 736 pieces. The average load says nothing about that.
+- **More threads is not more speed.** With 24 warps per core every single operation got slower, although the work divided more evenly.
+- **What is left** in large matrices is a fixed cost of about 15,000 cycles each, whatever their size. The next idea is to let warps take pieces when they are free, instead of giving each a fixed list.
