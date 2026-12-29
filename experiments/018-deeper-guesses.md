@@ -109,6 +109,20 @@ None of the new prompts shares more than the chat template with the benchmark, t
 | Varied documents (17) | 43.0 | 57.1 | +33% |
 | Varied code tasks (7) | 44.6 | 57.7 | +30% |
 
-The 40 varied prompts were kept out of the training. Still, those numbers flatter: the tasks are worded like the ones it learned from, and some documents may come from the same manual. The holdout is four prompts, too few to prove anything, but it is the only text here that I did not make, and there it is slower. I did not go looking for a version that does better on it, because then it would no longer be a holdout.
+The 40 varied prompts were kept out of the training. Still, those numbers flatter: the tasks are worded like the ones it learned from, and some documents may come from the same manual. The holdout is four prompts, too few to prove anything, but there it is slower. I did not go looking for a version that does better on it, because then it would no longer be a holdout.
 
 **Prediction:** +8 to +11%, going by the pass counts.
+
+**Result: merge, +10.6%, 5 of 5 rounds.** Generation went from 46.7 to 51.7 tok/s, prompt reading and memory stayed the same, and the text is identical. Score 4.92.
+
+**Was the prediction right?** Yes: +8 to +11% predicted, +10.6% measured. Counting passes is a reliable way to compare guessers. It needs no cool machine and has no noise.
+
+**Why the second attempt worked and the first did not:** the engine is the same in both. Only the training text changed. Attempt 1 learned from one-line questions, whose answers are the easiest to continue, so it practised what it could already do.
+
+**What it did not do:** on the four holdout prompts it is about 3% slower than before, by the pass counts. The gain depends on what you ask. Text that looks like the training tasks gains most.
+
+**Learned:**
+- **Look at where the guesser fails, not at its average.** 57% on my own questions hid 25% on code.
+- **More of the same text did nothing; other text did a lot.** 540 extra one-line questions gave 0% on the benchmark, 613 varied prompts gave 11%.
+- **If you write both the training and the test questions, the test tells you little.** I only saw the problem after testing on text of another kind.
+- **A bigger gain than most kernels gave.** At this point the engine is quick at checking guesses, so better guesses are worth more than faster arithmetic.
