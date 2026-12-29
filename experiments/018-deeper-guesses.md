@@ -42,3 +42,16 @@ The fresh prompts are the largest sample, so about 2% is the real size of this i
 
 ## Result
 
+**Attempt 1: rejected at +4.1%, needed +5.3%.** It won 5 of 5 rounds: decode 45.28 → 47.08 tok/s, memory +2 MB.
+
+**Was the prediction right?** Too high. Decode x1.040 instead of x1.055, and only about x1.02 on fresh prompts.
+
+**Why:** I compared one depth with three depths on 77,000 words of text, where three won by 5.5%. The guesser already in the engine had learned from 212,000 words. On this one task, more text and more inputs teach the network much the same things, so the lead shrank to about 2% once both had plenty.
+
+**Learned:**
+- **Compare against what is really in the engine.** A comparison where both sides are handicapped the same way still is not the comparison that counts.
+- **Four prompts are a small sample.** The gain was x1.046 on the benchmark, x1.019 on the holdout, x1.022 on 40 fresh prompts. The benchmark was the lucky one.
+- **The state gets less useful for the word after next near the end of the model.** A linear map finds more from layer 44 of 52 than from the final state.
+- Learning from the model's full odds instead of its chosen word made no clear difference.
+
+The idea is sound and could return together with cheaper passes for three and four tokens.
