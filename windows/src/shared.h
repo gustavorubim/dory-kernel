@@ -22,7 +22,7 @@ enum : int {
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, BEST };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, BEST };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -38,16 +38,22 @@ struct Op {
     const float *in, *in2, *in3;
     const float *mul, *add, *mix;
     void *out, *state;
+    void *kept;             // the inputs of the recurrent state in the last pass that checked guesses
     const void *halves;     // the input again, split for the tensor cores
 
-    // Splitting is only useful with many tokens.
-    __host__ __device__ bool skipped(int tokens) const { return kind == SPLIT && tokens <= FEW; }
+    // Splitting is only useful with many tokens, and only passes with a few tokens check guesses.
+    __host__ __device__ bool skipped(int tokens) const {
+        return (kind == SPLIT && tokens <= FEW) || (kind == KEEP && (tokens == 1 || tokens > FEW));
+    }
 };
 
 // What changes from pass to pass.
 struct Pass {
     int tokens, pos, ctx;
     int score_from, scored; // which tokens to score
+    // The recurrent state can't be undone, so a pass that checks guesses only stores it after its first token, which is
+    // known to be right. The next pass starts by replaying the guesses that were right too, from their kept inputs.
+    int replayed, stored;   // the number of tokens to replay, and after how many tokens to store the state
     long long *times;       // when profiling: a core's clock at the start and after each operation
 };
 
