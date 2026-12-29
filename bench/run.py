@@ -19,7 +19,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 CFG = json.loads((ROOT / "bench/config.json").read_text())
-LEDGER = ROOT / "experiments/ledger.jsonl"
+LEDGER = ROOT / "mac/experiments/ledger.jsonl"
 GOLDEN = ROOT / "bench/golden"
 VOCAB = 131072
 
@@ -114,7 +114,7 @@ class Engine:
     def __init__(self, tree):
         self.log = tempfile.NamedTemporaryFile("w+", suffix=".log", delete=False)
         self.p = subprocess.Popen(
-            [str(Path(tree) / "build/dory"), "--model", str(ROOT / CFG["model"]),
+            [str(Path(tree) / "mac/build/dory"), "--model", str(ROOT / CFG["model"]),
              "--loops", str(CFG["loops"]), "--ctx", str(CFG["ctx"])],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True, bufsize=1)
         self.read()
@@ -303,14 +303,14 @@ def record(dry, **row):
 
 
 def build(tree):
-    r = subprocess.run(["make", "-j8"], cwd=tree, capture_output=True, text=True)
+    r = subprocess.run(["make", "-j8"], cwd=Path(tree) / "mac", capture_output=True, text=True)
     return None if r.returncode == 0 else r.stderr[-1500:]
 
 
 def main_must_be_clean():
     if out("git", "branch", "--show-current") != "main":
         sys.exit("The project root must be on main.")
-    if out("git", "status", "--porcelain", "--", "src", "Makefile", "bench", "SPEC.md", "AGENTS.md"):
+    if out("git", "status", "--porcelain", "--", "mac/src", "mac/Makefile", "bench", "SPEC.md", "AGENTS.md"):
         sys.exit("main has uncommitted changes to the engine or the rules. Commit them first.")
 
 
@@ -362,12 +362,12 @@ def cmd_judge(a):
         sys.exit(f"{a.exp} has used its {CFG['max_attempts']} attempts.")
     if out("git", "status", "--porcelain", cwd=tree):
         sys.exit("The worktree has uncommitted changes. Commit so the result can be reproduced.")
-    note = f"experiments/{a.exp}.md"
+    note = f"mac/experiments/{a.exp}.md"
     if not (tree / note).exists():
         sys.exit(f"Write the prediction in {note} first.")
 
     fork = out("git", "merge-base", "main", branch)
-    if out("git", "diff", "--name-only", fork, "main", "--", "src", "Makefile"):
+    if out("git", "diff", "--name-only", fork, "main", "--", "mac/src", "mac/Makefile"):
         sys.exit("main has a newer engine than this branch started from. Merge main into the branch, then judge.")
 
     row = dict(id=num, slug=a.exp[4:], kind="experiment", attempt=attempt, idea=a.idea, branch=branch,
@@ -379,7 +379,7 @@ def cmd_judge(a):
         sys.exit(1)
 
     changed = out("git", "diff", "--name-only", f"main...{branch}").splitlines()
-    if bad := [f for f in changed if not (f.startswith("src/") or f in ("Makefile", note))]:
+    if bad := [f for f in changed if not (f.startswith("mac/src/") or f in ("mac/Makefile", note))]:
         invalid(f"touches files outside the engine: {', '.join(bad)}")
     if err := build(tree):
         invalid(f"does not build: {err[-300:]}")
@@ -412,7 +412,7 @@ def cmd_judge(a):
             noise = json.loads(noise_file.read_text())["noise"] if noise_file.exists() else 0
             need = 1 + max(CFG["merge"]["min_gain"], noise)
             worst = min(m["decode"] / b["decode"], m["prefill"] / b["prefill"], b["memory"] / m["memory"])
-            stat = out("git", "diff", "--shortstat", f"main...{branch}", "--", "src", "Makefile")
+            stat = out("git", "diff", "--shortstat", f"main...{branch}", "--", "mac/src", "mac/Makefile")
             count = lambda word: int((re.search(rf"(\d+) {word}", stat) or [0, 0])[1])
             extra = dict(ratio=ratio, wins=wins, rounds=len(ratios), needed=need, best=b)
             if worst < 1 - g["max_regression"]:

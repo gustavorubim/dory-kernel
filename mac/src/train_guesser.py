@@ -1,6 +1,6 @@
 """Trains the network in guesser.h, which guesses the next words from the model's last hidden state.
 
-    make && uv run --with numpy python src/train_guesser.py ANSWERS.json     # a list of [prompt ids, answer ids]
+    make -C mac && uv run --with numpy python mac/src/train_guesser.py ANSWERS.json     # a list of [prompt ids, answer ids]
 
 The answers are the first 320 to 400 tokens this engine writes for each line of guess_prompts.txt, asked as a chat.
 None of those prompts is in the benchmark. The engine checks every guess, so this affects speed but never the answer.
@@ -20,7 +20,7 @@ import tempfile
 
 import numpy as np
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "tools"))
 from reference import MODEL, W      # the model's weights as ordinary numbers
 
@@ -34,7 +34,7 @@ np.seterr(all="ignore")      # NumPy's matrix product raises false alarms on a M
 
 def read_states(answers):
     """The hidden state behind every word of every answer, from the engine itself."""
-    engine = subprocess.Popen([ROOT / "build/dory", "--model", MODEL, "--loops", "2", "--ctx", "4096"],
+    engine = subprocess.Popen([ROOT / "mac/build/dory", "--model", MODEL, "--loops", "2", "--ctx", "4096"],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     states, said, answer = [], [], []
     with tempfile.NamedTemporaryFile() as f:

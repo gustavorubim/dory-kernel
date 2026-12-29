@@ -68,7 +68,7 @@ Paging in only the embedding rows we use is a real saving and counts as one. Hid
 | Same model | mean KL ≤ 0.002 and top-1 agreement ≥ 98% against golden logits | Faster but wrong is not faster. For scale, NVIDIA's own NVFP4 quantisation cost a KL of 0.0205 against BF16. |
 | Honest output | every generated token is within 0.1 nats of the engine's own top choice when re-scored without shortcuts | Catches speculative decoding that accepts wrong drafts |
 | No collapse | none of decode, prefill or memory gets more than 10% worse | Stops one-sided trades |
-| Scope | the branch only touches `src/`, `Makefile` and its own note | Nobody edits the judge to win |
+| Scope | the branch only touches `mac/src/`, `mac/Makefile` and its own note | Nobody edits the judge to win |
 
 **KL divergence** measures how far apart two sets of next-token probabilities are; 0 means identical. **Top-1 agreement** is how often both pick the same next token. **Golden logits** are the raw next-token scores from a slow, simple reference version of the model (built in M0). A **nat** is the unit of log-probability: 0.1 nats means about 10% less likely.
 
@@ -104,10 +104,10 @@ Rust's safety helps least here: the host code is small, and the difficult parts 
 
 ## 7. How the engine talks to the judge
 
-`make` produces `build/dory`. The judge starts it and speaks JSON, one object per line:
+`make` in `mac/` produces `mac/build/dory`. The judge starts it and speaks JSON, one object per line:
 
 ```
-$ build/dory --model models/Dory2.0-4B-NVFP4 --loops 2 --ctx 4096
+$ mac/build/dory --model models/Dory2.0-4B-NVFP4 --loops 2 --ctx 4096
 → {"ready": true}
 ← {"op": "generate", "prompt": [1, 42, ...], "n": 96}
 → {"token": 1234}          one line per token, flushed immediately, ignoring end-of-text

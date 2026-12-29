@@ -1,6 +1,6 @@
 """Draws the hill climb from the ledger. Standard library only.
 
-  python3 bench/chart.py                                   experiments/ledger.jsonl → experiments/chart.html
+  python3 bench/chart.py                                   mac/experiments/ledger.jsonl → mac/experiments/chart.html
   python3 bench/chart.py --ledger bench/demo_ledger.jsonl  made-up data, to see what it will look like
 """
 import argparse, json
@@ -98,7 +98,7 @@ rows.forEach(r=>tr([[label(r)],[r.idea],[r.verdict+': '+r.reason],...['score','d
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ledger", type=Path, default=ROOT / "experiments/ledger.jsonl")
+    ap.add_argument("--ledger", type=Path, default=ROOT / "mac/experiments/ledger.jsonl")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     target = a.out or a.ledger.with_name("chart.html" if a.ledger.stem == "ledger" else a.ledger.stem + ".html")

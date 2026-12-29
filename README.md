@@ -2,7 +2,12 @@
 
 Learning GPU kernel optimisation by building a from-scratch Metal engine for [Nemotron-Labs-Dory2.0-4B](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4), then letting an agent hill-climb it: one branch per idea, one fixed judge, merge only on a win.
 
-**Status:** ready for review. The model is downloaded; no engine code has been written and nothing has been measured against the baseline.
+There are two climbs, one per machine. They share the model, the maths, the prompts and the score, but no kernels:
+
+| | Machine | GPU code | Engine | Results |
+|---|---|---|---|---|
+| **Mac** | M4 MacBook Air | Metal | [mac/src](mac/src) | [mac/experiments](mac/experiments), judged by `bench/run.py` |
+| **Windows** | GeForce RTX 4070 | see [windows/SPEC.md](windows/SPEC.md) | [windows/src](windows/src) | [windows/experiments](windows/experiments), judged by `windows/bench/run.py` |
 
 ## Read in this order
 
@@ -13,13 +18,13 @@ Learning GPU kernel optimisation by building a from-scratch Metal engine for [Ne
 
 ## See the chart
 
-`experiments/chart.html` is empty until there is data. To preview the layout with made-up numbers:
+The charts are `mac/experiments/chart.html` and `windows/experiments/chart.html`. To preview the layout with made-up numbers:
 
 ```bash
 python3 bench/chart.py --ledger bench/demo_ledger.jsonl && open bench/demo_ledger.html
 ```
 
-## Start
+## Start on a Mac
 
 Plug in the charger, open Claude Code here, and say:
 

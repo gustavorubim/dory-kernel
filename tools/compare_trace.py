@@ -5,7 +5,7 @@
 """Finds the first layer where the engine leaves the reference.
 
   uv run tools/reference.py trace             writes build/trace/
-  uv run tools/compare_trace.py [ENGINE]      runs the engine on the same prompt and compares (default build/dory)
+  uv run tools/compare_trace.py [ENGINE]      runs the engine on the same prompt and compares (default mac/build/dory)
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ref, got = ROOT / "build/trace", ROOT / "build/trace_engine"
 got.mkdir(parents=True, exist_ok=True)
 info = json.loads((ref / "names.json").read_text())
-engine = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "build/dory")
+engine = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "mac/build/dory")
 p = subprocess.Popen([engine, "--model", str(ROOT / "models/Dory2.0-4B-NVFP4"), "--loops", "2", "--ctx", "4096"],
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 print("ready:", p.stdout.readline().strip())
