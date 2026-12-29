@@ -43,7 +43,7 @@ Prefill processes many tokens per weight read, so it is limited by compute, not 
 | 🟢 D1 | **Real matrix-matrix kernel** using `simdgroup_matrix` (compiles on this M4). **005: +14.1%.** | Many times faster than token by token | Blocking, GEMM |
 | 🟢 D2 | **Skip lm_head** except for the last prompt token. **In since 001.** | Large and easy | Dead-work elimination |
 | ⬜ D3 | **Chunked GDP prefill**: parallel across 96 heads, sequential in time. | Depends on the profile | Parallelising recurrences |
-| ⬜ D4 | **Share work with the CPU's matrix unit** (this M4 has SME2). | Unknown: they share power and memory | Heterogeneous compute |
+| 🔴 D4 | **Share work with the CPU's matrix unit** (this M4 has SME2). **011, stopped before judging: prefill x1.05. The two slow each other down.** | Unknown: they share power and memory | Heterogeneous compute |
 
 ## E. Lossy: needs the owner's approval
 
