@@ -48,7 +48,7 @@ struct Buf {
     float *f() const { return (float *)((char *)b.contents + off); }
 };
 
-enum Format { NVFP4, MXFP8, BF16 };
+enum Format { NVFP4, MXFP8, BF16, FIVE };
 
 struct Mat {
     Format fmt = BF16;
@@ -126,7 +126,24 @@ struct Weights {
         }
     }
 
-    // Moves matrices to a file that stores them by column, written on first use.
+    // Maps a file of rearranged weights, writing it first if it does not exist yet.
+    id<MTLBuffer> repacked(const std::string &path, size_t size, const std::function<void(uint8_t *)> &fill) const {
+        struct stat st;
+        if (stat(path.c_str(), &st) || size_t(st.st_size) != size) {
+            fprintf(stderr, "dory: writing %s, once\n", path.c_str());
+            mkdir(path.substr(0, path.rfind('/')).c_str(), 0755);
+            std::vector<uint8_t> out(size);
+            fill(out.data());
+            const std::string tmp = path + "." + std::to_string(getpid());
+            FILE *f = fopen(tmp.c_str(), "wb");
+            if (!f || fwrite(out.data(), 1, size, f) != size || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
+        }
+        size_t len;
+        uint8_t *p = map(path, len);
+        return share(p, len);
+    }
+
+    // Moves matrices to a file that stores them by column.
     void store_by_column(const std::vector<Mat *> &mats, const std::string &dir) {
         std::vector<size_t> at;
         size_t size = 0;
@@ -135,20 +152,9 @@ struct Weights {
             const size_t n = size_t(m->rows) * m->cols;
             size += m->fmt == NVFP4 ? n / 2 + n / 16 : n + n / 32;
         }
-        const std::string path = dir + "/by_column.bin";
-        struct stat st;
-        if (stat(path.c_str(), &st) || size_t(st.st_size) != size) {
-            fprintf(stderr, "dory: writing %s, once\n", path.c_str());
-            mkdir(dir.c_str(), 0755);
-            std::vector<uint8_t> out(size);
-            for (size_t i = 0; i < mats.size(); i++) transpose(*mats[i], &out[at[i]]);
-            const std::string tmp = path + "." + std::to_string(getpid());
-            FILE *f = fopen(tmp.c_str(), "wb");
-            if (!f || fwrite(out.data(), 1, size, f) != size || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
-        }
-        size_t len;
-        uint8_t *p = map(path, len);
-        id<MTLBuffer> file = share(p, len);
+        id<MTLBuffer> file = repacked(dir + "/by_column.bin", size, [&](uint8_t *out) {
+            for (size_t i = 0; i < mats.size(); i++) transpose(*mats[i], out + at[i]);
+        });
         for (size_t i = 0; i < mats.size(); i++) {
             Mat &m = *mats[i];
             std::erase_if(views, [&](auto &v) { return v.second.b == m.w.b || v.second.b == m.s.b; });
@@ -260,6 +266,152 @@ struct Weights {
     }
 };
 
+// ---------- the output head ----------
+// Finds the word with the highest score exactly, without computing every score exactly. The GPU scores all words with a
+// 5-bit copy of the matrix. The copy lost something of every row, and by the Cauchy-Schwarz inequality that changes a
+// score by at most |lost| * |x|. So the CPU reads the exact rows of only those words that could still win.
+
+struct Head {
+    static constexpr uint BLOCK = 32, BYTES = 20;    // weights that share a scale, and what they take in the copy
+    Mat rough;
+    const float *lost;                  // the length of what each row lost
+    const uint8_t *w;                   // the exact MXFP8 weights
+    const uint8_t *scales;              // of the copy, a byte per block. They contain the exact ones: see step()
+    float value[256];
+
+    // A scale byte of the copy: the exact block's scale in four bits (they are all powers of two, and few), and in the
+    // other four the size of the copy's levels, 8 to 30 times that. So an exact row takes one read from disk, not two.
+    static float step(uint8_t b) { return ldexpf(8 + (b & 7), (HEAD_SCALE + (b >> 4) - 127) + (b >> 3 & 1)); }
+    static float exact_scale(uint8_t b) { return ldexpf(1, HEAD_SCALE + (b >> 4) - 127); }
+
+    void row(uint r, float *out) const {
+        for (uint b = 0; b < WIDTH / BLOCK; b++) {
+            const float scale = exact_scale(scales[size_t(r) * (WIDTH / BLOCK) + b]);
+            for (uint c = b * BLOCK; c < (b + 1) * BLOCK; c++) out[c] = value[w[size_t(r) * WIDTH + c]] * scale;
+        }
+    }
+
+    float exact(uint r, const float *x) const {
+        float v[WIDTH], sum = 0;
+        row(r, v);
+        for (uint c = 0; c < WIDTH; c++) sum += v[c] * x[c];
+        return sum;
+    }
+
+    static float length(const float *v) {
+        double sum = 0;
+        for (uint i = 0; i < WIDTH; i++) sum += double(v[i]) * v[i];
+        return sqrt(sum) * 1.0001;
+    }
+
+    // Rounds a block to 32 even levels and returns the squared error. Tries every step size: cutting off a few large
+    // weights can cost less than rounding all of them coarsely. The upper bits of the scale byte are given.
+    static float pack(const float *v, uint8_t *out, uint8_t *scale_byte) {
+        float least = INFINITY;
+        const uint8_t exact = *scale_byte;
+        for (uint code = exact; code < exact + 16u; code++) {
+            const float scale = step(code);
+            float error = 0;
+            uint8_t q[BLOCK];
+            for (uint i = 0; i < BLOCK; i++) {
+                q[i] = uint8_t(std::clamp(v[i] / scale + 16, 0.0f, 31.0f));
+                const float e = v[i] - scale * (q[i] - 15.5f);
+                error += e * e;
+            }
+            if (error >= least) continue;
+            least = error;
+            *scale_byte = code;
+            memset(out, 0, BYTES);
+            for (uint i = 0; i < BLOCK; i++) {      // groups of four weights, one in each byte of a uint
+                const uint group = i / 4, byte = i % 4;
+                out[group / 2 * 4 + byte] |= (q[i] >> 1) << (group % 2 * 4);
+                out[BLOCK / 2 + byte] |= (q[i] & 1) << group;
+            }
+        }
+        return least;
+    }
+
+    void open(const Weights &all, const std::string &path) {
+        const Tensor &t = all.get("lm_head.weight");
+        if (t.dtype == "U8" || t.dtype == "BF16" || t.shape[1] != WIDTH) fail("unexpected lm_head format");
+        w = all.data(t);
+        const uint8_t *s = all.data(all.get("lm_head.weight_scale"));
+        for (uint i = 0; i < 256; i++) value[i] = e4m3(i);
+        const size_t rows = t.shape[0], blocks = uint(WIDTH) / BLOCK, at = rows * blocks * BYTES, lengths = at + rows * blocks;
+        id<MTLBuffer> file = all.repacked(path, lengths + rows * 4, [&](uint8_t *out) {
+            scales = out + at;
+            for (size_t i = 0; i < rows * blocks; i++) {
+                if (s[i] < HEAD_SCALE || s[i] > HEAD_SCALE + 15) fail("unexpected lm_head scale");
+                out[at + i] = uint8_t((s[i] - HEAD_SCALE) << 4);
+            }
+            dispatch_apply(rows, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t r) {
+                float v[WIDTH];
+                double error = 0;
+                row(r, v);
+                for (size_t b = 0; b < blocks; b++) error += pack(v + b * BLOCK, out + (r * blocks + b) * BYTES, out + at + r * blocks + b);
+                ((float *)(out + lengths))[r] = sqrt(error) * 1.0001;
+            });
+        });
+        rough = Mat{FIVE, uint(rows), WIDTH, false, {file, 0}, {file, at}};
+        scales = (const uint8_t *)file.contents + at;
+        lost = (const float *)((const uint8_t *)file.contents + lengths);
+        madvise((void *)(w - uintptr_t(w) % getpagesize()), t.size, MADV_RANDOM);     // else a row brings its neighbours into memory
+    }
+
+    static constexpr float SLACK = 0.005f;      // far more than the rounding of the sums can add up to
+
+    // The words that can have the highest exact score, given the rough scores and the state x that they come from.
+    struct Doubt {
+        std::vector<uint> left;
+        Vec most, x;        // the highest exact score each can have, and the state
+        uint likely;        // the one with the highest rough score
+        bool close;         // another one comes near it
+    };
+    Doubt contenders(const float *score, const float *x) const {
+        const float far = length(x);
+        // The best rough score minus its limit is certain, so any word that cannot reach it is out.
+        const uint n = rough.rows, step = 16;
+        float32x4_t most[4] = {vdupq_n_f32(-INFINITY), vdupq_n_f32(-INFINITY), vdupq_n_f32(-INFINITY), vdupq_n_f32(-INFINITY)};
+        for (uint r = 0; r < n; r += step)
+            for (uint k = 0; k < 4; k++)
+                most[k] = vmaxq_f32(most[k], vfmsq_n_f32(vld1q_f32(score + r + k * 4), vld1q_f32(lost + r + k * 4), far));
+        const float sure = vmaxvq_f32(vmaxq_f32(vmaxq_f32(most[0], most[1]), vmaxq_f32(most[2], most[3]))) - SLACK;
+        const float32x4_t bar4 = vdupq_n_f32(sure);
+        Doubt d{};
+        for (uint r = 0; r < n; r += step) {
+            uint32x4_t any = vdupq_n_u32(0);
+            for (uint k = 0; k < 4; k++)
+                any = vorrq_u32(any, vcgeq_f32(vfmaq_n_f32(vld1q_f32(score + r + k * 4), vld1q_f32(lost + r + k * 4), far), bar4));
+            if (vmaxvq_u32(any))
+                for (uint i = r; i < r + step; i++)
+                    if (score[i] + lost[i] * far >= sure) d.left.push_back(i);
+        }
+        d.likely = *std::max_element(d.left.begin(), d.left.end(), [&](uint a, uint b) { return score[a] < score[b]; });
+        if (d.left.size() == 1) return d;               // proven without reading a single exact row
+        // What a row lost adds up like noise, to about 1/55 of its limit (the square root of WIDTH). A tenth is a safe lead.
+        for (uint r : d.left) {
+            d.most.push_back(score[r] + lost[r] * far);
+            d.close |= r != d.likely && score[d.likely] - score[r] < lost[r] * far / 10;
+        }
+        d.x.assign(x, x + WIDTH);
+        return d;
+    }
+
+    // Reads exact rows to find the winner.
+    int settle(const Doubt &d) const {
+        if (d.left.size() == 1) return d.likely;
+        const float *x = d.x.data(), bar = exact(d.likely, x) - SLACK;
+        std::vector<uint> left;
+        for (size_t i = 0; i < d.left.size(); i++)
+            if (d.most[i] >= bar) left.push_back(d.left[i]);
+        Vec value(left.size());
+        const uint *ids = left.data();
+        float *out = value.data();
+        dispatch_apply(left.size(), dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t i) { out[i] = exact(ids[i], x); });
+        return left[std::max_element(value.begin(), value.end()) - value.begin()];
+    }
+};
+
 // ---------- the model on the GPU ----------
 
 struct Layer {
@@ -287,7 +439,8 @@ struct Engine {
     std::vector<Layer> layers;
     std::vector<Step> steps;
     std::vector<Buf> state_bufs;
-    Mat upd, head;
+    Mat upd;
+    Head head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
     Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits;
@@ -330,6 +483,7 @@ struct Engine {
         w.open_all(dir);
         load_layers(dir);
         load_steps();
+        head.open(w, dir + "/../repack/head.bin");
         w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
@@ -445,7 +599,6 @@ struct Engine {
         for (uint i = kInput + kLoop; i < kLayers; i++) add_step(i, &c);
         upd = w.mat("model.state_update.proj");
         upd_bias = upload(w.vec("model.state_update.proj.bias"));
-        head = w.mat("lm_head");
         final_norm = upload(w.vec("model.norm_f.weight"));
     }
 
@@ -467,9 +620,11 @@ struct Engine {
         early = cmd;
         begin();
     }
-    void end() {
+    // `meanwhile` is work for the CPU while the GPU is busy.
+    void end(const std::function<void()> &meanwhile = nullptr) {
         [enc endEncoding];
         [cmd commit];
+        if (meanwhile) meanwhile();
         [cmd waitUntilCompleted];
         for (id<MTLCommandBuffer> c : {early, cmd})
             if (c.error) fail(c.error.localizedDescription.UTF8String);
@@ -503,7 +658,7 @@ struct Engine {
     enum { ACT = 1, MUL = 2, ADD = 4, SHIFT = 8, MIX = 16 };
 
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
-        static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
+        static const char *formats[] = {"nvfp4", "mxfp8", "bf16", "five"};
         const bool few = T <= DRAFT;
         std::string name = std::string(m.by_column ? (few ? "skip_" : "matc_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
         [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
@@ -629,7 +784,8 @@ struct Engine {
 
     // Runs up to kChunk tokens. The final hidden states end up in `u`, which holds the loop state by then.
     // With `score_all`, the logits of all T tokens are computed in the same go, which saves a round trip to the CPU.
-    void forward(const int *ids, uint T, bool check = false, bool score_all = false, const Watch &watch = nullptr) {
+    void forward(const int *ids, uint T, bool check = false, bool score_all = false, const Watch &watch = nullptr,
+                 const std::function<void()> &meanwhile = nullptr) {
         if (pos + T > ctx) fail("context is full");
         embed(ids, T);
         if (watch) watch("embed", hin);
@@ -670,7 +826,7 @@ struct Engine {
             see("out" + std::to_string(steps[n].layer), state);
         }
         if (score_all) queue_head(state, T);
-        end();
+        end(meanwhile);
         checking = false;
         pos += T;
     }
@@ -680,14 +836,14 @@ struct Engine {
     Buf loop_state() { return state_buf.b ? state_buf : state_buf = alloc(kChunk * WIDTH); }
 
     // Scores up to kLogitRows hidden states that the caller has copied into `rows`.
-    void score(uint n) {
+    void score(uint n, bool exact = false) {
         begin();
-        queue_head(rows, n);
+        queue_head(rows, n, exact);
         end();
     }
-    void queue_head(Buf from, uint n) {
+    void queue_head(Buf from, uint n, bool exact = false) {
         norm(from, rows, final_norm, n);
-        mat(head, rows, WIDTH, logits, kVocab, n);
+        mat(exact ? w.mat("lm_head") : head.rough, rows, WIDTH, logits, kVocab, n);
     }
     void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
 
@@ -696,9 +852,8 @@ struct Engine {
         for (Buf &b : state_bufs) memset(b.b.contents, 0, b.b.length);
     }
 
-    int best(uint row) {
-        const float *l = logits.f() + size_t(row) * kVocab;
-        return int(std::max_element(l, l + kVocab) - l);
+    Head::Doubt contenders(uint row) const {
+        return head.contenders(logits.f() + size_t(row) * kVocab, rows.at(row * WIDTH).f());
     }
 
     // ----- commands -----
@@ -713,23 +868,39 @@ struct Engine {
         if (profile) times.clear();
         score(1);
         std::vector<int> text = prompt, ids;
-        text.push_back(best(0));
+        text.push_back(head.settle(contenders(0)));
         say(text.back());
         uint last = 0;      // the row whose hidden state chose the latest token
+        // If the rough scores leave a small doubt about the latest token, the next pass starts with the likely one, and
+        // the exact rows are read while the GPU is busy. If another token wins, that pass is thrown away.
+        Head::Doubt doubt;
+        bool open = false;
         for (uint said = 1; said < n;) {
             ids = {text.back()};
             const uint room = std::min({n - said, ctx - pos, uint(DRAFT)}) - 1;
             for (int guess : draft(text, rows.at(last * WIDTH).f(), room)) ids.push_back(guess);
             const uint T = ids.size();
-            forward(ids.data(), T, T > 1, true);
+            const bool check = T > 1 || open;
+            forward(ids.data(), T, check, true, nullptr, [&] {
+                if (open) say(text.back() = head.settle(doubt));
+            });
+            if (std::exchange(open, false) && text.back() != ids[0]) {
+                memcpy(rows.f(), doubt.x.data(), WIDTH * 4);
+                last = 0;
+                pos -= T;
+                continue;
+            }
             uint right = 0;
             do {
-                text.push_back(best(right));
-                say(text.back());
+                doubt = contenders(right);
+                const bool more = right + 1 < T && ids[right + 1] == int(doubt.likely);
+                open = doubt.left.size() > 1 && !doubt.close && !more && said + 1 < n;
+                text.push_back(open ? doubt.likely : head.settle(doubt));
+                if (!open) say(text.back());
                 said++;
-            } while (++right < T && ids[right] == text.back());
+            } while (++right < T && !open && ids[right] == text.back());
             last = right - 1;
-            if (T > 1) {
+            if (check) {
                 pos -= T - right;
                 confirmed = right;
             }
@@ -785,7 +956,7 @@ struct Engine {
             while (next < want.size() && want[next] < at + T) {
                 uint n = 0;
                 for (; n < kLogitRows && next < want.size() && want[next] < at + T; n++) take_row(want[next++] - at, n);
-                score(n);
+                score(n, true);
                 fwrite(logits.f(), 4, size_t(n) * kVocab, f);
                 if (g) fwrite(rows.f(), 4, size_t(n) * WIDTH, g);
             }
