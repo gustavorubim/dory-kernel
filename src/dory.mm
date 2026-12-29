@@ -552,7 +552,10 @@ struct Engine {
             }
             [enc setComputePipelineState:pipe("attention")];
             bind(0, o); bind(1, s.kc); bind(2, s.vc); bind(3, out); args(4, T);
-            go("attention", MTLSizeMake(QHEADS, T, 1), MTLSizeMake(32, 1, 1), true);
+            const uint groups = T <= DRAFT ? 8 : 1;  // with few tokens there are only 24 heads each to spread over the GPU
+            [enc setThreadgroupMemoryLength:groups * 32 * 16 atIndex:0];
+            [enc setThreadgroupMemoryLength:groups * 16 atIndex:1];
+            go("attention", MTLSizeMake(QHEADS, T, 1), MTLSizeMake(32 * groups, 1, 1), true);
             mat(l.o, out, WIDTH, io, WIDTH, T, false, s.gate, io);
         } else {
             const Buf mixed = checking ? s.mixed : this->mixed, ga = checking ? s.ga : this->ga, gb = checking ? s.gb : this->gb;
