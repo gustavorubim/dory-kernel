@@ -130,7 +130,7 @@ template [[host_name("mat_mxfp8")]] kernel mat_t mat<MXFP8>;
 template [[host_name("mat_bf16")]] kernel mat_t mat<BF16>;
 
 // ---------- norm ----------
-// y = x / rms(x) * a + b + extra * m. One SIMD group per token; each lane owns 96 values.
+// y = x / rms(x) * a + b + extra * m. One threadgroup of NORM_THREADS per token, so each thread owns 3 values.
 
 constant bool HAS_B [[function_constant(3)]];
 constant bool HAS_M [[function_constant(4)]];
@@ -141,14 +141,20 @@ kernel void norm(device const float *x [[buffer(0)]],
                  device const float *b [[buffer(3), function_constant(HAS_B)]],
                  device const float *extra [[buffer(4), function_constant(HAS_M)]],
                  device const float *m [[buffer(5), function_constant(HAS_M)]],
+                 threadgroup float *part [[threadgroup(0)]],
                  uint t [[threadgroup_position_in_grid]],
+                 uint me [[thread_index_in_threadgroup]],
+                 uint sg [[simdgroup_index_in_threadgroup]],
                  uint lane [[thread_index_in_simdgroup]]) {
     x += t * WIDTH;
     y += t * WIDTH;
     float sum = 0;
-    for (uint i = lane; i < WIDTH; i += 32) sum += x[i] * x[i];
-    const float inv = rsqrt(simd_sum(sum) / WIDTH + 1e-5f);
-    for (uint i = lane; i < WIDTH; i += 32) {
+    for (uint i = me; i < WIDTH; i += NORM_THREADS) sum += x[i] * x[i];
+    sum = simd_sum(sum);
+    if (lane == 0) part[sg] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const float inv = rsqrt(simd_sum(part[lane]) / WIDTH + 1e-5f);
+    for (uint i = me; i < WIDTH; i += NORM_THREADS) {
         float r = x[i] * inv * a[i];
         if (HAS_B) r += b[i];
         if (HAS_M) r += extra[t * WIDTH + i] * m[i];

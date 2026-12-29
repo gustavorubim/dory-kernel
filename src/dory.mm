@@ -396,7 +396,8 @@ struct Engine {
         bind(0, in); bind(1, out); bind(2, scale);
         if (shift.b) bind(3, shift);
         if (mix.b) { bind(4, extra); bind(5, mix); }
-        go("norm", MTLSizeMake(T, 1, 1), MTLSizeMake(32, 1, 1), true);
+        [enc setThreadgroupMemoryLength:NORM_THREADS / 32 * 4 atIndex:0];
+        go("norm", MTLSizeMake(T, 1, 1), MTLSizeMake(NORM_THREADS, 1, 1), true);
     }
 
     void args(uint i, uint T) {
