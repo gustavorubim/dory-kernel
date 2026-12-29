@@ -54,6 +54,27 @@ struct BF16 {
     static uint row_scales(uint) { return 0; }
 };
 
+// The rough copy of the output head (Head in dory.mm): 32 weights in 20 bytes, upper four bits first, then the lowest.
+// The four weights of a group lie in four different bytes, so one shift and one mask on a uint unpack all four.
+// It is read in halves: whole blocks for 4 rows and the inputs of 4 tokens do not fit in the registers.
+struct FIVE {
+    enum { N = 16 };
+    struct Block { uint2 upper; uint lowest; float scale; };
+    // Upper four bits: the exact block's scale. Lower four: how many eighths to add to 8 times that (Head::step).
+    static float step(uint b) { return as_type<float>(((HEAD_SCALE + 3 + (b >> 4)) << 23) + ((b & 15) << 20)); }
+    static Block load(device const uchar *w, device const uchar *s, uint i) {
+        device const uint *p = (device const uint *)(w + i / 2 * 20);
+        const uint odd = i % 2;
+        return {{p[odd * 2], p[odd * 2 + 1]}, p[4] >> (odd * 4), step(s[i / 2])};
+    }
+    static float4 four(Block b, uint j) {
+        const uint upper = b.upper[j / 2] >> (j % 2 * 4) & 0x0F0F0F0F, lowest = b.lowest >> j & 0x01010101;
+        return fma(float4(as_type<uchar4>(upper << 1 | lowest)), b.scale, -15.5f * b.scale);
+    }
+    static uint row_bytes(uint cols) { return cols / 32 * 20; }
+    static uint row_scales(uint cols) { return cols / 32; }
+};
+
 template <typename F> void read(device const uchar *w, device const uchar *s, uint i, thread float4 *out) {
     const typename F::Block b = F::load(w, s, i);
     for (uint j = 0; j < F::N / 4; j++) out[j] = F::four(b, j);
@@ -258,6 +279,9 @@ template [[host_name("vec4_mxfp8")]] kernel vec_t matvec<MXFP8, 4>;
 template [[host_name("vec1_bf16")]] kernel vec_t matvec<BF16, 1>;
 template [[host_name("vec2_bf16")]] kernel vec_t matvec<BF16, 2>;
 template [[host_name("vec4_bf16")]] kernel vec_t matvec<BF16, 4>;
+template [[host_name("vec1_five")]] kernel vec_t matvec<FIVE, 1>;
+template [[host_name("vec2_five")]] kernel vec_t matvec<FIVE, 2>;
+template [[host_name("vec4_five")]] kernel vec_t matvec<FIVE, 4>;
 template [[host_name("skip_nvfp4")]] kernel skip_t skip<NVFP4C>;
 template [[host_name("skip_mxfp8")]] kernel skip_t skip<MXFP8C>;
 template [[host_name("mat_nvfp4")]] kernel mat_t mat<ByRow<NVFP4>>;
