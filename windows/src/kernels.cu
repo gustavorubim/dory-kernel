@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include "shared.h"
+#include <type_traits>
 
 #define FN __device__ __forceinline__
 #define UNROLL _Pragma("unroll")
@@ -416,6 +417,11 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
 
 // A read takes about 1,000 cycles, but a thread can have many on their way. So these all read everything first.
 
+// The output head gives each lane 32 consecutive columns, which it reads 4 at a time. In the normal order the lanes would
+// read from 32 different cache lines, and that takes longer than reading the weights. So it gets a copy in which column
+// 32 b + 4 j + m is next to that of the next block: [b / 32][j][b % 32][m].
+FN int spread(int c) { return c / 1024 * 1024 + c / 4 % 8 * 128 + c / 32 % 32 * 4 + c % 4; }
+
 // y = x / rms(x) * mul + add + in2 * mix. A whole block per token.
 template <int NT> FN void norm(const Op &op, const float *x, int tokens, float *shared) {
     enum { EACH = WIDTH / threads<NT> };
@@ -434,7 +440,9 @@ template <int NT> FN void norm(const Op &op, const float *x, int tokens, float *
         if (lane() == 0) shared[warp()] = sum;
         __syncthreads();
         const float inv = rsqrtf(sum_lanes(lane() < warps() ? shared[lane()] : 0) / WIDTH + 1e-5f);
-        UNROLL for (int j = 0; j < EACH; j++) ((float *)op.out)[at + j * threads<NT>] = in[j] * inv * mul[j] + add[j] + in2[j] * mix[j];
+        UNROLL for (int j = 0; j < EACH; j++) ((float *)op.out)[at + j * threads<NT>] = in[j] = in[j] * inv * mul[j] + add[j] + in2[j] * mix[j];
+        if (op.state)           // for the output head
+            UNROLL for (int j = 0; j < EACH; j++) ((float *)op.state)[t * WIDTH + spread(threadIdx.x + j * threads<NT>)] = in[j];
     }
 }
 
@@ -523,7 +531,8 @@ FN void gate(const Op &op, int tokens) {
 FN void kv_store(const Op &op, const Pass &p) {
     share(p.tokens * KVHEADS * HDIM / 32, [&](int i) {
         const int c = i % (KVHEADS * HDIM / 32) * 32 + lane(), t = i / (KVHEADS * HDIM / 32);
-        ((__half *)op.out)[(size_t(c / HDIM) * p.ctx + p.pos + t) * HDIM + c % HDIM] = __float2half(op.in[t * KVHEADS * HDIM + c]);
+        const int at = p.pos + t;
+        ((__half *)(p.past[at / PAST] + op.keys))[(c / HDIM * PAST + at % PAST) * HDIM + c % HDIM] = __float2half(op.in[t * KVHEADS * HDIM + c]);
     });
 }
 
@@ -539,17 +548,19 @@ FN void attention(const Op &op, const Pass &p, float *shared) {
         float4 q = ((const float4 *)op.in)[at];
         const float s = 1 / sqrtf(HDIM);
         q = {q.x * s, q.y * s, q.z * s, q.w * s};
-        const ushort4 *kc = (const ushort4 *)op.w + size_t(head / (QHEADS / KVHEADS)) * p.ctx * 32 + lane();
-        const ushort4 *vc = (const ushort4 *)op.s + size_t(head / (QHEADS / KVHEADS)) * p.ctx * 32 + lane();
         float4 acc = {};
         float top = -1e30f, sum = 0;
-        for (int j = warp(); j < n; j += warps()) {
-            const float4 k = half4(kc + j * 32), v = half4(vc + j * 32);
-            const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
-            const float keep = expf(top - new_top), e = expf(score - new_top);
-            sum = sum * keep + e;
-            acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
-            top = new_top;
+        for (int from = 0; from < n; from += PAST) {
+            const ushort4 *block = (const ushort4 *)p.past[from / PAST] + head / (QHEADS / KVHEADS) * PAST * 32 + lane();
+            const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
+            for (int j = warp(); j < PAST && from + j < n; j += warps()) {
+                const float4 k = half4(kc + j * 32), v = half4(vc + j * 32);
+                const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
+                const float keep = expf(top - new_top), e = expf(score - new_top);
+                sum = sum * keep + e;
+                acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
+                top = new_top;
+            }
         }
         __syncthreads();
         part[threadIdx.x] = acc;
@@ -582,19 +593,113 @@ FN void update(const Op &op, int tokens) {
 
 // Every block finds the highest of its scores, and the CPU picks the highest of those.
 FN Best better(Best a, Best b) { return b.score > a.score || (b.score == a.score && b.token < a.token) ? b : a; }
-FN void best(const Op &op, int tokens, float *shared) {
+
+// Scores every word with the rough copy of the head. Stores the highest score that each word could have, and passes on the
+// word with the highest rough score. That one will most likely win.
+template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *shared) {
+    enum { BLOCKS = WIDTH / 32, EACH = BLOCKS * NT / WARPS };
+    const Rough &rough = *(const Rough *)op.w;
+    // The sum of x and of x * x in each block of 32 columns.
+    float *sums = shared, *squares = shared + BLOCKS * NT, v[EACH], length[NT];
+    UNROLL for (int j = 0; j < EACH; j++) {
+        const int n = warp() + j * WARPS;
+        v[j] = op.in[n / BLOCKS * WIDTH + n % BLOCKS * 32 + lane()];
+    }
+    UNROLL for (int j = 0; j < EACH; j++) {
+        const float sum = sum_lanes(v[j]), square = sum_lanes(v[j] * v[j]);
+        if (lane() == 0) { sums[warp() + j * WARPS] = sum; squares[warp() + j * WARPS] = square; }
+    }
+    __syncthreads();
+    UNROLL for (int t = 0; t < NT; t++) {
+        const float *s = squares + t * BLOCKS + lane();
+        length[t] = sqrtf(sum_lanes(s[0] + s[32] + s[64])) * 1.0001f;
+    }
+
+    Best mine = {-1e30f, 0};                            // a lane has one row in four, for one token
+    const int my_row = lane() % ROWS, my_token = lane() / ROWS;
+    share(VOCAB / ROWS, [&](int i) {
+        float score[ROWS][NT];
+        UNROLL for (int r = 0; r < ROWS; r++)
+            UNROLL for (int t = 0; t < NT; t++) score[r][t] = 0;
+        UNROLL for (int part = 0; part < BLOCKS / 32; part++) {
+            const int b = part * 32 + lane();
+            uint4 high[ROWS];
+            uint32_t low[ROWS], step[ROWS];
+            UNROLL for (int r = 0; r < ROWS; r++) {
+                const size_t at = size_t(i * ROWS + r) * BLOCKS + b;
+                high[r] = rough.high[at]; low[r] = rough.low[at]; step[r] = rough.steps[at];
+            }
+            float sum[ROWS][NT];
+            UNROLL for (int r = 0; r < ROWS; r++)
+                UNROLL for (int t = 0; t < NT; t++) sum[r][t] = 0;
+            UNROLL for (int j = 0; j < 8; j++) {        // 4 weights at a time, to save registers
+                float4 x[NT];
+                UNROLL for (int t = 0; t < NT; t++) x[t] = ((const float4 *)(op.in2 + t * WIDTH))[part * 256 + j * 32 + lane()];
+                UNROLL for (int r = 0; r < ROWS; r++) {
+                    const uint32_t q = (j < 2 ? high[r].x : j < 4 ? high[r].y : j < 6 ? high[r].z : high[r].w) >> j % 2 * 16, l = low[r] >> j * 4;
+                    // The 5 bits become the first digits of a number from 1 to 2.
+                    const float4 w = {place((q & 15) << 19 | (l & 1) << 18 | 0x3f800000), place((q & 0xf0) << 15 | (l & 2) << 17 | 0x3f800000),
+                                      place((q & 0xf00) << 11 | (l & 4) << 16 | 0x3f800000), place((q & 0xf000) << 7 | (l & 8) << 15 | 0x3f800000)};
+                    UNROLL for (int t = 0; t < NT; t++) sum[r][t] += w.x * x[t].x + w.y * x[t].y + w.z * x[t].z + w.w * x[t].w;
+                }
+            }
+            UNROLL for (int t = 0; t < NT; t++) {
+                const float all = 47.5f * sums[t * BLOCKS + b];
+                UNROLL for (int r = 0; r < ROWS; r++) score[r][t] += place((step[r] << 20) + (64 << 23)) * (32 * sum[r][t] - all);  // the weight is 32 * w - 47.5 steps
+            }
+        }
+        float o = 0, far = 0;
+        UNROLL for (int t = 0; t < NT; t++)
+            UNROLL for (int r = 0; r < ROWS; r++) {
+                const float sum = sum_lanes(score[r][t]);
+                if (lane() == t * ROWS + r) { o = sum * rough.scale; far = length[t]; }
+            }
+        if (my_token < min(tokens, int(NT))) {
+            const int row = i * ROWS + my_row;
+            far *= rough.lost[row];
+            ((float *)op.out)[size_t(my_token) * VOCAB + row] = o + far + SLACK;
+            mine = better(mine, {o, row});
+        }
+    });
+    auto of_lanes = [&](int from) { for (int k = from; k; k /= 2) mine = better(mine, {__shfl_xor_sync(~0u, mine.score, k), __shfl_xor_sync(~0u, mine.token, k)}); };
+    of_lanes(ROWS / 2);
     Best *of_warp = (Best *)shared;
+    __syncthreads();
+    if (my_row == 0 && my_token < NT) of_warp[my_token * WARPS + warp()] = mine;
+    __syncthreads();
+    if (warp() < tokens) {
+        mine = of_warp[warp() * WARPS + lane() % WARPS];
+        of_lanes(16);
+        if (lane() == 0) ((Best *)op.state)[warp() * gridDim.x + blockIdx.x] = mine;
+    }
+    __syncthreads();
+}
+
+// Lists the words that could reach the bar, usually just a few, and copies x for the CPU. The bar is a score that the likely
+// winner will almost surely reach. Errors add up like noise, to about 1/55 of the limit, so 1/8 is on the safe side.
+FN void rivals(const Op &op, int tokens, int *count) {
+    enum { AHEAD = 4 };
+    const Best *best = (const Best *)op.state;
+    share(tokens * WIDTH / 32, [&](int i) { ((float *)op.kept)[i * 32 + lane()] = op.in2[i * 32 + lane()]; });
     for (int t = 0; t < tokens; t++) {
-        const float *score = op.in + size_t(t) * VOCAB;
-        Best b = {-1e30f, 0};
-        share(VOCAB / 32, [&](int i) { b = better(b, {score[i * 32 + lane()], i * 32 + lane()}); });
-        auto of_lanes = [&] { for (int k = 16; k; k /= 2) b = better(b, {__shfl_xor_sync(~0u, b.score, k), __shfl_xor_sync(~0u, b.token, k)}); };
-        of_lanes();
-        if (lane() == 0) of_warp[warp()] = b;
+        Best top = {-1e30f, 0};
+        for (int c = lane(); c < gridDim.x; c += 32) top = better(top, best[t * gridDim.x + c]);
+        for (int k = 16; k; k /= 2) top = better(top, {__shfl_xor_sync(~0u, top.score, k), __shfl_xor_sync(~0u, top.token, k)});
+        const float bar = top.score - (op.in[size_t(t) * VOCAB + top.token] - top.score) / 8;
+        if (threadIdx.x == 0) *count = 0;
         __syncthreads();
-        b = of_warp[lane() % warps()];
-        of_lanes();
-        if (threadIdx.x == 0) ((Best *)op.out)[t * gridDim.x + blockIdx.x] = ((Best *)op.state)[t * gridDim.x + blockIdx.x] = b;
+        Rivals *out = (Rivals *)op.out + t * gridDim.x + blockIdx.x;
+        share(VOCAB / 32 / AHEAD, [&](int i) {
+            float most[AHEAD];
+            UNROLL for (int j = 0; j < AHEAD; j++) most[j] = op.in[size_t(t) * VOCAB + (i * AHEAD + j) * 32 + lane()];
+            UNROLL for (int j = 0; j < AHEAD; j++)
+                if (most[j] >= bar) {
+                    const int n = atomicAdd(count, 1);
+                    if (n < 15) out->word[n] = {most[j], (i * AHEAD + j) * 32 + lane()};
+                }
+        });
+        __syncthreads();
+        if (threadIdx.x == 0) { out->count = *count; out->bar = bar; }
         __syncthreads();
     }
 }
@@ -719,7 +824,10 @@ FN void meet(uint32_t *counter, uint32_t &target) {
 }
 
 // NT is the number of tokens that share each read of a weight: 1, FEW, or CHUNK for the tensor cores.
-template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
+//
+// Choosing the next words has a kernel of its own, launched right after the other. The compiler hands out registers for a
+// whole kernel at once, so in the same kernel the output head made skipping zeros 20% slower.
+template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
     const bool timing = p.times && !blockIdx.x && !threadIdx.x;
     if (timing) p.times[first] = clock64();
     __shared__ float shared[threads<NT> * 4 + threads<NT> / 32 * 2];
@@ -727,7 +835,14 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
         const Op &op = ops[n];
         const int tokens = op.scoring ? p.scored : p.tokens;
         if (op.skipped(p.tokens)) continue;
-        switch (op.kind) {
+        if constexpr (CHOOSE) switch (op.kind) {
+        case NORM: norm<NT>(op, op.in + p.score_from * WIDTH, tokens, shared); break;
+        case HEAD: head<NT == CHUNK ? 1 : NT, threads<NT> / 32>(op, tokens, shared); break;
+        case RIVALS: rivals(op, tokens, (int *)shared); break;
+        default:
+            if (op.rows == 0) read_mind<NT>(*(const Guesser *)op.w, tokens, shared);
+            else guess<NT>(*(const Guesser *)op.w, op.rows - 1, tokens, shared);
+        } else switch (op.kind) {
         case EMBED: share(tokens * WIDTH / 32, [&](int i) {
             const int at = i * 32 + lane();
             ((float *)op.out)[at] = place(uint32_t(((const uint16_t *)op.in)[at]) << 16); }); break;
@@ -763,11 +878,6 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
         case ATTENTION: attention(op, p, shared); break;
         case KEEP: keep(op, tokens); break;
         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
-        case BEST: best(op, tokens, shared); break;
-        case GUESS:
-            if (op.rows == 0) read_mind<NT>(*(const Guesser *)op.w, tokens, shared);
-            else guess<NT>(*(const Guesser *)op.w, op.rows - 1, tokens, shared);
-            break;
         }
         if (op.wait && n + 1 < last) meet(counter, count);
         if (timing) p.times[n + 1] = clock64();
@@ -780,13 +890,16 @@ static void check(cudaError_t e) {
     exit(1);
 }
 
-void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p, bool finish) {
+void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p, bool finish, bool choose) {
     static const int cores = [] { int n; check(cudaDeviceGetAttribute(&n, cudaDevAttrMultiProcessorCount, 0)); return n; }();
     static uint32_t *const counter = [] { uint32_t *c; check(cudaMalloc(&c, 4)); check(cudaMemset(c, 0, 4)); return c; }();
     static uint32_t count = 0;      // what the counter will be when this launch starts
-    if (p.tokens == 1) run<1><<<cores, (threads<1>)>>>(on_gpu, first, last, p, counter, count);
-    else if (p.tokens <= FEW) run<FEW><<<cores, (threads<FEW>)>>>(on_gpu, first, last, p, counter, count);
-    else run<CHUNK><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
+    auto start = [&](auto choose) {
+        if (p.tokens == 1) run<1, choose><<<cores, (threads<1>)>>>(on_gpu, first, last, p, counter, count);
+        else if (p.tokens <= FEW) run<FEW, choose><<<cores, (threads<FEW>)>>>(on_gpu, first, last, p, counter, count);
+        else run<CHUNK, choose><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
+    };
+    if (choose) start(std::true_type{}); else start(std::false_type{});
     for (int n = first; n + 1 < last; n++) count += (ops[n].wait && !ops[n].skipped(p.tokens)) * cores;
     check(cudaGetLastError());
     if (finish) check(cudaDeviceSynchronize());
@@ -808,6 +921,56 @@ void turn(Format format, int rows, int cols, const void *w, const void *s, void 
     const size_t weights = size_t(rows) * cols / (format == NVFP4 ? 2 : 1), blocks = cols / (format == NVFP4 ? Nvfp4::SHARE : Mxfp8::SHARE);
     turn_weights<<<int((weights + 255) / 256), 256>>>(format, rows, cols, (const uint8_t *)w, (uint8_t *)w_out, weights);
     turn_weights<<<int((rows * blocks + 255) / 256), 256>>>(MXFP8, rows, int(blocks), (const uint8_t *)s, (uint8_t *)s_out, rows * blocks);
+    check(cudaGetLastError());
+    check(cudaDeviceSynchronize());
+}
+
+// A block's step is 1/16 of its largest weight. It has 3 digits like the weights, so it fits in a byte with 5 bits for its
+// size. Blocks that are much smaller than the largest one get a larger step than they need. A thread rounds a whole row.
+FN float exact_weight(uint32_t w, uint32_t s) { return place((w & 0x7f) << 20) * 0x1p120f * place(s << 23); }
+FN int largest(const uint8_t *w, uint32_t s) {
+    float most = 0;
+    for (int c = 0; c < 32; c++) most = fmaxf(most, exact_weight(w[c], s));
+    return __float_as_int(most) >> 20;
+}
+__global__ void largest_block(const uint8_t *w, const uint8_t *s, int *top) {
+    const int row = blockIdx.x * blockDim.x + threadIdx.x;
+    for (size_t b = size_t(row) * (WIDTH / 32), n = 0; n < WIDTH / 32; n++, b++) atomicMax(top, largest(w + b * 32, s[b]));
+}
+__global__ void round_rows(const uint8_t *w, const uint8_t *s, Rough rough, int least) {
+    const int row = blockIdx.x * blockDim.x + threadIdx.x;
+    float error = 0;
+    for (size_t b = size_t(row) * (WIDTH / 32), n = 0; n < WIDTH / 32; n++, b++) {
+        const int code = max(largest(w + b * 32, s[b]), least);
+        const float step = place(uint32_t(code) << 20) / 16;
+        uint32_t h[4] = {0, 0, 0, 0}, l = 0;
+        for (int c = 0; c < 32; c++) {
+            const uint32_t q = w[b * 32 + c];
+            const float v = exact_weight(q, s[b]) * (q & 128 ? -1 : 1);
+            const int k = min(max(int(floorf(v / step + 16)), 0), 31);
+            const float e = v - (k - 15.5f) * step;
+            error += e * e;
+            h[c / 8] |= uint32_t(k >> 1) << c % 8 * 4;
+            l |= uint32_t(k & 1) << c;
+        }
+        rough.high[b] = {h[0], h[1], h[2], h[3]};
+        rough.low[b] = l;
+        rough.steps[b] = code - least;
+    }
+    rough.lost[row] = sqrtf(error) * 1.001f;
+}
+
+void round_head(const void *w, const void *s, Rough &rough) {
+    int *top, most;
+    check(cudaMalloc(&top, 4));
+    check(cudaMemset(top, 0, 4));
+    largest_block<<<VOCAB / 256, 256>>>((const uint8_t *)w, (const uint8_t *)s, top);
+    check(cudaGetLastError());
+    check(cudaMemcpy(&most, top, 4, cudaMemcpyDeviceToHost));
+    check(cudaFree(top));
+    const int least = ((most >> 3) - 31) << 3;          // 32 sizes, up to the largest one
+    rough.scale = ldexpf(1, (least >> 3) - 64 - 4);     // the kernel takes a step's size from 64 up, and a step is 1/16
+    round_rows<<<VOCAB / 256, 256>>>((const uint8_t *)w, (const uint8_t *)s, rough, least);
     check(cudaGetLastError());
     check(cudaDeviceSynchronize());
 }
