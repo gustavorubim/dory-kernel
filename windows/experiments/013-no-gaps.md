@@ -32,3 +32,19 @@
 And one line sets the stack limit to 0.
 
 **Prediction:** memory -235 MB for the gaps and about -60 MB for the stack: 3,107 → 2,812 MB. Score (3,107 / 2,812)^0.5 = +5.1%. Speed should not change at all, since no kernel changes.
+
+## Result
+
+**Verdict:** merge · **Score:** 4.183, +5.0%, won 5 of 5 rounds · memory 3,117 → 2,823 MB, 55% of llama.cpp's 5,131 · decode 196.2 → 198.3 and prefill 1,716 → 1,744, both within the noise · answers identical (KL 8e-8)
+
+## Why
+
+**Was the prediction right?** Almost exactly: 2,813 MB in my test, 2,812 predicted, and +5.0% instead of +5.1%. Memory can be counted, so it can be predicted. Speed can't, which is why my other predictions are off by much more.
+
+**What is left**, in MB: 2,579 of arrays, 47 of KV cache, about 90 for CUDA on the card, 80 for CUDA in RAM and 12 for our own buffers in RAM. An empty CUDA program already takes 150 of that. So from here on, less memory means storing fewer or smaller numbers.
+
+## Lesson
+
+When a thing is handed out in large pieces, look at what remains of each piece. "Take the smallest gap that fits" is one of the oldest answers, and here it wasted 0.2% instead of 9%. And check the defaults of a library: this one reserved 94 MB for a feature that we don't use.
+
+**Sources:** [CUDA Runtime API](https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__DEVICE.html), `cudaDeviceSetLimit`.
