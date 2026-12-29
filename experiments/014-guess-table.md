@@ -24,3 +24,14 @@
 
 **A limit to keep in mind:** my prompts share the benchmark's style (chat, with the model thinking first), and all answers are in English. The gain will be smaller on other languages and formats. A wrong guess costs about 10% of a pass.
 
+## Result
+
+**Verdict:** merge · +12.1% score, won 5 of 5 rounds (on mains power) · decode 35.4 → 39.6 tok/s, prefill and memory unchanged, answers identical
+
+**Was the prediction right?** Slightly low: x1.10 predicted, x1.12 measured. The simulation had said x1.12. My quick test on the engine was lower, probably because its first prompt always favours the engine that runs first.
+
+**Learned:**
+- Know what a pass costs before looking for a faster kernel. One extra token adds about 10% to a pass and saves a whole pass when the guess is right, so even mediocre guesses pay.
+- The model's own habits are predictable. A 45 kB table learned from its answers predicts well enough to be worth 12%.
+- A simulator pays for itself. Twenty table designs were compared in seconds, and the best was built once.
+- A learned table can fit the test too well. Leaving answers out of it, and checking the holdout prompts, is what makes the number believable: they gain x1.06 to x1.08, less than the benchmark.
