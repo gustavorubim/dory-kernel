@@ -450,27 +450,47 @@ struct Engine {
 
     // ----- queueing work -----
 
-    id<MTLCommandBuffer> cmd = nil;
+    id<MTLCommandBuffer> cmd = nil, early = nil;
     id<MTLComputeCommandEncoder> enc = nil;
     bool profile = getenv("DORY_PROFILE") != nullptr;
     std::map<std::string, std::pair<double, int>> times;
 
     void begin() {
         cmd = [queue commandBuffer];
-        enc = [cmd computeCommandEncoder];
+        enc = [cmd computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent];
+    }
+    // Sends what is queued so far, so that the GPU can start while the CPU queues the rest.
+    void flush() {
+        [enc endEncoding];
+        [cmd commit];
+        early = cmd;
+        begin();
     }
     void end() {
         [enc endEncoding];
         [cmd commit];
         [cmd waitUntilCompleted];
-        if (cmd.error) fail(cmd.error.localizedDescription.UTF8String);
+        for (id<MTLCommandBuffer> c : {early, cmd})
+            if (c.error) fail(c.error.localizedDescription.UTF8String);
+        early = nil;
     }
     void bind(uint i, const Buf &b) { [enc setBuffer:b.b offset:b.off atIndex:i]; }
+
+    // Kernels run one after another, except those queued inside together(), which must not depend on each other.
+    bool overlap = false;
+    void barrier() { [enc memoryBarrierWithScope:MTLBarrierScopeBuffers]; }
+    template <typename Fn> void together(Fn queue_all) {
+        overlap = true;
+        queue_all();
+        overlap = false;
+        barrier();
+    }
 
     // When profiling, every kernel gets its own command buffer. That is slower overall but times each one.
     void go(const std::string &label, MTLSize grid, MTLSize group, bool groups) {
         if (groups) [enc dispatchThreadgroups:grid threadsPerThreadgroup:group];
         else [enc dispatchThreads:grid threadsPerThreadgroup:group];
+        if (!overlap) barrier();
         if (!profile) return;
         end();
         auto &t = times[label];
@@ -530,8 +550,10 @@ struct Engine {
     }
 
     void replay_confirmed() {
-        for (const Step &s : steps)
-            if (confirmed && layers[s.layer].kind == 'G') update_state(layers[s.layer], s, s.mixed, s.ga, s.gb, confirmed);
+        if (confirmed) together([&] {
+            for (const Step &s : steps)
+                if (layers[s.layer].kind == 'G') update_state(layers[s.layer], s, s.mixed, s.ga, s.gb, confirmed);
+        });
         confirmed = 0;
     }
 
@@ -547,14 +569,18 @@ struct Engine {
             mat(l.down, big, kFfn, io, WIDTH, T, false, s.gate, io);
         } else if (l.kind == 'A') {
             Buf kv = big, vv = big.at(kChunk * 1024), out = big.at(kChunk * 2048);
-            mat(l.q, h, WIDTH, o, WIDTH, T);
-            mat(l.k, h, WIDTH, kv, 1024, T);
-            mat(l.v, h, WIDTH, vv, 1024, T);
-            for (int i = 0; i < 2; i++) {
-                [enc setComputePipelineState:pipe("kv_store")];
-                bind(0, i ? vv : kv); bind(1, i ? s.vc : s.kc); args(2, T);
-                go("kv_store", MTLSizeMake(1024, T, 1), MTLSizeMake(32, 1, 1), false);
-            }
+            together([&] {
+                mat(l.q, h, WIDTH, o, WIDTH, T);
+                mat(l.k, h, WIDTH, kv, 1024, T);
+                mat(l.v, h, WIDTH, vv, 1024, T);
+            });
+            together([&] {
+                for (int i = 0; i < 2; i++) {
+                    [enc setComputePipelineState:pipe("kv_store")];
+                    bind(0, i ? vv : kv); bind(1, i ? s.vc : s.kc); args(2, T);
+                    go("kv_store", MTLSizeMake(1024, T, 1), MTLSizeMake(32, 1, 1), false);
+                }
+            });
             [enc setComputePipelineState:pipe("attention")];
             bind(0, o); bind(1, s.kc); bind(2, s.vc); bind(3, out); args(4, T);
             const uint groups = T <= DRAFT ? 8 : 1;  // with few tokens there are only 24 heads each to spread over the GPU
@@ -564,16 +590,20 @@ struct Engine {
             mat(l.o, out, WIDTH, io, WIDTH, T, false, s.gate, io);
         } else {
             const Buf mixed = checking ? s.mixed : this->mixed, ga = checking ? s.ga : this->ga, gb = checking ? s.gb : this->gb;
-            mat(l.v, h, WIDTH, mixed, CONV, T);
-            mat(l.k, h, WIDTH, mixed.at(9216), CONV, T);
-            mat(l.q, h, WIDTH, mixed.at(10752), CONV, T);
-            mat(l.z, h, WIDTH, z, WIDTH, T);
-            mat(l.a, h, WIDTH, ga, VHEADS, T);
-            mat(l.b, h, WIDTH, gb, STEPS * VHEADS, T);
+            together([&] {
+                mat(l.v, h, WIDTH, mixed, CONV, T);
+                mat(l.k, h, WIDTH, mixed.at(9216), CONV, T);
+                mat(l.q, h, WIDTH, mixed.at(10752), CONV, T);
+                mat(l.a, h, WIDTH, ga, VHEADS, T);
+                mat(l.b, h, WIDTH, gb, STEPS * VHEADS, T);
+            });
             [enc setComputePipelineState:pipe("conv")];
             bind(0, mixed); bind(1, s.hist); bind(2, l.conv); args(3, T);
             go("conv", MTLSizeMake(CONV, 1, 1), MTLSizeMake(32, 1, 1), false);
-            update_state(l, s, mixed, ga, gb, T);
+            together([&] {
+                update_state(l, s, mixed, ga, gb, T);
+                mat(l.z, h, WIDTH, z, WIDTH, T);
+            });
             [enc setComputePipelineState:pipe("gdp_gate")];
             bind(0, o); bind(1, z); bind(2, l.gnorm);
             go("gdp_gate", MTLSizeMake(8, T, 1), MTLSizeMake(32, 1, 1), true);
@@ -597,7 +627,8 @@ struct Engine {
     }
 
     // Runs up to kChunk tokens. The final hidden states end up in `u`, which holds the loop state by then.
-    void forward(const int *ids, uint T, bool check = false, const Watch &watch = nullptr) {
+    // With `score_all`, the logits of all T tokens are computed in the same go, which saves a round trip to the CPU.
+    void forward(const int *ids, uint T, bool check = false, bool score_all = false, const Watch &watch = nullptr) {
         if (pos + T > ctx) fail("context is full");
         embed(ids, T);
         if (watch) watch("embed", hin);
@@ -611,6 +642,7 @@ struct Engine {
         uint n = 0;
         for (; n < kInput; n++) {
             layer(steps[n], hin, T);
+            if (n == 0 && !profile) flush();
             see("in" + std::to_string(n), hin);
         }
         Buf state = hin, in = u, cur = x;
@@ -636,6 +668,7 @@ struct Engine {
             layer(steps[n], state, T);
             see("out" + std::to_string(steps[n].layer), state);
         }
+        if (score_all) queue_head(state, T);
         end();
         checking = false;
         pos += T;
@@ -648,9 +681,12 @@ struct Engine {
     // Scores up to kLogitRows hidden states that the caller has copied into `rows`.
     void score(uint n) {
         begin();
-        norm(rows, rows, final_norm, n);
-        mat(head, rows, WIDTH, logits, kVocab, n);
+        queue_head(rows, n);
         end();
+    }
+    void queue_head(Buf from, uint n) {
+        norm(from, rows, final_norm, n);
+        mat(head, rows, WIDTH, logits, kVocab, n);
     }
     void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
 
@@ -683,9 +719,7 @@ struct Engine {
             const uint room = std::min({n - said, ctx - pos, uint(DRAFT)}) - 1;
             for (int guess : draft(text, room)) ids.push_back(guess);
             const uint T = ids.size();
-            forward(ids.data(), T, T > 1);
-            for (uint t = 0; t < T; t++) take_row(t, t);
-            score(T);
+            forward(ids.data(), T, T > 1, true);
             uint right = 0;
             do {
                 text.push_back(best(right));
@@ -754,7 +788,7 @@ struct Engine {
             fwrite(b.f(), 4, size_t(T) * WIDTH, f);
             fclose(f);
         };
-        forward(prompt.data(), T, false, save);
+        forward(prompt.data(), T, false, false, save);
         std::vector<uint> all(T);
         for (uint i = 0; i < T; i++) all[i] = i;
         write_logits(prompt, all, (dir + "/logits.f32").c_str());
