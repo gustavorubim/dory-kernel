@@ -197,7 +197,8 @@ struct Engine {
     std::vector<std::pair<float *, size_t>> states;         // the recurrent state, to be cleared for each new text
     const uint16_t *words;                                  // the embedding table, in a mapped file
     uint16_t *embedded;                                     // the rows of this pass, where the GPU can read them
-    volatile int *chosen;                                   // the highest-scoring tokens, where the CPU can read them
+    int cores;
+    Best *found;                                            // each core's highest score, where the CPU can read it
     float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
     void *halves;                                           // the latest matrix input, split for the tensor cores
     const float *split_from = nullptr;                      // and which one that is
@@ -214,7 +215,8 @@ struct Engine {
         halves = gpu.floats(T * kFfn + T);
         rows = gpu.floats(SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
-        check(cudaMallocHost((void **)&chosen, SCORED * 4));
+        check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
+        check(cudaMallocHost(&found, SCORED * cores * sizeof(Best)));
         if (profile) check(cudaMallocHost(&times, 4096 * 8));
         words = (const uint16_t *)w.map("model.embed_tokens.weight");
         load_layers(dir);
@@ -279,13 +281,17 @@ struct Engine {
         return ops.back();
     }
 
+    // Prepares a matrix input for the tensor cores, unless it already is.
+    void split(const float *in, int stride, int cols) {
+        if (split_from == in) return;
+        Op &op = add(SPLIT, in, halves);
+        op.cols = cols; op.in_stride = stride;
+        split_from = in;
+    }
+
     Op &mat(const Mat &m, const float *in, int in_stride, float *out, int out_stride, const float *mul = nullptr, const float *plus = nullptr) {
         const bool tensor = m.format != BF16 && m.rows != VOCAB;
-        if (tensor && split_from != in) {
-            Op &op = add(SPLIT, in, halves);
-            op.cols = m.cols; op.in_stride = in_stride;
-            split_from = in;
-        }
+        if (tensor) split(in, in_stride, m.cols);
         Op &op = add(MAT, in, out);
         op.halves = tensor ? halves : nullptr;
         op.format = m.format; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.w = m.w; op.s = m.s;
@@ -293,11 +299,12 @@ struct Engine {
         return op;
     }
 
-    // Operations recorded inside together() must not depend on each other. Only the last one is waited for.
+    // Operations recorded inside together() must not depend on each other. Only the last one is waited for. Those with few
+    // rows go first, because their warps wait for each other.
     template <typename F> void together(F record_all) {
         const size_t from = ops.size();
         record_all();
-        for (size_t i = from; i + 1 < ops.size(); i++) ops[i].wait = ops[i].kind == SPLIT;
+        for (size_t i = from; i + 1 < ops.size(); i++) ops[i].wait = false;
     }
 
     float *zeroed(size_t n) {
@@ -331,22 +338,24 @@ struct Engine {
         } else if (l.kind == 'A') {
             float *kv = big, *vv = big + CHUNK * 1024, *out = big + CHUNK * 2048;
             void *kc = gpu.take(size_t(ctx) * KVHEADS * HDIM * 2), *vc = gpu.take(size_t(ctx) * KVHEADS * HDIM * 2);
+            split(h, WIDTH, WIDTH);
             together([&] {
-                mat(l.q, h, WIDTH, o, WIDTH);
                 mat(l.k, h, WIDTH, kv, 1024);
                 mat(l.v, h, WIDTH, vv, 1024);
+                mat(l.q, h, WIDTH, o, WIDTH);
             });
             together([&] { add(KV_STORE, kv, kc); add(KV_STORE, vv, vc); });
             Op &a = add(ATTENTION, o, out);
             a.w = kc; a.s = vc;
             mat(l.o, out, WIDTH, io, WIDTH, gate, io);
         } else {
+            split(h, WIDTH, WIDTH);
             together([&] {
-                mat(l.v, h, WIDTH, mixed, CONV);
-                mat(l.k, h, WIDTH, mixed + 9216, CONV);
-                mat(l.q, h, WIDTH, mixed + 10752, CONV);
                 mat(l.a, h, WIDTH, ga, VHEADS);
                 mat(l.b, h, WIDTH, gb, STEPS * VHEADS);
+                mat(l.k, h, WIDTH, mixed + 9216, CONV);
+                mat(l.q, h, WIDTH, mixed + 10752, CONV);
+                mat(l.v, h, WIDTH, mixed, CONV);
                 mat(l.z, h, WIDTH, z, WIDTH);
             });
             Op &conv = add(CONVOLVE, nullptr, mixed);
@@ -409,11 +418,7 @@ struct Engine {
         body = int(ops.size());
         add(NORM, state, rows).mul = gpu.upload(w.vec("model.norm_f.weight"));
         mat(w.mat("lm_head"), rows, WIDTH, logits, VOCAB);
-        int cores;
-        check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
-        float *partial = gpu.floats(size_t(cores) * WARPS * SCORED * 2);
-        add(BEST, logits, partial);
-        add(PICK, partial, (void *)chosen);
+        add(BEST, logits, found);
         for (size_t i = body; i < ops.size(); i++) ops[i].scoring = true;
     }
 
@@ -440,7 +445,7 @@ struct Engine {
     int passes = 0;
 
     void add_times(int tokens, int first, int last) {
-        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "best", "pick"};
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "best"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
@@ -486,12 +491,21 @@ struct Engine {
         }
     }
 
+    int best(int scored) const {
+        Best b = found[scored * cores];
+        for (int i = 1; i < cores; i++) {
+            const Best &o = found[scored * cores + i];
+            if (o.score > b.score || (o.score == b.score && o.token < b.token)) b = o;
+        }
+        return b.token;
+    }
+
     void generate(const std::vector<int> &prompt, int n) {
         reset();
         read_prompt(prompt);
         if (profile) report();
         for (int said = 0; said < n; said++) {
-            const int token = chosen[0];
+            const int token = best(0);
             printf("{\"token\": %d}\n", token);
             fflush(stdout);
             if (said + 1 == n) break;
