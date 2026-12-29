@@ -29,7 +29,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 |---|---|---|---|
 | 🟢 C1 | **A real matrix-matrix kernel.** | 003, together with C2: +36.8%. Still 20% slower than llama.cpp | 005 and 013: +14%, +7.5% |
 | 🟢 C2 | **Tensor cores**, with each input split in two 16-bit halves so that nothing is lost. | 003 | not available |
-| ⬜ C4 | **Keep the warps of a core in step** in the large matrices, so that they keep sharing each read of the inputs. | Those matrices are 40% of a prompt and vary by 45%: up to x1.15 in prefill | not needed |
+| 🟢 C4 | **Keep the warps of a core in step** in the large matrices, so that they keep sharing each read of the inputs. | 005: +3.7%, prefill x1.20 | not needed |
 | ⬜ C3 | **Attention for many tokens** that reads each key once for several of them. | Depends on the profile | 008: +6.3% |
 
 ## D. Less memory
