@@ -86,7 +86,7 @@ This Mac has no fan, so it slows down as it heats up. Comparing today's run with
 
 **Reject** otherwise. The branch is kept, never deleted, and still appears on the chart.
 
-The judge refuses to run on battery, in Low Power Mode, or when the machine is already hot.
+The judge refuses to run in Low Power Mode or when the machine is already hot. On battery it needs `--battery`, and the ledger row is marked (owner's decision, 2026-12-28).
 
 ## 6. Language: C++ with Metal
 
