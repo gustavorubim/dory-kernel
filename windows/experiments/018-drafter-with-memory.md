@@ -77,7 +77,7 @@ They are equal, and so is the speed that follows from them (2.005 against 2.000)
 | Draft after the check, as now | 2.253 | 1.998 |
 | Draft during the check | 2.055 | 1.819 |
 
-It loses 9%. DPara saves the time for drafting. In its paper that is a quarter of all time, and here it's 1%. But one part of it has been in our engine since 007: we draft for every number of words that could turn out right, in the same launch, so nobody waits for that number.
+It loses 9%. DPara saves the time for drafting. In its paper that is a quarter of all time, and here it's 1%. But one part of it is already in our engine: we draft for every number of words that could turn out right, in the same launch, so nobody waits for that number.
 
 These simulated words per pass are lower than in the table of drafters above, because here each pass starts where the last one ended. Passes gather at the hard places in a text, since one that fails moves only one word.
 
