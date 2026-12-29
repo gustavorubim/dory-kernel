@@ -76,27 +76,34 @@ static float e4m3(uint8_t b) {
 struct Weights {
     id<MTLDevice> dev;
     std::vector<uint8_t *> base;
-    std::vector<id<MTLBuffer>> buf;
+    std::vector<size_t> length;
     std::map<std::string, Tensor> t;
+    mutable std::map<std::string, Buf> views;
 
-    // Maps a file so that the CPU and the GPU both read it straight from the page cache.
-    id<MTLBuffer> map(const std::string &path) {
+    // Maps a file, so that it is read straight from the page cache.
+    static uint8_t *map(const std::string &path, size_t &len) {
         int fd = open(path.c_str(), O_RDONLY);
         struct stat st;
         if (fd < 0 || fstat(fd, &st)) fail("cannot open " + path);
-        size_t page = getpagesize(), len = (st.st_size + page - 1) / page * page;
+        const size_t page = getpagesize();
+        len = (st.st_size + page - 1) / page * page;
         void *p = mmap(nullptr, len, PROT_READ, MAP_SHARED, fd, 0);
         if (p == MAP_FAILED) fail("cannot map " + path);
         close(fd);
+        return (uint8_t *)p;
+    }
+
+    // Lets the GPU read mapped memory in place. It makes the whole buffer resident, so map no more than it needs.
+    id<MTLBuffer> share(uint8_t *p, size_t len) const {
         id<MTLBuffer> b = [dev newBufferWithBytesNoCopy:p length:len options:MTLResourceStorageModeShared deallocator:nil];
-        if (!b) fail("cannot give the GPU " + path);
+        if (!b) fail("cannot give the GPU a mapped file");
         return b;
     }
 
     void open_all(const std::string &dir) {
         for (int i = 1; i <= 2; i++) {
-            id<MTLBuffer> file = map(dir + "/model-0000" + std::to_string(i) + "-of-00002.safetensors");
-            const void *p = file.contents;
+            size_t len;
+            uint8_t *p = map(dir + "/model-0000" + std::to_string(i) + "-of-00002.safetensors", len);
             uint64_t n;
             memcpy(&n, p, 8);
             NSData *json = [NSData dataWithBytesNoCopy:(char *)p + 8 length:n freeWhenDone:NO];
@@ -109,8 +116,8 @@ struct Weights {
                 for (NSNumber *k in d[@"shape"]) x.shape.push_back(k.unsignedIntValue);
                 t[name.UTF8String] = x;
             }
-            base.push_back((uint8_t *)p);
-            buf.push_back(file);
+            base.push_back(p);
+            length.push_back(len);
         }
     }
 
@@ -134,9 +141,12 @@ struct Weights {
             FILE *f = fopen(tmp.c_str(), "wb");
             if (!f || fwrite(out.data(), 1, size, f) != size || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
         }
-        id<MTLBuffer> file = map(path);
+        size_t len;
+        uint8_t *p = map(path, len);
+        id<MTLBuffer> file = share(p, len);
         for (size_t i = 0; i < mats.size(); i++) {
             Mat &m = *mats[i];
+            std::erase_if(views, [&](auto &v) { return v.second.b == m.w.b || v.second.b == m.s.b; });
             m.w = {file, at[i]};
             m.s = {file, at[i] + size_t(m.rows) * m.cols / (m.fmt == NVFP4 ? 2 : 1)};
             m.by_column = true;
@@ -167,18 +177,42 @@ struct Weights {
     }
     const uint8_t *data(const Tensor &x) const { return base[x.shard] + x.off; }
 
+    // A GPU buffer over the pages of one tensor.
+    Buf view(const std::string &name) const {
+        auto it = views.find(name);
+        if (it != views.end()) return it->second;
+        const Tensor &x = get(name);
+        const size_t page = getpagesize(), start = x.off / page * page, end = (x.off + x.size + page - 1) / page * page;
+        id<MTLBuffer> b = share(base[x.shard] + start, end - start);
+        return views[name] = {b, x.off - start};
+    }
+
+    // Drops the pages of everything the GPU has no view of, such as matrices that were only needed while loading.
+    void drop_unused() {
+        const size_t page = getpagesize();
+        std::vector<std::vector<bool>> used;
+        for (size_t len : length) used.emplace_back(len / page);
+        for (auto &[name, v] : views) {
+            const Tensor &x = get(name);
+            for (size_t p = x.off / page; p <= (x.off + x.size - 1) / page; p++) used[x.shard][p] = true;
+        }
+        for (size_t s = 0; s < used.size(); s++)
+            for (size_t p = 0, q; p < used[s].size(); p = q) {
+                for (q = p; q < used[s].size() && used[s][q] == used[s][p]; q++) {}
+                if (!used[s][p]) msync(base[s] + p * page, (q - p) * page, MS_INVALIDATE);
+            }
+    }
+
     Mat mat(const std::string &name) const {
         const Tensor &x = get(name + ".weight");
         Mat m;
         m.rows = x.shape[0];
-        m.w = {buf[x.shard], x.off};
-        m.s = m.w;
+        m.w = m.s = view(name + ".weight");
         if (x.dtype == "BF16") {
             m.cols = x.shape[1];
             return m;
         }
-        const Tensor &s = get(name + ".weight_scale");
-        m.s = {buf[s.shard], s.off};
+        m.s = view(name + ".weight_scale");
         m.fmt = x.dtype == "U8" ? NVFP4 : MXFP8;
         m.cols = x.shape[1] * (m.fmt == NVFP4 ? 2 : 1);
         if (m.fmt == NVFP4) memcpy(&m.scale2, data(get(name + ".weight_scale_2")), 4);
@@ -196,20 +230,22 @@ struct Weights {
     // W x + b on the CPU, only used once at load for the small conditioning matrices.
     Vec affine(const std::string &name, const Vec &x) const {
         static const float two[8] = {0, .5, 1, 1.5, 2, 3, 4, 6};
-        Mat m = mat(name);
+        const Tensor &t = get(name + ".weight");
+        const uint rows = t.shape[0], cols = x.size();
         Vec y = vec(name + ".bias");
-        const uint8_t *w = data(get(name + ".weight"));
-        const uint8_t *s = m.fmt == BF16 ? nullptr : data(get(name + ".weight_scale"));
-        for (uint r = 0; r < m.rows; r++) {
+        const uint8_t *w = data(t), *s = t.dtype == "BF16" ? nullptr : data(get(name + ".weight_scale"));
+        float scale2 = 1;
+        if (t.dtype == "U8") memcpy(&scale2, data(get(name + ".weight_scale_2")), 4);
+        for (uint r = 0; r < rows; r++) {
             double sum = 0;
-            for (uint c = 0; c < m.cols; c++) {
-                size_t i = size_t(r) * m.cols + c;
+            for (uint c = 0; c < cols; c++) {
+                size_t i = size_t(r) * cols + c;
                 float v;
-                if (m.fmt == BF16) v = bf16(((const uint16_t *)w)[i]);
-                else if (m.fmt == MXFP8) v = e4m3(w[i]) * ldexpf(1, s[i / 32] - 127);
+                if (!s) v = bf16(((const uint16_t *)w)[i]);
+                else if (t.dtype != "U8") v = e4m3(w[i]) * ldexpf(1, s[i / 32] - 127);
                 else {
                     int n = i & 1 ? w[i / 2] >> 4 : w[i / 2] & 15;
-                    v = (n & 8 ? -two[n & 7] : two[n & 7]) * e4m3(s[i / 16]) * m.scale2;
+                    v = (n & 8 ? -two[n & 7] : two[n & 7]) * e4m3(s[i / 16]) * scale2;
                 }
                 sum += v * x[c];
             }
@@ -287,6 +323,7 @@ struct Engine {
         w.open_all(dir);
         load_layers(dir);
         load_steps();
+        w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
         big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
@@ -411,7 +448,7 @@ struct Engine {
 
     void begin() {
         cmd = [queue commandBuffer];
-        enc = [cmd computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent];
+        enc = [cmd computeCommandEncoder];
     }
     void end() {
         [enc endEncoding];
@@ -421,21 +458,10 @@ struct Engine {
     }
     void bind(uint i, const Buf &b) { [enc setBuffer:b.b offset:b.off atIndex:i]; }
 
-    // Kernels run one after another, except those queued inside together(), which must not depend on each other.
-    bool overlap = false;
-    void barrier() { [enc memoryBarrierWithScope:MTLBarrierScopeBuffers]; }
-    template <typename Fn> void together(Fn queue_all) {
-        overlap = true;
-        queue_all();
-        overlap = false;
-        barrier();
-    }
-
     // When profiling, every kernel gets its own command buffer. That is slower overall but times each one.
     void go(const std::string &label, MTLSize grid, MTLSize group, bool groups) {
         if (groups) [enc dispatchThreadgroups:grid threadsPerThreadgroup:group];
         else [enc dispatchThreads:grid threadsPerThreadgroup:group];
-        if (!overlap) barrier();
         if (!profile) return;
         end();
         auto &t = times[label];
@@ -494,31 +520,25 @@ struct Engine {
             mat(l.down, big, kFfn, io, WIDTH, T, false, s.gate, io);
         } else if (l.kind == 'A') {
             Buf kv = big, vv = big.at(kChunk * 1024), out = big.at(kChunk * 2048);
-            together([&] {
-                mat(l.q, h, WIDTH, o, WIDTH, T);
-                mat(l.k, h, WIDTH, kv, 1024, T);
-                mat(l.v, h, WIDTH, vv, 1024, T);
-            });
-            together([&] {
-                for (int i = 0; i < 2; i++) {
-                    [enc setComputePipelineState:pipe("kv_store")];
-                    bind(0, i ? vv : kv); bind(1, i ? s.vc : s.kc); args(2, T);
-                    go("kv_store", MTLSizeMake(1024, T, 1), MTLSizeMake(32, 1, 1), false);
-                }
-            });
+            mat(l.q, h, WIDTH, o, WIDTH, T);
+            mat(l.k, h, WIDTH, kv, 1024, T);
+            mat(l.v, h, WIDTH, vv, 1024, T);
+            for (int i = 0; i < 2; i++) {
+                [enc setComputePipelineState:pipe("kv_store")];
+                bind(0, i ? vv : kv); bind(1, i ? s.vc : s.kc); args(2, T);
+                go("kv_store", MTLSizeMake(1024, T, 1), MTLSizeMake(32, 1, 1), false);
+            }
             [enc setComputePipelineState:pipe("attention")];
             bind(0, o); bind(1, s.kc); bind(2, s.vc); bind(3, out); args(4, T);
             go("attention", MTLSizeMake(QHEADS, T, 1), MTLSizeMake(32, 1, 1), true);
             mat(l.o, out, WIDTH, io, WIDTH, T, false, s.gate, io);
         } else {
-            together([&] {
-                mat(l.v, h, WIDTH, mixed, CONV, T);
-                mat(l.k, h, WIDTH, mixed.at(9216), CONV, T);
-                mat(l.q, h, WIDTH, mixed.at(10752), CONV, T);
-                mat(l.z, h, WIDTH, z, WIDTH, T);
-                mat(l.a, h, WIDTH, ga, VHEADS, T);
-                mat(l.b, h, WIDTH, gb, STEPS * VHEADS, T);
-            });
+            mat(l.v, h, WIDTH, mixed, CONV, T);
+            mat(l.k, h, WIDTH, mixed.at(9216), CONV, T);
+            mat(l.q, h, WIDTH, mixed.at(10752), CONV, T);
+            mat(l.z, h, WIDTH, z, WIDTH, T);
+            mat(l.a, h, WIDTH, ga, VHEADS, T);
+            mat(l.b, h, WIDTH, gb, STEPS * VHEADS, T);
             [enc setComputePipelineState:pipe("conv")];
             bind(0, mixed); bind(1, s.hist); bind(2, l.conv); args(3, T);
             go("conv", MTLSizeMake(CONV, 1, 1), MTLSizeMake(32, 1, 1), false);
