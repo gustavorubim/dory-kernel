@@ -200,6 +200,10 @@ struct ByColumn {
     }
 };
 
+// Without this, the compiler gives up on unrolling when a kernel holds many matrices. Its arrays then live in slow
+// memory instead of registers, and it runs about three times slower.
+#define UNROLL _Pragma("clang loop unroll(full)")
+
 // Many tokens. A threadgroup owns TILE_ROWS rows and has one SIMD group per TILE_TOKENS tokens. Together they decode
 // a tile of weights into threadgroup memory, then each multiplies it by its own tokens in 8x8 blocks.
 template <typename Layout>
@@ -215,23 +219,23 @@ kernel void mat(MAT_ARGS,
     const uint row = g * TILE_ROWS, token = sg * TILE_TOKENS;
     x += token * a.in_stride;
     simdgroup_float8x8 acc[TB][RB];
-    for (uint t = 0; t < TB; t++)
-        for (uint r = 0; r < RB; r++) acc[t][r] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+    UNROLL for (uint t = 0; t < TB; t++)
+        UNROLL for (uint r = 0; r < RB; r++) acc[t][r] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
     for (uint c = 0; c < a.cols; c += TILE_COLS) {
         Layout::decode(w, s, a, row, c, tile, me, threads);
         threadgroup_barrier(mem_flags::mem_threadgroup);
         for (uint k = 0; k < TILE_COLS; k += 8) {
             simdgroup_float8x8 mw[RB], mx[TB];
-            for (uint r = 0; r < RB; r++) simdgroup_load(mw[r], tile + r * 8 * TILE_COLS + k, TILE_COLS, ulong2(0), true);
-            for (uint t = 0; t < TB; t++) simdgroup_load(mx[t], x + t * 8 * a.in_stride + c + k, a.in_stride);
-            for (uint t = 0; t < TB; t++)
-                for (uint r = 0; r < RB; r++) simdgroup_multiply_accumulate(acc[t][r], mx[t], mw[r], acc[t][r]);
+            UNROLL for (uint r = 0; r < RB; r++) simdgroup_load(mw[r], tile + r * 8 * TILE_COLS + k, TILE_COLS, ulong2(0), true);
+            UNROLL for (uint t = 0; t < TB; t++) simdgroup_load(mx[t], x + t * 8 * a.in_stride + c + k, a.in_stride);
+            UNROLL for (uint t = 0; t < TB; t++)
+                UNROLL for (uint r = 0; r < RB; r++) simdgroup_multiply_accumulate(acc[t][r], mx[t], mw[r], acc[t][r]);
         }
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
     corner += sg * 64;
-    for (uint t = 0; t < TB; t++)
-        for (uint r = 0; r < RB; r++) {
+    UNROLL for (uint t = 0; t < TB; t++)
+        UNROLL for (uint r = 0; r < RB; r++) {
             simdgroup_store(acc[t][r], corner, 8);
             simdgroup_barrier(mem_flags::mem_threadgroup);
             for (uint p = lane; p < 64; p += 32) {

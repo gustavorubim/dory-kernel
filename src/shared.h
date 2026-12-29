@@ -24,7 +24,7 @@ enum : uint {
     SKIP_GROUPS = 32,
     TILE_ROWS = 32,      // the prompt kernel's tile of weights
     TILE_COLS = 64,
-    TILE_TOKENS = 16,    // tokens per SIMD group in that kernel
+    TILE_TOKENS = 32,    // tokens per SIMD group in that kernel
 };
 
 struct MatArgs {
