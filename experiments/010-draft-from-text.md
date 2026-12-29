@@ -43,3 +43,15 @@ The 4-bit kernel held a whole block of 16 inputs for each of 4 tokens, plus the 
 
 **Is a gain above 1.3x a bug?** No: the bytes per pass haven't changed, there are fewer passes. The code prompt was simulated at 2.26 tokens per pass.
 
+## Result
+
+**Verdict:** merge · +32.0% score, won 5 of 5 rounds (on battery) · decode 25.0 → 33.2 tok/s, prefill 138 → 139 tok/s, memory 3.01 → 3.02 GB, answers identical
+
+**Was the prediction right?** Close: I predicted +25% decode and got +32%. The simulation of how often guesses are right held up. The gain was larger because a checking pass costs 1.3x a normal one, not the 1.6x I assumed.
+
+**Read this number with care.** Most of the gain comes from one benchmark prompt that asks for code to be rewritten (x1.95). On the holdout prompts I measured x1.09 to x1.18. For ordinary new text, expect about +10%.
+
+**Learned:**
+- When the limit is reading weights, the best fix is to share each read between several tokens.
+- Registers are a budget. The same arithmetic ran 2.3x faster per kernel once it held a quarter of the inputs at a time. Decode late, and keep data packed until it is needed.
+- Simulating on saved text took minutes and picked the settings (match 2 to 3 tokens, guess 3) before any kernel was written.
