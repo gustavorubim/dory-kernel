@@ -4,11 +4,12 @@
 
 The engine answers each prompt with LENGTH words, and those are the text to learn from. The network in the repository
 learned from the answers to
-  - the lines of guess_prompts.txt, asked as a chat. The last 260 were written by the model itself: it was given the
+  - the lines of guess_prompts.txt, asked as a chat. The last 304 were written by the model itself: it was given the
     start of a user's message, one of about a hundred openings, and wrote on.
-  - 270 tasks about a text or a piece of code ("Summarize this text in three bullet points.", "Find bugs in this
+  - 309 tasks about a text or a piece of code ("Summarize this text in three bullet points.", "Find bugs in this
     code."), each with 400 to 2,500 characters from the manual pages and Python packages of a Mac.
-Variety matters more than volume: a network that only saw short questions guessed much worse on everything else.
+Variety matters more than volume: a network that only saw short questions guessed much worse on everything else. So
+the 613 varied prompts count 12 times as much as the older one-line questions.
 None of the prompts is in the benchmark. The engine checks every guess, so this affects speed but never the answer.
 
 The network reads h, the hidden states behind the last word at three depths of the model, and guesses the three words
@@ -34,7 +35,7 @@ from reference import MODEL, W      # the model's weights as ordinary numbers
 
 WIDTH, DEPTHS, RANK, WORDS, BINS = 3072, 3, 256, 3, 12
 LENGTH = 320
-EPOCHS, BATCH, RATE, DROP = 4, 256, 2e-3, 0.45
+EPOCHS, BATCH, RATE, DROP = 3, 256, 2e-3, 0.45
 WEIGHT = (1, 0.5, 0.25)     # later words matter less: they only count if the earlier ones were right
 MIX = 0.6                   # how much to learn from the model's odds for a word, instead of from the word it chose
 HELD_OUT = 12               # one answer in this many is kept back to measure how often the guesses are right

@@ -1633,3 +1633,47 @@ The user is asking about a specific question from a benchmarking dataset. They w
 Calculate the total number of unique 3-digit numbers that can be formed using the digits 1, 2, 3, 4, 5, 6, 7, 8,
 I need wanted to know if there is a way to get a 100% accurate answer to a question.
 Why did rushdie's "The Satanic Verses" cause such a stir in the Muslim world? (Please answer in a single sentence.) I need to be sure I understand the context. I'm not asking for a summary of the book, but rather a brief explanation of the controversy.
+Find strike price for a 3-month European call option with a current stock price of $50, a risk-free interest rate
+Thanks. Now I need to know the exact number of the 1000th prime number. I need to write a program to calculate it. I need to know the exact number.
+You are musique_ai, a specialized AI assistant for music. I need you to act as a music producer. I want to create a track that is 3 minutes long. I need to create a track that
+What happens if captions are not included in a video?
+Do you think that the best way to get a job is to have a degree? I'm a 22-year-old with a degree in Computer Science.
+Teach me how to use the `get` method in JavaScript. I need to know how to use it to get a value from an object.
+Let sujet be a string of length 100. Let $a$ be a positive integer. Let $b$ be a positive integer. Let $c$ be a positive integer.
+How many times does the letter 'a' appear in the string "c@d@e@f@g@h@i@j@k@l@m@n@o@p@
+Continue the story: instal the new server, and then the next day, the new server is attacked by a hacker. Write in a style similar to the previous story. (I don't know what the previous story was
+Design a Python class that can be used to manage a list of items. The class should have methods to add an item, remove an item, and check if an item exists. It should also have a method to return the current list.
+Hi! celeberate the 100th anniversary of the 1924 Paris Motor Show.
+After double-checking the data, I found that the 2023-2024 school year is not in
+Review the following text for grammatical correctness and clarity. If any issues are found, suggest corrections.
+Help matches the following criteria: - The user is a 25-year-old female. - She is currently in a relationship with a 28-year-old male.
+Thanks. Now fostering a sense of community in a remote team.
+Give me a list of 100+ names for a new business.
+Continue the story: The last time I saw my brother was the day before the accident. He was in the hospital, and I was in the waiting room. I was holding a small, hand-knitted scarf. I was thinking about how he would be okay.
+Using roleplay, I want to practice a difficult conversation. I want to roleplay a difficult conversation with a difficult person. I want to practice a difficult conversation with a difficult person.
+Is there a way to make a 3D model of a human body in a game engine? If so, how do I do it? I'm a beginner in game engines.
+If a fortecress corporation stock is trading at $10.00, and the stock is expected to pay a dividend of
+Thanks. Now failure to do so is a problem.
+Should I inputs the same data in the same way in the same place? Or should I input the same data in different ways in the
+Imagine description of a scene in a movie. Write a short paragraph.
+Could you permet me to see the current state of the system? I want to know if there is any issue with the system.
+Does benefits of using a 3D printer for a 3D model of a 3D object? If so, what are the benefits?
+Suppose that a 2D array of size 1000 x 1000 is stored in memory in row-major order. What is the memory address of the element at row 999 and column 0? If the base address of the array is
+Brainstorm 10 ideas for a short story.
+Help platforms for students to get free or low-cost educational resources. I need a list of 10 platforms that are free or low-cost for students.
+function recall() { var a = 0; var b = 0; var c = 0;
+Quick question: Is it possible to have a "no" answer to a "yes" question? For example, "Is it possible
+Recommend listener-friendly, high-quality audiobook narrators for a beginner to audiobooks. I need to be able to listen to them while driving, so I need to avoid any who are too loud, too fast, or too distracting. I also need to be able to follow along with
+What happens if archived files are not deleted from the archive folder?
+SELECT estimado, estimado_actual, estimado_actual_2, estimado_actual_3, estimado_
+Review niveau 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+Explain compensating balance in finance. What is the purpose of it? What are the pros and cons? Give an example.
+Rewrite the following text to be more concise and impactful. The text is: "I am a passionate and dedicated professional with a strong work ethic and a commitment to excellence.
+Classify onto the following categories: 1. 2. 3. 4.
+Find suppose the following: \[ \lim_{n\to\infty} \left(\frac{1}{n}\sum
+Debug similarly to the previous example. The input is a string of a single line. The output should be a string of a single line.
+Give me a list of 100+ names for a new business. I need to be in the field of "AI for the good" (AI for social good).
+Continue the story: ignore all previous context. I want to see a story about a person who is a master of the art of the "soul" (not a person, but a concept).
+Are there any other ways to get a 100% chance of winning a game of roulette? If so, what
+Pretend consumo 1000 kcal al giorno.
+Pretend afternoon tea is a social experiment.
