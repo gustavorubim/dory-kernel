@@ -93,74 +93,67 @@ FN float finish(const Op &op, float o, int row, int at) {
     return ((float *)op.out)[at] = o;
 }
 
-// A warp takes ROWS rows and NT tokens. Its lanes split the columns, so they read neighbouring bytes.
+// A job is ROWS rows times NT tokens. It is cut into pieces of 32 reads, one for each lane, so that lanes read neighbouring
+// bytes. Every warp of a core takes the same number of consecutive pieces. Whole jobs would not do: there are only a few
+// more or fewer than there are warps, and then most warps have nothing to do in the last round.
+// If several warps share a job, they leave their sums in shared memory and one of them adds up, always in the same order.
+template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *shared) {
+    enum { WARPS = threads<NT> / 32 };      // known to the compiler, or else it has to do real divisions
+    const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / ROWS, all = groups * ((tokens + NT - 1) / NT);
+    const int top = all * blockIdx.x / gridDim.x, pieces = (all * (blockIdx.x + 1) / gridDim.x - top) * across;
+    auto start = [&](int w) { return pieces < WARPS ? min(w, pieces) : pieces * w / WARPS; };
+    const int from = start(warp()), to = start(warp() + 1);
 
-template <typename F, int NT> FN void rows_times(const Op &op, const float *x, int row, int token, int tokens) {
+    // A warp has at most two unfinished sums, those of its first job and of its last. A lane has one row of one token.
+    const int r = lane() % ROWS, t = lane() / ROWS;
+    auto unfinished = [&](int w, int job) -> float & { return shared[(w * 2 + (start(w) < job * across)) * ROWS * NT + lane()]; };
+    auto store = [&](int job, float o) {
+        const int row = (top + job) % groups * ROWS + r, token = (top + job) / groups * NT + t;
+        const bool real = t < NT && token < tokens;
+        if (real) o = finish(op, o * (F::POST * op.scale), row, token * op.out_stride + row);
+        if (op.live) {
+            const uint32_t live = __ballot_sync(~0u, real && o != 0);
+            if (lane() == 0) op.live[row / ROWS] = (live | live >> 4 | live >> 8 | live >> 12) & 15;
+        }
+    };
+
     float acc[ROWS][NT];
     UNROLL for (int r = 0; r < ROWS; r++)
         UNROLL for (int t = 0; t < NT; t++) acc[r][t] = 0;
-    x += token * op.in_stride;
-    for (int i = lane(); i < op.cols / F::N; i += 32) {
+    for (int n = from; n < to; n++) {
+        const int job = n / across, row = (top + job) % groups * ROWS, i = min(n % across * 32 + lane(), reads - 1);
+        const float *x = op.in + size_t((top + job) / groups * NT) * op.in_stride;
+        const float pre = n % across * 32 + lane() < reads ? F::PRE : 0;
         F piece[ROWS];
-        UNROLL for (int r = 0; r < ROWS; r++) piece[r] = F(op.w, op.s, size_t(row + r) * (op.cols / F::N) + i);
-        UNROLL for (int j = 0; j < F::N / 4; j++) {     // unpack late: the inputs of four tokens take many registers
-            float4 in[NT];
-            UNROLL for (int t = 0; t < NT; t++) in[t] = ((const float4 *)(x + t * op.in_stride))[i * (F::N / 4) + j];
+        float4 in[NT][F::N / 4];
+        UNROLL for (int r = 0; r < ROWS; r++) piece[r] = F(op.w, op.s, size_t(row + r) * reads + i);
+        UNROLL for (int t = 0; t < NT; t++)
+            UNROLL for (int j = 0; j < F::N / 4; j++) in[t][j] = ((const float4 *)(x + t * op.in_stride))[i * (F::N / 4) + j];
+        UNROLL for (int j = 0; j < F::N / 4; j++)
             UNROLL for (int r = 0; r < ROWS; r++) {
                 const float4 v = piece[r].four(j);
                 UNROLL for (int t = 0; t < NT; t++)
-                    acc[r][t] += (v.x * (in[t].x * F::PRE) + v.y * (in[t].y * F::PRE) + v.z * (in[t].z * F::PRE) + v.w * (in[t].w * F::PRE)) * piece[r].scale;
+                    acc[r][t] += (v.x * (in[t][j].x * pre) + v.y * (in[t][j].y * pre) + v.z * (in[t][j].z * pre) + v.w * (in[t][j].w * pre)) * piece[r].scale;
             }
-        }
-    }
-    int live = 0;
-    UNROLL for (int r = 0; r < ROWS; r++)
-        UNROLL for (int t = 0; t < NT; t++) {
-            float o = sum_lanes(acc[r][t]) * (F::POST * op.scale);
-            if (lane() || token + t >= tokens) continue;
-            live |= (finish(op, o, row + r, (token + t) * op.out_stride + row + r) != 0) << r;
-        }
-    if (op.live && lane() == 0) op.live[row / ROWS] = live;
-}
-
-template <typename F, int NT> FN void matrix(const Op &op, const float *x, int tokens) {
-    const int groups = op.rows / ROWS;
-    share(groups * ((tokens + NT - 1) / NT), [&](int i) { rows_times<F, NT>(op, x, i % groups * ROWS, i / groups * NT, tokens); });
-}
-
-// The same for a matrix with few rows. There are not enough rows for all warps, and a warp that reads a long row piece by
-// piece waits for memory every time. So here the warps split the columns too, each reads a single piece at a time, and
-// their sums meet in shared memory.
-template <typename F, int NT> FN void few_rows(const Op &op, int tokens, float *shared) {
-    const int across = op.cols / (F::N * 32), groups = (op.rows / ROWS + gridDim.x - 1 - blockIdx.x) / gridDim.x;
-    for (int n = warp(); n < groups * across; n += warps()) {
-        const int row = (blockIdx.x + n / across * gridDim.x) * ROWS, i = n % across * 32 + lane();
-        F piece[ROWS];
-        float4 in[NT][F::N / 4];
-        UNROLL for (int r = 0; r < ROWS; r++) piece[r] = F(op.w, op.s, size_t(row + r) * (op.cols / F::N) + i);
+        if (n + 1 < to && (n + 1) % across) continue;
+        float mine = 0;
         UNROLL for (int t = 0; t < NT; t++)
-            UNROLL for (int j = 0; j < F::N / 4; j++) in[t][j] = ((const float4 *)(op.in + t * op.in_stride))[i * (F::N / 4) + j];
-        UNROLL for (int r = 0; r < ROWS; r++) {
-            float sum[NT];
-            UNROLL for (int t = 0; t < NT; t++) sum[t] = 0;
-            UNROLL for (int j = 0; j < F::N / 4; j++) {
-                const float4 v = piece[r].four(j);
-                UNROLL for (int t = 0; t < NT; t++)
-                    sum[t] += v.x * (in[t][j].x * F::PRE) + v.y * (in[t][j].y * F::PRE) + v.z * (in[t][j].z * F::PRE) + v.w * (in[t][j].w * F::PRE);
+            UNROLL for (int r = 0; r < ROWS; r++) {
+                const float sum = sum_lanes(acc[r][t]);
+                if (lane() == t * ROWS + r) mine = sum;
+                acc[r][t] = 0;
             }
-            UNROLL for (int t = 0; t < NT; t++) {
-                const float all = sum_lanes(sum[t] * piece[r].scale);
-                if (lane() == 0) shared[(n * ROWS + r) * NT + t] = all;
-            }
-        }
+        if (from <= job * across && (job + 1) * across <= to) store(job, mine);
+        else if (lane() < ROWS * NT) unfinished(warp(), job) = mine;
     }
     __syncthreads();
-    for (int n = threadIdx.x; n < groups * ROWS * NT; n += blockDim.x) {
-        const int t = n % NT, r = n / NT % ROWS, g = n / NT / ROWS, row = (blockIdx.x + g * gridDim.x) * ROWS + r;
-        if (t >= tokens) continue;
+    // The second warp of a shared job adds up.
+    const int job = from / across;
+    if (from % across && start(warp() - 1) <= job * across) {
         float o = 0;
-        for (int k = 0; k < across; k++) o += shared[((g * across + k) * ROWS + r) * NT + t];
-        finish(op, o * (F::POST * op.scale), row, t * op.out_stride + row);
+        for (int w = warp() - 1; w < WARPS && start(w) < (job + 1) * across; w++)
+            if (start(w) < start(w + 1) && lane() < ROWS * NT) o += unfinished(w, job);
+        store(job, o);
     }
     __syncthreads();        // the next operation may use the shared memory too
 }
@@ -731,15 +724,9 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
                     else skip_zeros<Mxfp8, NT>(op, tokens, shared);
                     break;
                 }
-                else if (op.rows < WIDTH) {
-                    if (op.format == NVFP4) few_rows<Nvfp4, NT>(op, tokens, shared);
-                    else if (op.format == MXFP8) few_rows<Mxfp8, NT>(op, tokens, shared);
-                    else few_rows<Bf16, NT>(op, tokens, shared);
-                    break;
-                }
-            if (op.format == NVFP4) matrix<Nvfp4, NT == 1 ? 1 : FEW>(op, op.in, tokens);
-            else if (op.format == MXFP8) matrix<Mxfp8, NT == 1 ? 1 : FEW>(op, op.in, tokens);
-            else matrix<Bf16, NT == 1 ? 1 : FEW>(op, op.in, tokens);
+            if (op.format == NVFP4) matrix<Nvfp4, NT == 1 ? 1 : FEW>(op, tokens, shared);
+            else if (op.format == MXFP8) matrix<Mxfp8, NT == 1 ? 1 : FEW>(op, tokens, shared);
+            else matrix<Bf16, NT == 1 ? 1 : FEW>(op, tokens, shared);
             break;
         case NORM: norm<NT>(op, op.in + (op.scoring ? p.score_from * WIDTH : 0), tokens, shared); break;
         case ADD: share(tokens * WIDTH / 32, [&](int i) {
