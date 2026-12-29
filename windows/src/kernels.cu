@@ -232,7 +232,8 @@ struct Mxfp8Tile {
 // most of its time waiting for memory. The warps of a block take different rows and the same tokens, so that one read of
 // the inputs from the L2 cache serves them all. They only find it in the L1 cache if they come by soon enough, so they
 // wait for each other every STEP tiles. Otherwise they drift apart, and a large matrix can take 1.5 times as long.
-template <typename F> FN void tiles(const Op &op, int tokens) {
+// It is compiled as a function of its own. Inside the big kernel, any change elsewhere could make it a third slower.
+template <typename F> __device__ __noinline__ void tiles(const Op &op, int tokens) {
     enum { GROUPS = 4, BATCH = 4, STEP = 64 };
     const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
     const Halves *x = (const Halves *)op.halves;
@@ -458,9 +459,111 @@ FN void best(const Op &op, int tokens, float *shared) {
         __syncthreads();
         b = of_warp[lane() % warps()];
         of_lanes();
-        if (threadIdx.x == 0) ((Best *)op.out)[t * gridDim.x + blockIdx.x] = b;
+        if (threadIdx.x == 0) ((Best *)op.out)[t * gridDim.x + blockIdx.x] = ((Best *)op.state)[t * gridDim.x + blockIdx.x] = b;
         __syncthreads();
     }
+}
+
+// ---------- guessing the next words ----------
+// All blocks share the large steps, V h and U z. The small ones in between are repeated by every block, because that is
+// quicker than waiting for each other. z stays in shared memory from one guess to the next.
+
+// a = V h. A block takes every n-th row, and its threads split the columns.
+template <int NT> FN void read_mind(const Guesser &g, int tokens, float *shared) {
+    enum { COLS = DEPTHS * WIDTH, EACH = COLS / threads<NT> };
+    for (int t = 0; t < tokens; t++) {
+        float x[EACH];
+        UNROLL for (int j = 0; j < EACH; j++) {
+            const int c = threadIdx.x + j * threads<NT>;
+            x[j] = g.hidden[(c / WIDTH * SCORED + t) * WIDTH + c % WIDTH] * g.V.col[c];
+        }
+        for (int r = blockIdx.x, n = 0; r < RANK; r += gridDim.x, n++) {
+            const signed char *q = g.V.q + r * COLS + threadIdx.x;
+            float sum = 0;
+            UNROLL for (int j = 0; j < EACH; j++) sum += q[j * threads<NT>] * x[j];
+            sum = sum_lanes(sum);
+            if (lane() == 0) shared[n * 32 + warp()] = sum;
+        }
+        __syncthreads();
+        const int r = blockIdx.x + warp() * gridDim.x;
+        if (r < RANK) {
+            const float sum = sum_lanes(lane() < warps() ? shared[warp() * 32 + lane()] : 0);
+            if (lane() == 0) g.a[t * RANK + r] = sum * g.V.row[r];
+        }
+        __syncthreads();
+    }
+}
+
+FN Odds merge(Odds a, Odds b) {
+    const bool higher = b.top > a.top || (b.top == a.top && b.row < a.row);
+    const float top = fmaxf(a.top, b.top);
+    return {top, a.sum * expf(a.top - top) + b.sum * expf(b.top - top), higher ? b.row : a.row};
+}
+FN Odds merge_lanes(Odds o) {
+    for (int k = 16; k; k /= 2) o = merge(o, {__shfl_xor_sync(~0u, o.top, k), __shfl_xor_sync(~0u, o.sum, k), __shfl_xor_sync(~0u, o.row, k)});
+    return o;
+}
+
+template <int NT> FN void guess(const Guesser &g, int which, int tokens, float *shared) {
+    enum { MOST = NT == 1 ? 1 : SCORED, AHEAD = 4 };
+    const Odds none = {-1e30f, 0, 1 << 30};
+    float *z = shared + which % 2 * MOST * RANK, *before = shared + (which + 1) % 2 * MOST * RANK;
+
+    // The word before the one to guess: what the model chose, or the previous guess.
+    int last[MOST];
+    UNROLL for (int t = 0; t < MOST; t++) {
+        Odds o = none;
+        for (int i = lane(); t < tokens && i < gridDim.x; i += 32)
+            if (which == 0) { const Best b = g.best[t * gridDim.x + i]; o = merge(o, {b.score, 1, b.token}); }
+            else o = merge(o, g.odds[((which - 1) * SCORED + t) * gridDim.x + i]);
+        last[t] = merge_lanes(o).row;
+        if (which == 0) last[t] = g.row_of[last[t] % VOCAB];
+    }
+    for (int n = threadIdx.x; n < tokens * RANK; n += blockDim.x) {
+        const int t = n / RANK, i = n % RANK, w = last[t];
+        float a = 0;
+        if (which == 0) a = g.a[n];
+        else {
+            uint4 q[RANK / 16];
+            UNROLL for (int k = 0; k < RANK / 16; k++) q[k] = ((const uint4 *)g.A.q)[i * (RANK / 16) + k];
+            UNROLL for (int k = 0; k < RANK / 16; k++) {
+                const uint32_t part[4] = {q[k].x, q[k].y, q[k].z, q[k].w};
+                UNROLL for (int j = 0; j < 16; j++) a += int8_t(part[j / 4] >> j % 4 * 8) * (before[t * RANK + k * 16 + j] * g.A.col[k * 16 + j]);
+            }
+            a *= g.A.row[i];
+        }
+        if (w >= 0) a += g.E.q[w * RANK + i] * (g.E.row[w] * g.E.col[i]);
+        z[n] = a + g.d[i] * fmaxf(a, 0);
+    }
+    __syncthreads();
+
+    float x[MOST][8];
+    UNROLL for (int t = 0; t < MOST; t++)
+        UNROLL for (int j = 0; j < 8; j++) x[t][j] = z[t * RANK + lane() * 8 + j] * g.U.col[lane() * 8 + j];
+    Odds mine[MOST];
+    UNROLL for (int t = 0; t < MOST; t++) mine[t] = none;
+    share((g.vocab + AHEAD - 1) / AHEAD, [&](int n) {
+        uint2 q[AHEAD];
+        float scale[AHEAD];
+        UNROLL for (int k = 0; k < AHEAD; k++) { q[k] = ((const uint2 *)g.U.q)[(n * AHEAD + k) * (RANK / 8) + lane()]; scale[k] = g.U.row[n * AHEAD + k]; }
+        UNROLL for (int k = 0; k < AHEAD; k++)
+            UNROLL for (int t = 0; t < MOST; t++) {
+                float sum = 0;
+                UNROLL for (int j = 0; j < 8; j++) sum += int8_t((j < 4 ? q[k].x : q[k].y) >> j % 4 * 8) * x[t][j];
+                sum = sum_lanes(sum) * scale[k];
+                if (n * AHEAD + k < g.vocab) mine[t] = merge(mine[t], {sum, 1, n * AHEAD + k});
+            }
+    });
+    __syncthreads();
+    Odds *of_warp = (Odds *)before;
+    if (lane() == 0) UNROLL for (int t = 0; t < MOST; t++) of_warp[t * warps() + warp()] = mine[t];
+    __syncthreads();
+    if (warp() < tokens) {
+        const Odds o = merge_lanes(lane() < warps() ? of_warp[warp() * warps() + lane()] : none);
+        const int at = (which * SCORED + warp()) * gridDim.x + blockIdx.x;
+        if (lane() == 0) g.odds[at] = g.seen[at] = o;
+    }
+    __syncthreads();
 }
 
 // ---------- running a list of operations ----------
@@ -524,6 +627,10 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
         case ATTENTION: attention(op, p, shared); break;
         case KEEP: keep(op, tokens); break;
         case BEST: best(op, tokens, shared); break;
+        case GUESS:
+            if (op.rows == 0) read_mind<NT>(*(const Guesser *)op.w, tokens, shared);
+            else guess<NT>(*(const Guesser *)op.w, op.rows - 1, tokens, shared);
+            break;
         }
         if (op.wait && n + 1 < last) meet(counter, count);
         if (timing) p.times[n + 1] = clock64();

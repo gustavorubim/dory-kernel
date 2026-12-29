@@ -19,10 +19,13 @@ enum : int {
     SCORED = 4,          // most tokens scored in a pass
     FEW = 4,             // up to this many tokens, matrices are limited by memory, and beyond it by arithmetic
     RING = 8,            // past convolution inputs kept
+    DEPTHS = 3,          // hidden states that the guesser reads
+    GUESSES = 3,         // words that it guesses
+    RANK = 256,          // its width
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, BEST };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, BEST, GUESS };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -58,6 +61,23 @@ struct Pass {
 };
 
 struct Best { float score; int token; };
+
+// A tiny network that guesses the next words from the model's hidden states h. mac/src/train_guesser.py made its weights.
+//   a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)
+// and, to guess one word further:   a = A z + E[guess].
+// Its matrices hold 8-bit numbers with a scale per row and per column.
+struct Bytes8 { const signed char *q; const float *row, *col; };
+struct Odds { float top, sum; int row; };   // the best score, the sum of exp(score - top), and where the best one is
+struct Guesser {
+    int vocab;              // it only knows the words that the model tends to use
+    const int *row_of;      // the row of each token in E and U, or -1
+    const float *d;
+    Bytes8 V, E, U, A;
+    const float *hidden;    // [depth][token][WIDTH]
+    const Best *best;       // [token][core]: the words that the model just chose
+    float *a;               // [token][RANK]
+    Odds *odds, *seen;      // [guess][token][core], and a copy that the CPU can read
+};
 
 // Runs operations first to last-1 on the GPU, which has its own copy of the list.
 void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pass, bool finish);

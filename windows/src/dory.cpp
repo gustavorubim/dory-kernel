@@ -20,6 +20,7 @@
 #include "shared.h"
 
 constexpr int kLayers = 52, kInput = 14, kLoop = 24, kFfn = 12288;
+constexpr int kPeek = 44;       // the guesser reads the state after this layer, the one after the last loop and the final one
 
 [[noreturn]] static void fail(const std::string &why) {
     fprintf(stderr, "dory: %s\n", why.c_str());
@@ -214,17 +215,73 @@ struct Engine {
         big = gpu.floats(T * kFfn); mixed = gpu.floats(T * CONV);
         ga = gpu.floats(T * VHEADS); gb = gpu.floats(T * STEPS * VHEADS); adapter = gpu.floats(T * 256);
         halves = gpu.floats(T * kFfn + T);
-        rows = gpu.floats(SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
+        rows = gpu.floats(DEPTHS * SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
         check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
         check(cudaMallocHost(&found, SCORED * cores * sizeof(Best)));
         if (profile) check(cudaMallocHost(&times, 4096 * 8));
         words = (const uint16_t *)w.map("model.embed_tokens.weight");
+        load_guesser();
         load_layers(dir);
         record();
         Op *p = (Op *)gpu.take(ops.size() * sizeof(Op));
         check(cudaMemcpy(p, ops.data(), ops.size() * sizeof(Op), cudaMemcpyHostToDevice));
         on_gpu = p;
+    }
+
+    static constexpr int BINS = 12;
+    float edges[GUESSES][BINS - 1], chance[GUESSES][BINS];  // how often a guess is right, by how sure the guesser is
+    std::vector<int> known;                                 // the token of each row of the guesser's E and U
+    Guesser guesser;
+    const Guesser *guesser_on_gpu;
+
+    void load_guesser() {
+        char exe[MAX_PATH];
+        GetModuleFileNameA(nullptr, exe, MAX_PATH);
+        const std::string path = std::string(exe).substr(0, std::string(exe).find_last_of("\\/")) + "/../src/guesser.bin";
+        FILE *f = fopen(path.c_str(), "rb");
+        if (!f) fail("cannot open " + path);
+        auto take = [&](void *to, size_t size) { if (fread(to, 1, size, f) != size) fail("cannot read " + path); };
+        auto load = [&](size_t size) {
+            Bytes b(size);
+            take(b.data(), size);
+            char *p = gpu.take(size + 4 * RANK);    // the kernel may read a few rows too far
+            check(cudaMemcpy(p, b.data(), size, cudaMemcpyHostToDevice));
+            return p;
+        };
+        int head[3];
+        take(head, sizeof head);
+        if (head[0] != RANK || head[2] != DEPTHS * WIDTH) fail("unexpected guesser.bin");
+        const int n = guesser.vocab = head[1];
+        take(edges, sizeof edges);
+        take(chance, sizeof chance);
+        known.resize(n);
+        take(known.data(), n * 4);
+        std::vector<int> row(VOCAB, -1);
+        for (int i = 0; i < n; i++) row[known[i]] = i;
+        int *p = (int *)gpu.take(VOCAB * 4);
+        check(cudaMemcpy(p, row.data(), VOCAB * 4, cudaMemcpyHostToDevice));
+        guesser.row_of = p;
+        guesser.d = (const float *)load(RANK * 4);
+        auto matrix = [&](size_t rows, size_t cols) {
+            Bytes8 m;
+            m.row = (const float *)load(rows * 4);
+            m.col = (const float *)load(cols * 4);
+            m.q = (const signed char *)load(rows * cols);
+            return m;
+        };
+        guesser.V = matrix(RANK, DEPTHS * WIDTH);
+        guesser.E = matrix(n, RANK);
+        guesser.U = matrix(n, RANK);
+        guesser.A = matrix(RANK, RANK);
+        fclose(f);
+        guesser.hidden = rows;
+        guesser.best = (const Best *)gpu.take(SCORED * cores * sizeof(Best));
+        guesser.a = gpu.floats(SCORED * RANK);
+        guesser.odds = (Odds *)gpu.take(GUESSES * SCORED * cores * sizeof(Odds));
+        check(cudaMallocHost(&guesser.seen, GUESSES * SCORED * cores * sizeof(Odds)));
+        guesser_on_gpu = (const Guesser *)gpu.take(sizeof guesser);
+        check(cudaMemcpy((void *)guesser_on_gpu, &guesser, sizeof guesser, cudaMemcpyHostToDevice));
     }
 
     void load_layers(const std::string &dir) {
@@ -421,11 +478,24 @@ struct Engine {
             up.in2 = wu; up.add = upd_bias; up.mul = gpu.upload(g);
             mark("state" + std::to_string(k), state);
         }
-        for (int i = kInput + kLoop; i < kLayers; i++) { layer(i, state, &c); mark("out" + std::to_string(i), state); }
+        const float *ones = gpu.upload(Vec(WIDTH, 1));
+        auto show = [&](int depth) {        // to the guesser
+            Op &op = add(NORM, state, rows + depth * SCORED * WIDTH);
+            op.mul = ones; op.scoring = true;
+        };
+        show(1);
+        for (int i = kInput + kLoop; i < kLayers; i++) {
+            layer(i, state, &c);
+            mark("out" + std::to_string(i), state);
+            if (i == kPeek) show(2);
+        }
         body = int(ops.size());
         add(NORM, state, rows).mul = gpu.upload(w.vec("model.norm_f.weight"));
-        mat(w.mat("lm_head"), rows, WIDTH, logits, VOCAB);
-        add(BEST, logits, found);
+        auto guess = [&](int step) { Op &op = add(GUESS, nullptr, nullptr); op.w = guesser_on_gpu; op.rows = step; };
+        const Mat head = w.mat("lm_head");
+        together([&] { guess(0); mat(head, rows, WIDTH, logits, VOCAB); });
+        add(BEST, logits, found).state = (void *)guesser.best;
+        for (int i = 1; i <= GUESSES; i++) guess(i);
         for (size_t i = body; i < ops.size(); i++) ops[i].scoring = true;
     }
 
@@ -458,7 +528,7 @@ struct Engine {
     std::map<int, Spent> spent;
 
     void add_times(int tokens, int first, int last) {
-        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "best"};
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "best", "guess"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
@@ -525,31 +595,60 @@ struct Engine {
             n--;
         };
         say(best(0));
+        int right = 0;          // the row of the last pass that chose the latest token
         while (n > 0) {
             std::vector<int> ids = {text.back()};
-            draft(text, std::min({n, ctx - pos, int(FEW)}) - 1, ids);
+            draft(text, right, std::min({n, ctx - pos, int(FEW)}) - 1, ids);
             const int T = int(ids.size());
             Pass p = prepare(ids.data(), T);
             p.scored = T;
             p.stored = 1;
             launch(on_gpu, ops.data(), 0, int(ops.size()), p, true);
             if (profile) add_times(T, 0, int(ops.size()));
-            int right = 0;
-            do say(best(right)); while (++right < T && ids[right] == text.back());
-            pos -= T - right;
-            replay = right - 1;
+            for (right = 0; say(best(right)), right + 1 < T && ids[right + 1] == text.back();) right++;
+            pos -= T - 1 - right;
+            replay = right;
         }
     }
 
-    // Adds up to `room` guesses of the next words: those that followed the latest earlier place where the last 3 tokens
-    // occurred, or the last 2. The model checks them, so they affect the speed but never the answer.
-    static void draft(const std::vector<int> &text, int room, std::vector<int> &ids) {
-        for (size_t len = 3; len >= 2; len--)
-            for (size_t at = text.size() - 1; at >= len; at--)      // `at` is where the copy would start
-                if (std::equal(text.end() - len, text.end(), text.begin() + (at - len))) {
-                    for (size_t i = at; i < text.size() && room-- > 0; i++) ids.push_back(text[i]);
-                    return;
+    // Adds up to `room` guesses of the next words. There are two sources: the guesser, and copying on from the latest
+    // earlier place where the last 3 tokens occurred, or the last 2. A pass takes longer if it checks guesses, so this
+    // picks the number of guesses that should gain the most time, which may be none. The model checks them all, so they
+    // affect the speed but never the answer.
+    void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) const {
+        static constexpr float kPass[] = {1, 1.4f, 1.4f, 1.4f};     // the time of a pass with 0 to 3 guesses, measured on an RTX 4070
+        static constexpr float kPerPass = 1.4f;                     // tokens that a plain pass's time is worth: about our speed
+        int words[GUESSES];
+        float sure[GUESSES];
+        for (int g = 0; g < GUESSES; g++) {
+            const Odds *o = guesser.seen + (g * SCORED + row) * cores, *top = std::max_element(o, o + cores, [](auto &a, auto &b) { return a.top < b.top; });
+            float sum = 0;
+            for (int i = 0; i < cores; i++) sum += o[i].sum * expf(o[i].top - top->top);
+            words[g] = known[top->row];
+            sure[g] = chance[g][std::upper_bound(edges[g], edges[g] + BINS - 1, 1 / sum) - edges[g]];
+        }
+        std::vector<int> pick;
+        float most = 1 - kPerPass * kPass[0];
+        auto consider = [&](const int *guess, int count, auto chance_of) {
+            float all_right = 1, expected = 1;
+            for (int i = 0; i < std::min(room, count); i++) {
+                expected += all_right *= chance_of(i);
+                if (const float gain = expected - kPerPass * kPass[i + 1]; gain > most) {
+                    most = gain;
+                    pick.assign(guess, guess + i + 1);
                 }
+            }
+        };
+        consider(words, GUESSES, [&](int i) { return sure[i]; });
+        [&] {
+            for (size_t len = 3; len >= 2; len--)
+                for (size_t at = text.size() - 1; at >= len; at--) {    // `at` is where the copy would start
+                    if (!std::equal(text.end() - len, text.end(), text.begin() + (at - len))) continue;
+                    const float wrong = (len == 3 ? 0.4f : 0.65f) * (text[at] == words[0] ? 1 - sure[0] : 1);
+                    return consider(&text[at], int(text.size() - at), [&](int i) { return i ? 0.85f : 1 - wrong; });
+                }
+        }();
+        ids.insert(ids.end(), pick.begin(), pick.end());
     }
 
     static FILE *create(const std::string &path) {
