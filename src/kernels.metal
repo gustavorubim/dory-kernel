@@ -67,6 +67,13 @@ constant bool HAS_ADD [[function_constant(2)]];
     device const float *mul [[buffer(5), function_constant(HAS_MUL)]], \
     device const float *add [[buffer(6), function_constant(HAS_ADD)]]
 
+inline float finish(float o, uint row, uint at, device const float *mul, device const float *add) {
+    if (RELU2) { o = max(o, 0.0f); o *= o; }
+    if (HAS_MUL) o *= mul[row];
+    if (HAS_ADD) o += add[at];
+    return o;
+}
+
 // One token. A SIMD group works on ROWS rows together and its lanes split the columns, so the lanes read
 // neighbouring bytes and one wide memory request serves all 32.
 template <typename F>
@@ -85,39 +92,58 @@ kernel void matvec(MAT_ARGS, uint g [[threadgroup_position_in_grid]], uint lane 
         }
     }
     for (uint r = 0; r < ROWS; r++) {
-        float o = simd_sum(acc[r]) * a.scale2;
-        if (lane != 0) continue;
-        if (RELU2) { o = max(o, 0.0f); o *= o; }
-        if (HAS_MUL) o *= mul[row + r];
-        if (HAS_ADD) o += add[row + r];
-        y[row + r] = o;
+        const float o = simd_sum(acc[r]) * a.scale2;
+        if (lane == 0) y[row + r] = finish(o, row + r, row + r, mul, add);
     }
 }
 
-// GROUP tokens. One thread computes one row for all of them, so each decoded weight is used GROUP times.
+// Many tokens. A threadgroup owns TILE_ROWS rows and has one SIMD group per TILE_TOKENS tokens. Together they decode
+// a tile of weights into threadgroup memory, then each multiplies it by its own tokens in 8x8 blocks.
 template <typename F>
-kernel void mat(MAT_ARGS, uint2 g [[thread_position_in_grid]]) {
-    const uint row = g.x, t0 = g.y * GROUP;
-    w += row * F::row_bytes(a.cols);
-    s += row * F::row_scales(a.cols);
-    float acc[GROUP];
-    for (uint t = 0; t < GROUP; t++) acc[t] = 0;
-    for (uint i = 0; i < a.cols / F::N; i++) {
-        float4 v[F::N / 4];
-        F::read(w, s, i, v);
-        for (uint t = 0; t < GROUP; t++) {
-            device const float4 *in = (device const float4 *)(x + (t0 + t) * a.in_stride + i * F::N);
-            for (uint j = 0; j < F::N / 4; j++) acc[t] += dot(v[j], in[j]);
+kernel void mat(MAT_ARGS,
+                threadgroup float *tile [[threadgroup(0)]],
+                threadgroup float *corner [[threadgroup(1)]],
+                uint g [[threadgroup_position_in_grid]],
+                uint sg [[simdgroup_index_in_threadgroup]],
+                uint me [[thread_index_in_threadgroup]],
+                uint threads [[threads_per_threadgroup]],
+                uint lane [[thread_index_in_simdgroup]]) {
+    enum { RB = TILE_ROWS / 8, TB = TILE_TOKENS / 8, PIECES = TILE_COLS / F::N };
+    const uint row = g * TILE_ROWS, token = sg * TILE_TOKENS, wb = F::row_bytes(a.cols), sb = F::row_scales(a.cols);
+    w += row * wb;
+    s += row * sb;
+    x += token * a.in_stride;
+    simdgroup_float8x8 acc[TB][RB];
+    for (uint t = 0; t < TB; t++)
+        for (uint r = 0; r < RB; r++) acc[t][r] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
+    for (uint c = 0; c < a.cols; c += TILE_COLS) {
+        for (uint p = me; p < TILE_ROWS * PIECES; p += threads) {
+            const uint r = p / PIECES, i = p % PIECES;
+            float4 v[F::N / 4];
+            F::read(w + r * wb, s + r * sb, c / F::N + i, v);
+            for (uint j = 0; j < F::N / 4; j++) ((threadgroup float4 *)(tile + r * TILE_COLS + i * F::N))[j] = v[j];
         }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint k = 0; k < TILE_COLS; k += 8) {
+            simdgroup_float8x8 mw[RB], mx[TB];
+            for (uint r = 0; r < RB; r++) simdgroup_load(mw[r], tile + r * 8 * TILE_COLS + k, TILE_COLS, ulong2(0), true);
+            for (uint t = 0; t < TB; t++) simdgroup_load(mx[t], x + t * 8 * a.in_stride + c + k, a.in_stride);
+            for (uint t = 0; t < TB; t++)
+                for (uint r = 0; r < RB; r++) simdgroup_multiply_accumulate(acc[t][r], mx[t], mw[r], acc[t][r]);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
     }
-    for (uint t = 0; t < GROUP; t++) {
-        const uint at = (t0 + t) * a.out_stride + row;
-        float o = acc[t] * a.scale2;
-        if (RELU2) { o = max(o, 0.0f); o *= o; }
-        if (HAS_MUL) o *= mul[row];
-        if (HAS_ADD) o += add[at];
-        y[at] = o;
-    }
+    corner += sg * 64;
+    for (uint t = 0; t < TB; t++)
+        for (uint r = 0; r < RB; r++) {
+            simdgroup_store(acc[t][r], corner, 8);
+            simdgroup_barrier(mem_flags::mem_threadgroup);
+            for (uint p = lane; p < 64; p += 32) {
+                const uint to_row = row + r * 8 + p % 8, at = (token + t * 8 + p / 8) * a.out_stride + to_row;
+                y[at] = finish(corner[p] * a.scale2, to_row, at, mul, add);
+            }
+            simdgroup_barrier(mem_flags::mem_threadgroup);
+        }
 }
 
 typedef decltype(matvec<BF16>) vec_t;
