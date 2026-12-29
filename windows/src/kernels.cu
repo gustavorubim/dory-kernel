@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include "shared.h"
+#include <type_traits>
 
 #define FN __device__ __forceinline__
 #define UNROLL _Pragma("unroll")
@@ -797,7 +798,10 @@ FN void meet(uint32_t *counter, uint32_t &target) {
 }
 
 // NT is the number of tokens that share each read of a weight: 1, FEW, or CHUNK for the tensor cores.
-template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
+//
+// Choosing the next words has a kernel of its own, launched right after the other. The compiler hands out registers for a
+// whole kernel at once, so in the same kernel the output head made skipping zeros 20% slower.
+template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
     const bool timing = p.times && !blockIdx.x && !threadIdx.x;
     if (timing) p.times[first] = clock64();
     __shared__ float shared[threads<NT> * 4 + threads<NT> / 32 * 2];
@@ -805,7 +809,14 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
         const Op &op = ops[n];
         const int tokens = op.scoring ? p.scored : p.tokens;
         if (op.skipped(p.tokens)) continue;
-        switch (op.kind) {
+        if constexpr (CHOOSE) switch (op.kind) {
+        case NORM: norm<NT>(op, op.in + p.score_from * WIDTH, tokens, shared); break;
+        case HEAD: head<NT == CHUNK ? 1 : NT, threads<NT> / 32>(op, tokens, shared); break;
+        case RIVALS: rivals(op, tokens, (int *)shared); break;
+        default:
+            if (op.rows == 0) read_mind<NT>(*(const Guesser *)op.w, tokens, shared);
+            else guess<NT>(*(const Guesser *)op.w, op.rows - 1, tokens, shared);
+        } else switch (op.kind) {
         case EMBED: share(tokens * WIDTH / 32, [&](int i) {
             const int at = i * 32 + lane();
             ((float *)op.out)[at] = place(uint32_t(((const uint16_t *)op.in)[at]) << 16); }); break;
@@ -841,12 +852,6 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
         case ATTENTION: attention(op, p, shared); break;
         case KEEP: keep(op, tokens); break;
         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
-        case HEAD: head<NT == CHUNK ? 1 : NT, threads<NT> / 32>(op, tokens, shared); break;
-        case RIVALS: rivals(op, tokens, (int *)shared); break;
-        case GUESS:
-            if (op.rows == 0) read_mind<NT>(*(const Guesser *)op.w, tokens, shared);
-            else guess<NT>(*(const Guesser *)op.w, op.rows - 1, tokens, shared);
-            break;
         }
         if (op.wait && n + 1 < last) meet(counter, count);
         if (timing) p.times[n + 1] = clock64();
@@ -859,13 +864,16 @@ static void check(cudaError_t e) {
     exit(1);
 }
 
-void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p, bool finish) {
+void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p, bool finish, bool choose) {
     static const int cores = [] { int n; check(cudaDeviceGetAttribute(&n, cudaDevAttrMultiProcessorCount, 0)); return n; }();
     static uint32_t *const counter = [] { uint32_t *c; check(cudaMalloc(&c, 4)); check(cudaMemset(c, 0, 4)); return c; }();
     static uint32_t count = 0;      // what the counter will be when this launch starts
-    if (p.tokens == 1) run<1><<<cores, (threads<1>)>>>(on_gpu, first, last, p, counter, count);
-    else if (p.tokens <= FEW) run<FEW><<<cores, (threads<FEW>)>>>(on_gpu, first, last, p, counter, count);
-    else run<CHUNK><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
+    auto start = [&](auto choose) {
+        if (p.tokens == 1) run<1, choose><<<cores, (threads<1>)>>>(on_gpu, first, last, p, counter, count);
+        else if (p.tokens <= FEW) run<FEW, choose><<<cores, (threads<FEW>)>>>(on_gpu, first, last, p, counter, count);
+        else run<CHUNK, choose><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
+    };
+    if (choose) start(std::true_type{}); else start(std::false_type{});
     for (int n = first; n + 1 < last; n++) count += (ops[n].wait && !ops[n].skipped(p.tokens)) * cores;
     check(cudaGetLastError());
     if (finish) check(cudaDeviceSynchronize());

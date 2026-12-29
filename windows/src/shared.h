@@ -87,7 +87,7 @@ struct Guesser {
 };
 
 // Runs operations first to last-1 on the GPU, which has its own copy of the list.
-void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pass, bool finish);
+void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pass, bool finish, bool choose = false);
 
 // Stores a matrix by column: [column][row], and its scales as [block of columns][row]. Rows r and r + 8 of each group of 16
 // are neighbours, because the tensor cores take them together.

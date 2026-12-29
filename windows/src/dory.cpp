@@ -611,6 +611,11 @@ struct Engine {
 
     // ----- running -----
 
+    void pass(const Pass &p, bool choose) const {
+        launch(on_gpu, ops.data(), 0, body, p, !choose);
+        if (choose) launch(on_gpu, ops.data(), body, end, p, true, true);
+    }
+
     int replay = 0;         // how many right guesses the recurrent state still has to take in
 
     void reset() {
@@ -680,7 +685,7 @@ struct Engine {
             Pass p = prepare(&prompt[at], T);
             p.score_from = T - 1;
             p.scored = 1;
-            launch(on_gpu, ops.data(), 0, at + T == int(prompt.size()) ? end : body, p, true);
+            pass(p, at + T == int(prompt.size()));
             if (profile) add_times(T, 0, body);
         }
     }
@@ -704,7 +709,7 @@ struct Engine {
             Pass p = prepare(ids.data(), T);
             p.scored = T;
             p.stored = 1;
-            launch(on_gpu, ops.data(), 0, end, p, true);
+            pass(p, true);
             if (profile) add_times(T, 0, end);
             for (right = 0; say(best(right)), right + 1 < T && ids[right + 1] == text.back();) right++;
             pos -= T - 1 - right;
