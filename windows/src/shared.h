@@ -26,7 +26,7 @@ enum : int {
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, BEST, GUESS, GATHER };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, HEAD, RIVALS, GUESS, GATHER };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -65,6 +65,10 @@ struct Pass {
 
 struct Best { float score; int token; };
 
+// The output head finds the highest score with a rough copy of its weights, see round_head(). These are the words of one
+// core that could still win, with the highest score that each could have.
+struct Rivals { int count, unused; Best word[15]; };
+
 // A tiny network that guesses the next words from the model's hidden states h. mac/src/train_guesser.py made its weights.
 //   a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)
 // and, to guess one word further:   a = A z + E[guess].
@@ -88,3 +92,7 @@ void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pa
 // Stores a matrix by column: [column][row], and its scales as [block of columns][row]. Rows r and r + 8 of each group of 16
 // are neighbours, because the tensor cores take them together.
 void turn(Format format, int rows, int cols, const void *w, const void *s, void *w_out, void *s_out);
+
+// Makes the rough copy: 5 bits per weight, the upper 4 in `high` and the lowest in `low`, and a step for every 32 weights.
+// Returns the factor that all steps have in common.
+float round_head(const void *w, const void *s, void *high, void *low, void *steps);

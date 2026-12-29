@@ -118,6 +118,11 @@ struct Weights {
         if (fread(b.data(), 1, b.size(), files[x.file]) != b.size()) fail("cannot read " + name);
         return b;
     }
+    void read(const std::string &name, size_t from, void *to, size_t size) const {
+        const Tensor &x = get(name);
+        _fseeki64(files[x.file], x.off + from, SEEK_SET);
+        if (fread(to, 1, size, files[x.file]) != size) fail("cannot read " + name);
+    }
     const void *load(const std::string &name) const {
         const Bytes b = read(name);
         void *p = gpu.take(b.size());
@@ -141,17 +146,17 @@ struct Weights {
         if (m.format != BF16) m.s = load(name + ".weight_scale");
         return m;
     }
+    void *lend(const std::string &name) const {         // to be freed soon
+        const Bytes b = read(name);
+        void *p;
+        check(cudaMalloc(&p, b.size()));
+        check(cudaMemcpy(p, b.data(), b.size(), cudaMemcpyHostToDevice));
+        return p;
+    }
     // The same, but stored by column.
     Mat turned(const std::string &name) const {
         Mat m = shape(name);
-        auto lend = [&](const std::string &part) {
-            const Bytes b = read(name + part);
-            void *p;
-            check(cudaMalloc(&p, b.size()));
-            check(cudaMemcpy(p, b.data(), b.size(), cudaMemcpyHostToDevice));
-            return p;
-        };
-        void *w = lend(".weight"), *s = lend(".weight_scale");
+        void *w = lend(name + ".weight"), *s = lend(name + ".weight_scale");
         char *w_out = gpu.take(get(name + ".weight").size), *s_out = gpu.take(get(name + ".weight_scale").size);
         turn(m.format, m.rows, m.cols, w, s, w_out, s_out);
         check(cudaFree(w));
@@ -219,15 +224,15 @@ struct Engine {
     const uint16_t *words;                                  // the embedding table, in a mapped file
     uint16_t *embedded;                                     // the rows of this pass, where the GPU can read them
     int cores;
-    Best *found;                                            // each core's highest score, where the CPU can read it
+    Rivals *rivals;                                         // the words that could have the highest score, where the CPU can read them
     float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
     unsigned char *live;                                    // which outputs of the MLP's first matrix are not zero
     float *partial;                                         // what each core adds to the MLP's result
     void *halves;                                           // the latest matrix input, split for the tensor cores
     const float *split_from = nullptr;                      // and which one that is
     std::vector<Op> ops;
-    const Op *on_gpu;
-    int body;                                               // operations before the output head
+    Op *on_gpu;
+    int body, end;                                          // operations before the output head, and with it
     std::vector<std::pair<std::string, std::pair<int, float *>>> marks;     // for tracing: a name, the next operation, a result
 
     Engine(const std::string &dir, int loops, int ctx) : w(dir, gpu), loops(loops), ctx(ctx) {
@@ -241,15 +246,14 @@ struct Engine {
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
         check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
         partial = gpu.floats(size_t(cores) * SCORED * WIDTH);
-        check(cudaMallocHost(&found, SCORED * cores * sizeof(Best)));
+        check(cudaMallocHost(&rivals, SCORED * cores * sizeof(Rivals)));
         if (profile) check(cudaMallocHost(&times, 4096 * 8));
         words = (const uint16_t *)w.map("model.embed_tokens.weight");
         load_guesser();
         load_layers(dir);
         record();
-        Op *p = (Op *)gpu.take(ops.size() * sizeof(Op));
-        check(cudaMemcpy(p, ops.data(), ops.size() * sizeof(Op), cudaMemcpyHostToDevice));
-        on_gpu = p;
+        on_gpu = (Op *)gpu.take(ops.size() * sizeof(Op));
+        check(cudaMemcpy(on_gpu, ops.data(), ops.size() * sizeof(Op), cudaMemcpyHostToDevice));
     }
 
     static constexpr int BINS = 12;
@@ -517,13 +521,80 @@ struct Engine {
             if (i == kPeek) show(2);
         }
         body = int(ops.size());
-        add(NORM, state, rows).mul = gpu.upload(w.vec("model.norm_f.weight"));
+        const float *last_norm = gpu.upload(w.vec("model.norm_f.weight"));
+        add(NORM, state, rows).mul = last_norm;
         auto guess = [&](int step) { Op &op = add(GUESS, nullptr, nullptr); op.w = guesser_on_gpu; op.rows = step; };
-        const Mat head = w.mat("lm_head");
-        together([&] { guess(0); mat(head, rows, WIDTH, logits, VOCAB); });
-        add(BEST, logits, found).state = (void *)guesser.best;
-        for (int i = 1; i <= GUESSES; i++) guess(i);
+        together([&] {
+            guess(0);
+            Op &op = add(HEAD, rows, logits);
+            op.state = (void *)guesser.best;
+            rough_head(op);
+        });
+        together([&] {
+            add(RIVALS, logits, rivals).state = (void *)guesser.best;
+            guess(1);
+        });
+        for (int i = 2; i <= GUESSES; i++) guess(i);
+        end = int(ops.size());
+        // For the exact scores of all words. The weights are only loaded if somebody asks for those.
+        add(NORM, state, rows).mul = last_norm;
+        mat(w.shape("lm_head"), rows, WIDTH, logits, VOCAB);
         for (size_t i = body; i < ops.size(); i++) ops[i].scoring = true;
+    }
+
+    // ----- the output head -----
+
+    void rough_head(Op &op) {
+        const size_t blocks = size_t(VOCAB) * (WIDTH / 32);
+        if (w.shape("lm_head").format != MXFP8) fail("unexpected format of the output head");
+        void *exact = w.lend("lm_head.weight"), *scale = w.lend("lm_head.weight_scale");
+        char *high = gpu.take(blocks * 20), *steps = gpu.take(blocks);
+        op.w = high; op.s = steps;
+        op.scale = round_head(exact, scale, high, high + blocks * 16, steps);
+        check(cudaFree(exact));
+        check(cudaFree(scale));
+    }
+
+    // The word with the highest score. If the rough copy leaves several, their exact scores decide. Those need a few rows of
+    // the model file, which are read and not mapped, because mapped pages stay in memory.
+    int best(int scored) const {
+        std::vector<Best> words;
+        for (int i = 0; i < cores; i++) {
+            const Rivals &r = rivals[scored * cores + i];
+            if (r.count > int(std::size(r.word))) {     // too many to list, so look at all words
+                Vec all(VOCAB);
+                check(cudaMemcpy(all.data(), logits + size_t(scored) * VOCAB, VOCAB * 4, cudaMemcpyDeviceToHost));
+                words.clear();
+                for (int t = 0; t < VOCAB; t++) words.push_back({all[t], t});
+                break;
+            }
+            words.insert(words.end(), r.word, r.word + r.count);
+        }
+        if (words.size() == 1) return words[0].token;
+        std::sort(words.begin(), words.end(), [](const Best &a, const Best &b) { return a.score > b.score; });
+        Vec x(WIDTH);
+        check(cudaMemcpy(x.data(), rows + scored * WIDTH, WIDTH * 4, cudaMemcpyDeviceToHost));
+        Best top = {-INFINITY, 0};
+        for (const Best &b : words) {
+            if (b.score < top.score) break;             // nor can any of the words after it win
+            const float exact = exact_score(b.token, x);
+            if (exact > top.score || (exact == top.score && b.token < top.token)) top = {exact, b.token};
+        }
+        return top.token;
+    }
+
+    float exact_score(int token, const Vec &x) const {
+        static const Vec value = [] { Vec v(256); for (int i = 0; i < 256; i++) v[i] = e4m3(uint8_t(i)); return v; }();
+        uint8_t row[WIDTH], scale[WIDTH / 32];
+        w.read("lm_head.weight", size_t(token) * sizeof row, row, sizeof row);
+        w.read("lm_head.weight_scale", size_t(token) * sizeof scale, scale, sizeof scale);
+        double sum = 0;
+        for (int b = 0; b < WIDTH / 32; b++) {
+            float part = 0;
+            for (int c = b * 32; c < b * 32 + 32; c++) part += value[row[c]] * x[c];
+            sum += part * ldexpf(1, scale[b] - 127);
+        }
+        return float(sum);
     }
 
     // ----- running -----
@@ -555,7 +626,7 @@ struct Engine {
     std::map<int, Spent> spent;
 
     void add_times(int tokens, int first, int last) {
-        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "best", "guess", "gather"};
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "head", "rivals", "guess", "gather"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
@@ -597,18 +668,9 @@ struct Engine {
             Pass p = prepare(&prompt[at], T);
             p.score_from = T - 1;
             p.scored = 1;
-            launch(on_gpu, ops.data(), 0, at + T == int(prompt.size()) ? int(ops.size()) : body, p, true);
+            launch(on_gpu, ops.data(), 0, at + T == int(prompt.size()) ? end : body, p, true);
             if (profile) add_times(T, 0, body);
         }
-    }
-
-    int best(int scored) const {
-        Best b = found[scored * cores];
-        for (int i = 1; i < cores; i++) {
-            const Best &o = found[scored * cores + i];
-            if (o.score > b.score || (o.score == b.score && o.token < b.token)) b = o;
-        }
-        return b.token;
     }
 
     void generate(const std::vector<int> &prompt, int n) {
@@ -630,8 +692,8 @@ struct Engine {
             Pass p = prepare(ids.data(), T);
             p.scored = T;
             p.stored = 1;
-            launch(on_gpu, ops.data(), 0, int(ops.size()), p, true);
-            if (profile) add_times(T, 0, int(ops.size()));
+            launch(on_gpu, ops.data(), 0, end, p, true);
+            if (profile) add_times(T, 0, end);
             for (right = 0; say(best(right)), right + 1 < T && ids[right + 1] == text.back();) right++;
             pos -= T - 1 - right;
             replay = right;
@@ -691,6 +753,11 @@ struct Engine {
 
     void write_logits(const std::vector<int> &prompt, const std::vector<int> &want, const std::string &path) {
         FILE *f = create(path);
+        if (!ops.back().w) {
+            const Mat head = w.mat("lm_head");
+            ops.back().w = head.w; ops.back().s = head.s;
+            check(cudaMemcpy(on_gpu + ops.size() - 1, &ops.back(), sizeof(Op), cudaMemcpyHostToDevice));
+        }
         reset();
         size_t next = 0;
         for (int at = 0, T; at < int(prompt.size()); at += T) {
@@ -700,7 +767,7 @@ struct Engine {
             for (; next < want.size() && want[next] < at + T; next++) {
                 p.score_from = want[next] - at;
                 p.scored = 1;
-                launch(on_gpu, ops.data(), body, int(ops.size()), p, true);
+                launch(on_gpu, ops.data(), end, int(ops.size()), p, true);
                 write(f, logits, VOCAB);
             }
         }
