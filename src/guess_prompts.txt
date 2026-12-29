@@ -275,3 +275,386 @@ Write a Java function that generates a random password.
 What do people often get wrong about migration of birds?
 Write a TypeScript function that draws a multiplication table.
 Write a Java function that counts word frequencies.
+Suggest three versions of a wedding seating plan.
+Solve 8x + 38 = 702.
+Write a review of a noisy hotel.
+How would you test a function that finds the median of two sorted arrays?
+Why does it matter to know about mirages?
+Write a quiz with answers about steel.
+Why does it matter to know about the Incas?
+What are the most important facts about the Cold War?
+Explain how to understand satellites in simple terms.
+How do experts explain Saturn's rings?
+Why does it matter to know about caves?
+How many ways can you choose 5 people from 11?
+What are the most important facts about the ozone layer?
+How do experts explain icebergs?
+Write a Ruby function that rotates a matrix by 90 degrees.
+Summarise the main debates about dreams.
+How do experts explain the human eye?
+Summarise the main debates about coral reefs.
+Give me a short history of batteries.
+How has our understanding changed when it comes to rainbows?
+Write a short article about nightmares.
+Why does it matter to know about the Mongol Empire?
+Write a Rust function that merges overlapping intervals.
+Why does it matter to know about space telescopes?
+Write a Java function that logs messages with timestamps.
+Explain how to understand the moon landing in simple terms.
+How would you test a function that serialises a tree to a string?
+How has our understanding changed when it comes to anxiety?
+Give me ideas for a short horror story.
+Write a C++ function that checks balanced brackets.
+Write a short article about avalanches.
+Why does it matter to know about composting?
+What are the most important facts about bridges?
+Tell me five surprising things about monarchies.
+Write a quiz with answers about the ozone layer.
+Write a C++ function that counts word frequencies.
+How has our understanding changed when it comes to the Vikings?
+Tell me five surprising things about sugar.
+Suggest three versions of a limerick about a frog.
+Write a quiz with answers about the Silk Road.
+How do experts explain acid rain?
+Write an itinerary for Kyoto.
+Help me plan a haiku about the sea.
+Why does it matter to know about the human eye?
+Summarise the main debates about memory.
+Help me plan a bedtime story about a robot.
+Write a short article about Saturn's rings.
+Write a short article about geysers.
+Convert 0.375 to a fraction in lowest terms.
+What are the most important facts about the moon landing?
+Give me a short history of jazz.
+A car uses 2 litres per 100 km. How much does it need for 510 km?
+What is the area of a circle with radius 36?
+Give me a short history of black holes.
+Summarise the main debates about cheese.
+Why does it matter to know about monsoons?
+Show me code that validates a credit card number with the Luhn check in JavaScript.
+What do people often get wrong about volcanoes?
+Find the limit of sin(3x)/x as x goes to 0. Explain each step.
+How do experts explain mirages?
+What do people often get wrong about cheese?
+Write a short article about radar.
+Write a quiz with answers about cricket.
+Write a Java function that implements a linked list.
+How do experts explain rainforests?
+Write a Ruby function that retries a network request with backoff.
+Write a speech for a friend's wedding.
+Write a short article about neural networks.
+Tell me five surprising things about icebergs.
+How has our understanding changed when it comes to the Renaissance?
+Tell me five surprising things about steam engines.
+Write a TypeScript function that splits a string on several separators.
+Help me with a children's treasure hunt.
+Find the average of 84, 17, 6 and 101.
+Write a short article about public libraries.
+What do people often get wrong about gravity?
+Summarise the main debates about tides.
+How has our understanding changed when it comes to concrete?
+Why does it matter to know about magnetism?
+Suggest three versions of a job description for a gardener.
+Write a toast for a retirement party.
+Expand (x+7)(x-8).
+Write a quiz with answers about the Olympic Games.
+Write a quiz with answers about batteries.
+Show me code that prints a calendar for a month in Rust.
+Tell me five surprising things about the World Cup.
+Give me a short history of submarines.
+Write a TypeScript function that formats a number with thousands separators.
+How would you test a function that detects a cycle in a graph?
+Write an email declining an invitation.
+Tell me five surprising things about the Roman army.
+What do people often get wrong about rainbows?
+Summarise the main debates about jazz.
+Tell me five surprising things about asthma.
+Show me code that evaluates a simple arithmetic expression in C#.
+What do people often get wrong about wine?
+Tell me five surprising things about naps.
+Write a quiz with answers about sleep.
+Write a Go function that merges overlapping intervals.
+Write a short article about tsunamis.
+What do people often get wrong about allergies?
+Write a quiz with answers about the Cold War.
+Explain how to understand rainbows in simple terms.
+How has our understanding changed when it comes to insurance?
+Give me a short history of insurance.
+Why does it matter to know about proteins?
+Write a JavaScript function that logs messages with timestamps.
+What do people often get wrong about memory?
+Show me code that evaluates a simple arithmetic expression in Python.
+Write a quiz with answers about clocks.
+Summarise the main debates about coffee.
+How has our understanding changed when it comes to the Industrial Revolution?
+Tell me five surprising things about butterflies.
+Write a short article about stress.
+Write a short article about monarchies.
+How do experts explain caves?
+Give me a short history of the moon landing.
+Find the slope of the line through (2,5) and (7,-3). Explain each step.
+How do experts explain cholesterol?
+How has our understanding changed when it comes to satellites?
+Write a quiz with answers about the Renaissance.
+How do experts explain pensions?
+Show me code that formats a date for several countries in Python.
+Summarise the main debates about steel.
+What is the least common multiple of 43 and 8?
+Write a Java function that computes a moving average.
+Help me plan a cheap home office setup.
+Help me with an email declining an invitation.
+How do experts explain vaccination campaigns?
+Why does it matter to know about the Enlightenment?
+Write a quiz with answers about yoga.
+Write a short article about rockets.
+Write a quiz with answers about soil.
+How has our understanding changed when it comes to DNA?
+Show me code that picks a random item with weights in TypeScript.
+How has our understanding changed when it comes to tea?
+Give me ideas for a small balcony garden.
+Write a menu for a summer barbecue.
+Write a short article about the World Cup.
+Write a short article about city planning.
+Write a Ruby function that groups anagrams together.
+How has our understanding changed when it comes to elections?
+Write a short article about trade unions.
+What are the most important facts about compound interest?
+How do experts explain sugar?
+How do experts explain asthma?
+Tell me five surprising things about yoghurt.
+Summarise the main debates about concrete.
+Write a Rust function that computes a moving average.
+Solve 4x + 18 = 342.
+Write a Rust function that validates an email address.
+How do experts explain aluminium?
+Write a short article about ants.
+How do experts explain magnetism?
+Write a short article about wind turbines.
+Give me a short history of bees.
+Summarise the main debates about the violin.
+Show me code that serialises a tree to a string in Kotlin.
+Tell me five surprising things about glass.
+Give me a short history of sleep.
+Write a short article about aluminium.
+How do experts explain attention?
+Write a short article about tariffs.
+Show me code that draws a bar chart in the terminal in TypeScript.
+How many ways can you choose 3 people from 9?
+What are the most important facts about allergies?
+How many ways can you choose 5 people from 12?
+Find the average of 84, 28, 6 and 112.
+Show me code that computes the convex hull of points in Swift.
+Summarise the main debates about GPS.
+Summarise the main debates about paper.
+Show me code that finds all prime numbers up to a limit in C++.
+Tell me five surprising things about monsoons.
+Write a short article about mortgages.
+How has our understanding changed when it comes to allergies?
+How do experts explain wind turbines?
+How do experts explain photosynthesis in the ocean?
+Tell me five surprising things about aluminium.
+Tell me five surprising things about geysers.
+Tell me five surprising things about Shakespeare.
+How do experts explain the Berlin Wall?
+Summarise the main debates about glaciers.
+Summarise the main debates about the Great Wall of China.
+Write a short article about back pain.
+How would you test a function that prints a calendar for a month?
+Show me code that keeps the ten largest numbers of a stream in Go.
+Why does it matter to know about iron?
+Write a quiz with answers about the Aztecs.
+Write a short article about cholesterol.
+Why does it matter to know about sugar?
+Suggest three versions of a bedtime routine for a toddler.
+Show me code that prints a calendar for a month in TypeScript.
+Why does it matter to know about plastic?
+Write a fair chore rota for flatmates.
+How do experts explain bluetooth?
+Help me with a cleaning schedule.
+Give me a short history of the Olympic Games.
+Give me a short history of concrete.
+Solve 8x + 36 = 596.
+How do experts explain beer?
+Write a short article about steam engines.
+What do people often get wrong about earthquakes?
+Write a TypeScript function that implements a linked list.
+Write a quiz with answers about the Industrial Revolution.
+Write a home inventory for insurance.
+Expand (x+78)(x-8).
+How do experts explain dolphins?
+Suggest three versions of a menu for a summer barbecue.
+How has our understanding changed when it comes to the human heart?
+Write a quiz with answers about vitamins.
+Write a cleaning schedule.
+Why does it matter to know about hurricanes?
+Explain how to understand DNA in simple terms.
+Give me a short history of dreams.
+Write a short article about vanilla.
+Write a quiz with answers about elections.
+How do experts explain geysers?
+Write a short article about the Reformation.
+Why does it matter to know about the World Cup?
+What are the most important facts about the printing press?
+Find the average of 75, 28, 2 and 103.
+How would you test a function that converts a decimal number to binary?
+Write a quiz with answers about antibiotics.
+Why does it matter to know about Shakespeare?
+Summarise the main debates about elections.
+Give me a short history of machine learning.
+What do people often get wrong about machine learning?
+Write a short article about chess openings.
+How do experts explain Shakespeare?
+Write a quiz with answers about submarines.
+Summarise the main debates about architecture.
+Give me a short history of the Cold War.
+What is the area of a circle with radius 30?
+Suggest three versions of a farewell message to a colleague.
+Explain how to understand architecture in simple terms.
+Write a C++ function that implements binary search.
+Write an apology to a customer.
+Why does it matter to know about blues music?
+How many ways can you choose 5 people from 17?
+Tell me five surprising things about attention.
+Why does it matter to know about the Reformation?
+Tell me five surprising things about meditation.
+How do experts explain proteins?
+Tell me five surprising things about caves.
+Give me ideas for a haiku about the sea.
+How has our understanding changed when it comes to deserts?
+Write a complaint letter to an airline.
+Write a quiz with answers about opera.
+Write a Rust function that converts Roman numerals to numbers.
+Find the average of 51, 4, 11 and 55.
+Write a quiz with answers about bridges.
+Write a short article about fuel cells.
+Why does it matter to know about glass?
+What are the most important facts about the Aztecs?
+Give me a short history of yoga.
+How has our understanding changed when it comes to coral reefs?
+What are the most important facts about electric cars?
+Why does it matter to know about back pain?
+Explain how to understand GPS in simple terms.
+Write a short article about proteins.
+Show me code that formats a date for several countries in Go.
+Write a short article about hip hop.
+Write a quiz with answers about DNA.
+How has our understanding changed when it comes to democracy?
+Show me code that validates a credit card number with the Luhn check in Go.
+Write a quiz with answers about glaciers.
+Write a Go function that checks balanced brackets.
+How do experts explain rockets?
+Write a quiz with answers about gravity.
+Explain how to understand cricket in simple terms.
+What are the most important facts about cricket?
+Write a Python function that formats a number with thousands separators.
+Help me plan an itinerary for Kyoto.
+Help me with a short play about a lost suitcase.
+How has our understanding changed when it comes to compound interest?
+Why does it matter to know about tunnels?
+Why does it matter to know about steam engines?
+How would you test a function that splits a bill between friends?
+What is the area of a circle with radius 23?
+A car uses 3 litres per 100 km. How much does it need for 30 km?
+What do people often get wrong about whales?
+Tell me five surprising things about bluetooth.
+A ladder of 5 m leans on a wall with its foot 3 m away. How high does it reach?
+How do experts explain tsunamis?
+Write a short article about mirages.
+Tell me five surprising things about the Berlin Wall.
+Explain how to understand electric cars in simple terms.
+Help me with a letter to a future self.
+How do experts explain public libraries?
+A car uses 9 litres per 100 km. How much does it need for 450 km?
+How many ways can 5 people sit in a row if two refuse to sit together? Explain each step.
+Help me with a product launch plan.
+Summarise the main debates about submarines.
+Suggest three versions of a neighbourhood newsletter.
+Help me with a data analyst's resume summary.
+If prices rise 4% a year, how long until they double? Explain each step.
+Why does it matter to know about avalanches?
+Summarise the main debates about migration of birds.
+Write a short article about caves.
+Help me with a bedtime routine for a toddler.
+How do experts explain databases?
+Write a quiz with answers about coral reefs.
+How do experts explain hip hop?
+Write a week of vegetarian dinners.
+Why does it matter to know about fuel cells?
+How has our understanding changed when it comes to machine learning?
+Give me a short history of deserts.
+How many ways can you choose 5 people from 15?
+Write a JavaScript function that merges overlapping intervals.
+Why does it matter to know about pensions?
+Give me a short history of the violin.
+Why does it matter to know about nightmares?
+Write a C++ function that finds duplicate files in a folder.
+Show me code that prints a calendar for a month in Kotlin.
+Find the average of 43, 6, 7 and 49.
+Expand (x+85)(x-11).
+Write a short article about sugar.
+How would you test a function that downloads several web pages at once?
+How many ways can you choose 5 people from 14?
+Write a Python function that finds the shortest path in a grid.
+Show me code that computes the edit distance between two words in C#.
+How do experts explain stress?
+How has our understanding changed when it comes to soil?
+Show me code that downloads several web pages at once in Swift.
+Show me code that reads a configuration file in JSON in Go.
+Summarise the main debates about chocolate.
+Write a short article about butterflies.
+Write a Go function that formats a number with thousands separators.
+Write a short article about jet lag.
+Write a short article about the Mongol Empire.
+Write a short article about the Phoenicians.
+Write a C++ function that validates an email address.
+Explain how to understand the violin in simple terms.
+Suggest three versions of a data analyst's resume summary.
+Summarise the main debates about the Olympic Games.
+How do experts explain eclipses?
+Why does it matter to know about radar?
+Help me with a savings plan for a car.
+Summarise the main debates about sleep.
+Write a short article about the piano.
+Give me a short history of democracy.
+Show me code that counts islands in a grid in TypeScript.
+How would you test a function that draws a bar chart in the terminal?
+How do experts explain perfume?
+Summarise the main debates about gravity.
+What do people often get wrong about sleep?
+What do people often get wrong about antibiotics?
+Give me a short history of chocolate.
+Write a Ruby function that calculates the distance between two coordinates.
+Tell me five surprising things about eclipses.
+Write a Rust function that implements a trie.
+Write a short article about rugby.
+How would you test a function that formats a date for several countries?
+How would you test a function that schedules tasks by priority?
+Write a short article about iron.
+Show me code that draws a bar chart in the terminal in Kotlin.
+How do experts explain mangroves?
+Write a quiz with answers about solar panels.
+Why does it matter to know about mangroves?
+Show me code that converts a decimal number to binary in Go.
+Write a Ruby function that sorts a list of records by two keys.
+What is the least common multiple of 9 and 12?
+Tell me five surprising things about composting.
+Show me code that compares two version numbers in JavaScript.
+Suggest three versions of a children's treasure hunt.
+How do experts explain the Enlightenment?
+Summarise the main debates about volcanoes.
+If prices rise 4% a year, how long until they double?
+Why does it matter to know about the Berlin Wall?
+Write a short article about databases.
+Write a product launch plan.
+Show me code that detects a cycle in a graph in Swift.
+Give me a short history of tea.
+Why does it matter to know about fertiliser?
+How has our understanding changed when it comes to coffee?
+What are the most important facts about yoga?
+How has our understanding changed when it comes to antibiotics?
+Give me ideas for a press release for a new app.
+What are the most important facts about chocolate?
+How do experts explain thunder?
+How has our understanding changed when it comes to the violin?
+What do people often get wrong about recycling?
+Help me plan a fundraiser for a school.
