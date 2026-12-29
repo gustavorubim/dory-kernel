@@ -50,6 +50,26 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | ⬜ E1 | **Vulkan**: like Direct3D 12, but with access to tensor cores. Needs a shader compiler, so ask first. | Must beat 446 GB/s and 1.2 µs |
 | ⬜ E2 | **Hand-written PTX** for the hottest loop, where the compiler does badly. | Look at its output first |
 
+## F. Speculative decoding: guess more words, check them in one pass
+
+**What limits it here**, measured after 010. A pass over 1, 4 and 8 words takes 25, 29 and 42 million cycles, that is 1, 1.17 and 1.7 times a plain pass. The 8 is a trial that loads its inputs a few at a time, because otherwise it runs out of registers and takes 60. If every guess is right with the same chance, words per plain pass's time are:
+
+| Chance | 4 words per pass | 8 words per pass |
+|---|---|---|
+| 60% | **1.9** | 1.4 |
+| 70% | **2.2** | 1.8 |
+| 80% | **2.5** | **2.5** |
+| 90% | 2.9 | **3.4** |
+
+Now it is 1.85 on the benchmark. So better guesses come first, and longer blocks only pay above 80%.
+
+| | Idea | Expected |
+|---|---|---|
+| ⏸ F1 | **A drafter like DFlash 2.** [DFlash](https://arxiv.org/abs/2602.06036) guesses a whole block of words at once with a few transformer layers. They read the large model's hidden states for *all* earlier words, where our guesser only sees the last one. [DFlash 2](https://inco.ai/blog/dflash2/) adds a step that picks words that fit together. Ours would be small: 1 or 2 narrow layers and blocks of 4. Nobody published one for this model, so it has to be trained here, from scratch in C++ and CUDA. | 65% right: decode x1.08. 70%: x1.17. 80%: x1.36. Less 1 to 2% for its own work |
+| ⬜ F2 | **A kernel for 8 words.** Only after F1, or for copying long passages. | See the table |
+| 🔴 F3 | **Two candidates for the same word** (a tree, as in EAGLE or Medusa). With 4 words per pass, the second candidate takes the place of a third guess, which is worth about as much. It also needs a copy of the recurrent state per branch. | Nothing, by arithmetic |
+| 🔴 F4 | **Drafting with the model itself**, one loop instead of two. | Ruled out on the Mac: right 7.6% of the time |
+
 ## Lossy: needs the owner's approval
 
 ⏸ Everything in section E of the Mac backlog.
