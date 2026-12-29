@@ -31,9 +31,11 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 | | Idea | Expected | Mac |
 |---|---|---|---|
-| 🟢 C1 | **A real matrix-matrix kernel.** | 003, together with C2: +36.8%. Still 20% slower than llama.cpp | 005 and 013: +14%, +7.5% |
+| 🟢 C1 | **A real matrix-matrix kernel.** | 003, together with C2: +36.8%. 20% slower than llama.cpp until 005 and 011 | 005 and 013: +14%, +7.5% |
 | 🟢 C2 | **Tensor cores**, with each input split in two 16-bit halves so that nothing is lost. | 003 | not available |
 | 🟢 C4 | **Keep the warps of a core in step** in the large matrices, so that they keep sharing each read of the inputs. | 005: +3.7%, prefill x1.20 | not needed |
+| 🟢 C5 | **Add up the lost half in 16 bits**, which costs half as much, with the block scales already in the weights. | 011: +3.6%, prefill x1.18. Now ahead of llama.cpp | not available |
+| ⬜ C6 | **Fewer ordinary instructions around the tensor cores.** 371 for 4 tiles, 32 of them tensor instructions. Unpacking weights and computing addresses are most of it. | Without all else they take a third of the time | |
 | ⬜ C3 | **Attention for many tokens** that reads each key once for several of them. | Depends on the profile | 008: +6.3% |
 
 ## D. Less memory
