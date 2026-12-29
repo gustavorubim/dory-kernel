@@ -8,8 +8,10 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 | | Idea | Expected | Mac |
 |---|---|---|---|
-| ⬜ A1 | **One launch per pass.** The kernel works through the recorded list by itself. | 660 launches at 5 to 8 µs become waits of 1.2 µs: about -3 ms of 13 | 015: +7.4% for fewer waits |
+| 🟢 A1 | **One launch per pass.** The kernel works through the recorded list by itself. | 002: +11.8%, 1.9 ms less | 015: +7.4% for fewer waits |
 | ⬜ A2 | **Fewer waits**: fuse small operations into their neighbours (norm, conv + GDP, the gate). | 1.2 µs each | open |
+| ⬜ A4 | **Ask for everything before waiting.** Small operations read a little, wait, and read a little more. | -7% of the time per token, and a faster recurrent state in prompts | not needed: other threads fill the time |
+| ⬜ A5 | **A cheaper wait.** Some 480 waits of 1.2 µs are 5% of a pass. | Up to +3% | |
 | ⬜ A3 | **Start the next pass before the last token is printed**, or keep the kernel running between passes. | Launch and return, some 20 to 50 µs per pass | 015 |
 
 ## B. Read less per token
@@ -25,8 +27,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 | | Idea | Expected | Mac |
 |---|---|---|---|
-| ⬜ C1 | **A real matrix-matrix kernel.** | Prefill is 4 times slower than llama.cpp: worth up to x1.4 in score | 005 and 013: +14%, +7.5% |
-| ⬜ C2 | **Tensor cores**, with each input split in two 16-bit halves so that nothing is lost. | Several times more arithmetic than ordinary cores | not available |
+| 🟢 C1 | **A real matrix-matrix kernel.** | 003, together with C2: +36.8%. Still 20% slower than llama.cpp | 005 and 013: +14%, +7.5% |
+| 🟢 C2 | **Tensor cores**, with each input split in two 16-bit halves so that nothing is lost. | 003 | not available |
 | ⬜ C3 | **Attention for many tokens** that reads each key once for several of them. | Depends on the profile | 008: +6.3% |
 
 ## D. Less memory
