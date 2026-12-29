@@ -1,15 +1,23 @@
-"""Trains the network in guesser.h, which guesses the next words from the model's last hidden state.
+"""Trains the network in guesser.h, which guesses the next words from the model's hidden states.
 
-    make && uv run --with numpy python src/train_guesser.py PROMPTS.json     # a list of token lists
+    make && uv run --with numpy python src/train_guesser.py PROMPTS.json     # a list of [weight, tokens]
 
-The prompts are the lines of guess_prompts.txt, asked as a chat. The engine answers each with LENGTH words, and those
-are the text to learn from. None of the prompts is in the benchmark. The engine checks every guess, so this affects speed but never the answer.
+The engine answers each prompt with LENGTH words, and those are the text to learn from. The network in the repository
+learned from the answers to
+  - the lines of guess_prompts.txt, asked as a chat. The last 260 were written by the model itself: it was given the
+    start of a user's message, one of about a hundred openings, and wrote on.
+  - 270 tasks about a text or a piece of code ("Summarize this text in three bullet points.", "Find bugs in this
+    code."), each with 400 to 2,500 characters from the manual pages and Python packages of a Mac.
+Variety matters more than volume: a network that only saw short questions guessed much worse on everything else.
+None of the prompts is in the benchmark. The engine checks every guess, so this affects speed but never the answer.
 
-The network reads h, the hidden states behind the last word at three depths of the model, and guesses the three words after it:
+The network reads h, the hidden states behind the last word at three depths of the model, and guesses the three words
+after it:
 
     a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)     then a = A z + E[guess], and again
 
-Training nudges all the numbers downhill on the loss, -log(odds of the right word). The slopes are worked out by hand
+Training nudges all the numbers downhill on the loss, -log(odds of the right word). "Right" is partly the word that the
+model chose and partly all the words it considered, by their odds. The slopes are worked out by hand
 in `slopes`, by the chain rule from the last word back to the first.
 """
 import json
@@ -28,6 +36,7 @@ WIDTH, DEPTHS, RANK, WORDS, BINS = 3072, 3, 256, 3, 12
 LENGTH = 320
 EPOCHS, BATCH, RATE, DROP = 4, 256, 2e-3, 0.45
 WEIGHT = (1, 0.5, 0.25)     # later words matter less: they only count if the earlier ones were right
+MIX = 0.6                   # how much to learn from the model's odds for a word, instead of from the word it chose
 HELD_OUT = 12               # one answer in this many is kept back to measure how often the guesses are right
 f32 = np.float32
 np.seterr(all="ignore")      # NumPy's matrix product raises false alarms on a Mac
@@ -55,7 +64,19 @@ def activate(net, a):
     return a + np.maximum(a, 0) * net["d"]
 
 
-def slopes(net, h, words, rng):
+def favourites(states, head, count=16):
+    """The words the model itself liked best at every step, and their odds. They say more than the one it chose."""
+    best, odds = np.zeros((len(states), count), int), np.zeros((len(states), count), f32)
+    for i in range(0, len(states), 4096):
+        score = states[i:i + 4096, :WIDTH].astype(f32) @ head.T         # the final hidden state comes first
+        top = np.argpartition(score, -count, 1)[:, -count:]
+        score = np.take_along_axis(score, top, 1)
+        share = np.exp(score - score.max(1, keepdims=True))
+        best[i:i + 4096], odds[i:i + 4096] = top, share / share.sum(1, keepdims=True)
+    return best, odds
+
+
+def slopes(net, h, words, liked, chance, rng):
     """The loss of a batch and its slope for every weight. words[:, 0] is the last word, then the three to guess."""
     n, tape, loss = len(h), [], 0
     a = h @ net["V"].T + net["E"][words[:, 0]]
@@ -67,7 +88,8 @@ def slopes(net, h, words, rng):
         odds /= odds.sum(1, keepdims=True)
         right = np.arange(n), words[:, w + 1]
         loss -= WEIGHT[w] * np.log(odds[right] + 1e-9).mean()
-        odds[right] -= 1                                                    # slope of the loss for U z
+        odds[right] -= f32(1 - MIX)                                         # slope of the loss for U z
+        odds[right[0][:, None], liked[:, w + 1]] -= f32(MIX) * chance[:, w + 1]
         tape.append((a, z, keep, odds * f32(WEIGHT[w] / n)))
         a = z @ net["A"].T + net["E"][words[:, w + 1]]
     g, da = {k: np.zeros_like(v) for k, v in net.items()}, None
@@ -86,7 +108,7 @@ def slopes(net, h, words, rng):
     return loss, g
 
 
-def train(states, size, words, starts, embed, head):
+def train(states, size, words, starts, share, embed, head):
     rng = np.random.default_rng(0)
     draw = lambda rows, cols: rng.normal(0, cols**-0.5, (rows, cols)).astype(f32)
     # Start E and U from the model's own word vectors, squeezed to RANK numbers by a random projection: it nearly keeps
@@ -95,11 +117,14 @@ def train(states, size, words, starts, embed, head):
     net = dict(V=draw(RANK, DEPTHS * WIDTH), E=embed @ squeeze, U=head @ squeeze, A=draw(RANK, RANK) / 2, d=np.zeros(RANK, f32))
     net["E"] /= net["E"].std()
     net["U"] *= 0.1 / net["U"].std()
+    liked, chance = favourites(states, head)
     mean, square = ({k: np.zeros_like(v) for k, v in net.items()} for _ in range(2))
     steps, shown = EPOCHS * len(starts) // BATCH, []
+    turns = rng.choice(starts, (steps, BATCH), p=share / share.sum())
     for step in range(1, steps + 1):                                        # Adam
-        i = rng.choice(starts, BATCH)
-        loss, g = slopes(net, states[i] / size, words[i[:, None] + np.arange(WORDS + 1)], rng)
+        i = turns[step - 1]
+        ahead = i[:, None] + np.arange(WORDS + 1)
+        loss, g = slopes(net, states[i] / size, words[ahead], liked[ahead], chance[ahead], rng)
         rate = RATE * min(1, step / 200) * (1 - step / steps)
         for k in net:
             mean[k] += 0.1 * (g[k] - mean[k])
@@ -140,14 +165,16 @@ def pack(m):
     return row.astype("<f4").tobytes() + col.astype("<f4").tobytes() + q.tobytes()
 
 
-def fit(states, said, answer):
+def fit(states, said, answer, weight):
+    """answer: which answer each word belongs to. weight: how much each answer counts, whether it is long or short."""
     vocab, words = np.unique(said, return_inverse=True)
     embed, head = W("model.embed_tokens.weight")[vocab], W("lm_head.weight")[vocab]
     embed /= np.sqrt((embed**2).mean(1, keepdims=True))
     size = np.sqrt((states[::50].astype(f32) ** 2).mean(0)) + 1e-6          # train on numbers of similar size
     starts = np.where(answer[:-WORDS] == answer[WORDS:])[0]
-    held = answer[starts] % HELD_OUT == 0
-    net = train(states, size, words, starts[~held], embed, head)
+    held = (answer[starts] % HELD_OUT == 0) & (weight[answer[starts]] == weight.max())     # test on what matters most
+    share = (weight / np.maximum(np.bincount(answer), 1))[answer[starts[~held]]]
+    net = train(states, size, words, starts[~held], share, embed, head)
     edges, chances = calibrate(net, states, size, words, starts[held])
     net["V"] = net["V"] / size
     out = pathlib.Path(__file__).with_name("guesser.bin")
@@ -158,4 +185,5 @@ def fit(states, said, answer):
 
 
 if __name__ == "__main__":
-    fit(*write_answers(json.load(open(sys.argv[1]))))
+    weight, prompts = zip(*json.load(open(sys.argv[1])))
+    fit(*write_answers(prompts), np.array(weight, float))

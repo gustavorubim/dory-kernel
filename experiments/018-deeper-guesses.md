@@ -55,3 +55,25 @@ The fresh prompts are the largest sample, so about 2% is the real size of this i
 - Learning from the model's full odds instead of its chosen word made no clear difference.
 
 The idea is sound and could return together with cheaper passes for three and four tokens.
+
+## Second attempt
+
+**Changed:** the same network, better taught.
+
+- **It learns from the model's odds**, not only from the word the model chose. If the model found two words almost equally good, the network now hears about both.
+- **More varied text:** 1,375 prompts instead of 835, 368,000 words instead of 271,000.
+
+Tested on 270 answers it had not learned from, at the first 95 words of each. All rows learned from the same 212,000 words:
+
+| Training | First guess right | First two | Right guesses per word |
+|---|---|---|---|
+| Guesser on main (final state only) | 57.5% (on 95 of the answers) | | |
+| Three depths | 58.9% | 31.6% | 1.064 |
+| **+ learning from the odds** | **59.6%** | **32.2%** | **1.080** |
+| + a random fifth of the input hidden each time | 58.1% | 30.0% | 1.026 |
+| + the odds, and 6 rounds instead of 4 | 60.1% | 32.2% | 1.082 |
+
+At a third of the text, learning from the odds had made no clear difference. Again: test at the size that will be used.
+
+**Prediction:** attempt 1 gave +4.1%. Better teaching is worth 1 to 2% more, so +5 to +6%, around the bar.
+

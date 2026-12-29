@@ -658,3 +658,978 @@ How do experts explain thunder?
 How has our understanding changed when it comes to the violin?
 What do people often get wrong about recycling?
 Help me plan a fundraiser for a school.
+How has our understanding changed when it comes to sleep?
+Summarise the main debates about vitamins.
+Explain how to understand bridges in simple terms.
+Show me code that downloads several web pages at once in Kotlin.
+Write a quiz with answers about cheese.
+What is the area of a circle with radius 9?
+Give me ideas for a dialogue between two old friends.
+Write a quiz with answers about the printing press.
+Tell me five surprising things about the Reformation.
+Show me code that rate limits calls to a service in Java.
+How has our understanding changed when it comes to cheese?
+What is the greatest common divisor of 252 and 198?
+How has our understanding changed when it comes to paper?
+Why does it matter to know about asthma?
+Why does it matter to know about databases?
+How would you test a function that counts islands in a grid?
+Give me a short history of rainbows.
+Tell me five surprising things about trams.
+Why does it matter to know about beer?
+Write a quiz with answers about earthquakes.
+Why does it matter to know about dogs?
+How do experts explain blues music?
+Give me a short history of recycling.
+Suggest three versions of a science fair project.
+Write a short article about space telescopes.
+Give me a short history of coffee.
+Tell me five surprising things about the Phoenicians.
+How do experts explain trade unions?
+Show me code that converts snake case to camel case in TypeScript.
+A car uses 3 litres per 100 km. How much does it need for 40 km?
+Write a quiz with answers about mushrooms.
+Write a short article about meditation.
+How do experts explain bicycles?
+Show me code that converts a decimal number to binary in Python.
+Write a short article about yoghurt.
+Summarise the main debates about the Aztecs.
+Tell me five surprising things about mortgages.
+Tell me five surprising things about vanilla.
+Give me a short history of mushrooms.
+Summarise the main debates about the moon landing.
+How has our understanding changed when it comes to wine?
+Show me code that reads a configuration file in JSON in Kotlin.
+Suggest three versions of a monologue by a tired dragon.
+Show me code that prints a calendar for a month in C#.
+How many ways can you choose 4 people from 10?
+How has our understanding changed when it comes to cricket?
+Write a quiz with answers about machine learning.
+Write a quiz with answers about electric cars.
+Why does it matter to know about chess openings?
+Show me code that computes the edit distance between two words in Rust.
+Simplify (2x+3)(x-4) - x(x+1).
+Show me code that encodes text with run-length encoding in C++.
+Show me code that reverses the order of a linked list in Java.
+Why does it matter to know about the Roman army?
+Write a short article about the Roman army.
+Help me with a farewell message to a colleague.
+Suggest three versions of a letter to a future self.
+Tell me five surprising things about aircraft carriers.
+Give me a short history of whales.
+Suggest three versions of a road trip through Scotland.
+Give me ideas for a toast for a retirement party.
+Give me ideas for a 5 km training plan.
+How has our understanding changed when it comes to black holes?
+Write a TypeScript function that rotates a matrix by 90 degrees.
+Write a quiz with answers about recycling.
+Write a TypeScript function that finds the shortest path in a grid.
+Write a cover letter for a marketing role.
+Why does it matter to know about mortgages?
+How do experts explain the Mongol Empire?
+Help me with a limerick about a frog.
+Write a Python function that simulates a bank queue.
+How has our understanding changed when it comes to memory?
+What are the most important facts about cheese?
+How do experts explain jet lag?
+Write a Rust function that calculates the distance between two coordinates.
+Show me code that encodes text with run-length encoding in Go.
+Summarise the main debates about the internet.
+Suggest three versions of a weekend in Porto with children.
+What are the most important facts about opera?
+Show me code that formats a date for several countries in Kotlin.
+Give me a short history of diabetes.
+What do people often get wrong about bridges?
+What is the sum of the first 50 odd numbers?
+Help me with a science fair project.
+What do people often get wrong about the moon landing?
+How has our understanding changed when it comes to the moon landing?
+Show me code that solves a sudoku in Go.
+Show me code that schedules tasks by priority in Swift.
+Summarise the main debates about the Industrial Revolution.
+How would you test a function that computes the convex hull of points?
+Write a short article about ballet.
+Summarise the main debates about satellites.
+Write a Rust function that computes the nth Fibonacci number.
+Write a quiz with answers about volcanoes.
+Why does it matter to know about bonds?
+Tell me five surprising things about back pain.
+Show me code that validates a credit card number with the Luhn check in Swift.
+Write a quiz with answers about the moon landing.
+Tell me five surprising things about databases.
+What is the least common multiple of 22 and 2?
+Help me with a welcome message for new employees.
+How do experts explain the Phoenicians?
+Give me ideas for a LinkedIn summary for a nurse.
+Find the average of 37, 39, 3 and 76.
+Help me with a weekend in Porto with children.
+Give me a short history of cats.
+Write a quiz with answers about jazz.
+Tell me five surprising things about thunder.
+Write a short article about bicycles.
+Summarise the main debates about the Silk Road.
+Why does it matter to know about naps?
+If 5 workers finish in 18 days, how long do 10 workers need?
+Show me code that splits a bill between friends in TypeScript.
+How has our understanding changed when it comes to electric cars?
+Give me a short history of steel.
+Summarise the main debates about the Cold War.
+Explain how to understand migraine in simple terms.
+Help me with a wedding seating plan.
+Write a short article about monsoons.
+What are the most important facts about deserts?
+How has our understanding changed when it comes to the Olympic Games?
+Give me a short history of the Renaissance.
+Why does it matter to know about eclipses?
+Show me code that rate limits calls to a service in C#.
+Show me code that serialises a tree to a string in Swift.
+Solve 4x + 29 = 153.
+Give me a short history of solar panels.
+Explain how to understand the Cold War in simple terms.
+Why does it matter to know about bluetooth?
+Give me a short history of coral reefs.
+Write a short article about landfills.
+Show me code that splits a bill between friends in JavaScript.
+Write a quiz with answers about democracy.
+Write a quiz with answers about wifi.
+Write a short article about naps.
+Show me code that keeps the ten largest numbers of a stream in C#.
+Why does it matter to know about vanilla?
+Give me ideas for a review of a noisy hotel.
+How has our understanding changed when it comes to wifi?
+Write a welcome message for new employees.
+Show me code that detects a cycle in a graph in Go.
+Write a quiz with answers about anxiety.
+What do people often get wrong about migraine?
+What do people often get wrong about architecture?
+Write a short article about glass.
+Summarise the main debates about bridges.
+Summarise the main debates about solar panels.
+How has our understanding changed when it comes to gravity?
+Why does it matter to know about calendars?
+Tell me five surprising things about the lungs.
+Tell me five surprising things about vaccination campaigns.
+How do experts explain fuel cells?
+Show me code that validates a credit card number with the Luhn check in Rust.
+Explain how to understand cheese in simple terms.
+Explain how to understand taxes in simple terms.
+Explain how to understand steel in simple terms.
+Write a JavaScript function that implements a trie.
+Write a Ruby function that implements binary search.
+Write a JavaScript function that splits a string on several separators.
+Why does it matter to know about butterflies?
+What do people often get wrong about democracy?
+How do experts explain the Incas?
+How has our understanding changed when it comes to mushrooms?
+Write a short article about bonds.
+Write a quiz with answers about bees.
+What do people often get wrong about solar panels?
+How do experts explain trams?
+Help me with a job description for a gardener.
+Give me ideas for a fundraiser for a school.
+Give me a short history of compound interest.
+Write a short article about trams.
+Solve 5x + 21 = 356.
+Why does it matter to know about acid rain?
+Suggest three versions of a plan to read more books.
+Show me code that schedules tasks by priority in C#.
+Write a job description for a gardener.
+Why does it matter to know about stress?
+How has our understanding changed when it comes to diabetes?
+Why does it matter to know about trade unions?
+How would you test a function that reverses the order of a linked list?
+Summarise the main debates about democracy.
+Summarise the main debates about allergies.
+Show me code that solves a sudoku in Rust.
+Write a short article about dolphins.
+Write a quiz with answers about insurance.
+How has our understanding changed when it comes to dreams?
+Help me with a neighbourhood newsletter.
+Write a short article about aircraft carriers.
+Solve 6x + 4 = 202.
+Show me code that compares two version numbers in Python.
+How would you test a function that converts snake case to camel case?
+Show me code that splits a bill between friends in C#.
+Write a Java function that rotates a matrix by 90 degrees.
+Write a Rust function that counts word frequencies.
+How do experts explain steam engines?
+Expand (x+50)(x-6).
+Help me plan a 5 km training plan.
+What are the most important facts about coral reefs?
+Tell me five surprising things about email.
+Write a presentation about ocean plastic.
+How do experts explain chess openings?
+Write a bedtime routine for a toddler.
+Write a short article about blues music.
+Help me with a monologue by a tired dragon.
+Help me plan a study timetable for final exams.
+Tell me five surprising things about trade unions.
+Write a quiz with answers about lightning.
+What do people often get wrong about DNA?
+How has our understanding changed when it comes to the Aztecs?
+How do experts explain tunnels?
+How has our understanding changed when it comes to GPS?
+Show me code that picks a random item with weights in C#.
+Expand (x+43)(x-4).
+Write a neighbourhood newsletter.
+How do experts explain glass?
+A coin is tossed 6 times. What is the chance of exactly 4 heads? Explain each step.
+Show me code that reverses the order of a linked list in C#.
+Give me a short history of glaciers.
+Write a Go function that caches the results of another function.
+Write a quiz with answers about cats.
+Tell me five surprising things about mirages.
+A car uses 7 litres per 100 km. How much does it need for 810 km?
+Tell me five surprising things about neural networks.
+Tell me five surprising things about Saturn's rings.
+How do experts explain composting?
+Write a quiz with answers about taxes.
+What are the most important facts about coffee?
+Write a 5 km training plan.
+Summarise the main debates about deserts.
+How has our understanding changed when it comes to recycling?
+What are the most important facts about vitamins?
+Show me code that formats a date for several countries in JavaScript.
+Write a short article about icebergs.
+Give me a short history of memory.
+Tell me five surprising things about yeast.
+Write a short article about asthma.
+What is the least common multiple of 69 and 2?
+Give me ideas for a guide for a first-time cat owner.
+What are the most important facts about the stock market?
+What do people often get wrong about glaciers?
+What are the most important facts about sleep?
+Solve 11x + 29 = 337.
+Write a quiz with answers about chocolate.
+Write a Go function that finds duplicate files in a folder.
+A car uses 7 litres per 100 km. How much does it need for 460 km?
+What are the most important facts about democracy?
+Summarise the main debates about machine learning.
+Why does it matter to know about city planning?
+Why does it matter to know about referendums?
+Show me code that compares two version numbers in C#.
+Summarise the main debates about black holes.
+What do people often get wrong about the Silk Road?
+Give me ideas for a speech for a friend's wedding.
+Explain how to understand coral reefs in simple terms.
+Tell me five surprising things about iron.
+Tell me five surprising things about plastic.
+Why does it matter to know about wind turbines?
+How has our understanding changed when it comes to glaciers?
+Write a quiz with answers about compound interest.
+Why does it matter to know about the Suez Canal?
+Tell me five surprising things about radar.
+Write a Python function that computes the nth Fibonacci number.
+What do people often get wrong about concrete?
+Write a short article about plastic.
+How do experts explain the piano?
+Write a Ruby function that formats a number with thousands separators.
+Show me code that compares two version numbers in Rust.
+Show me code that schedules tasks by priority in TypeScript.
+Show me code that computes the edit distance between two words in Python.
+Show me code that finds the median of two sorted arrays in Swift.
+How has our understanding changed when it comes to the ozone layer?
+Write a Ruby function that computes the nth Fibonacci number.
+How has our understanding changed when it comes to yoga?
+Write a Go function that draws a multiplication table.
+How do experts explain plastic?
+Give me a short history of the Great Wall of China.
+Why does it matter to know about the lungs?
+Why does it matter to know about email?
+How has our understanding changed when it comes to volcanoes?
+Summarise the main debates about whales.
+Write a quiz with answers about architecture.
+Summarise the main debates about bees.
+Help me plan a book club discussion of Frankenstein.
+How has our understanding changed when it comes to tides?
+Summarise the main debates about lightning.
+Write a short article about attention.
+Tell me five surprising things about jet lag.
+Tell me five surprising things about public libraries.
+Write a Java function that validates an email address.
+Write a TypeScript function that parses command line options.
+Suggest three versions of a home inventory for insurance.
+How would you test a function that evaluates a simple arithmetic expression?
+Write a quiz with answers about the human heart.
+How has our understanding changed when it comes to migraine?
+Show me code that solves a sudoku in TypeScript.
+Give me ideas for a weekly budget for a student.
+What are the most important facts about satellites?
+Write a C++ function that generates a random password.
+What is 48% of 800?
+Write a short article about photosynthesis in the ocean.
+What do people often get wrong about diabetes?
+Why does it matter to know about attention?
+Tell me five surprising things about rainforests.
+Write a JavaScript function that finds duplicate files in a folder.
+Why does it matter to know about cholesterol?
+Help me with a guide to a first marathon.
+Summarise the main debates about cats.
+Tell me five surprising things about pensions.
+How do experts explain calendars?
+How do experts explain referendums?
+Write a monologue by a tired dragon.
+How has our understanding changed when it comes to architecture?
+Show me code that finds all prime numbers up to a limit in Python.
+Tell me five surprising things about mangroves.
+How has our understanding changed when it comes to the internet?
+Write a short article about dogs.
+Explain how to understand submarines in simple terms.
+How has our understanding changed when it comes to cats?
+Summarise the main debates about anxiety.
+Tell me five surprising things about fuel cells.
+Write a quiz with answers about migration of birds.
+How has our understanding changed when it comes to lightning?
+Summarise the main debates about mushrooms.
+Why does it matter to know about meditation?
+What is the greatest common divisor of 252 and 198? Explain each step.
+Summarise the main debates about opera.
+How do experts explain fertiliser?
+Why does it matter to know about public libraries?
+How would you test a function that reads a configuration file in JSON?
+What are the most important facts about tea?
+Suggest three versions of a savings plan for a car.
+Summarise the main debates about cricket.
+Show me code that serialises a tree to a string in Go.
+Summarise the main debates about clocks.
+Show me code that rate limits calls to a service in Rust.
+Write a short horror story.
+Explain how to understand recycling in simple terms.
+Write a plan to learn the guitar.
+How do experts explain the Reformation?
+Write a Go function that removes HTML tags from text.
+Write a short article about the telegraph.
+Tell me five surprising things about chess openings.
+How do experts explain space telescopes?
+Write a short article about calendars.
+Summarise the main debates about wifi.
+Summarise the main debates about the stock market.
+How has our understanding changed when it comes to chocolate?
+Give me ideas for a cheap home office setup.
+If 8 workers finish in 2 days, how long do 16 workers need?
+How do experts explain ballet?
+Show me code that rate limits calls to a service in Swift.
+Give me a short history of lightning.
+Expand (x+89)(x-7).
+Write a short article about minimum wages.
+Write a Java function that converts Roman numerals to numbers.
+Why does it matter to know about minimum wages?
+Summarise the main debates about the Renaissance.
+Help me with a menu for a summer barbecue.
+Help me plan a dialogue between two old friends.
+Write a quiz with answers about deserts.
+Explain how to understand allergies in simple terms.
+Write a quiz with answers about dreams.
+Give me ideas for a book club discussion of Frankenstein.
+How do experts explain yoghurt?
+Write a quiz with answers about the stock market.
+How many ways can you choose 5 people from 13?
+How has our understanding changed when it comes to whales?
+Why does it matter to know about rockets?
+Show me code that reads a configuration file in JSON in Rust.
+Summarise the main debates about insurance.
+Show me code that counts islands in a grid in C#.
+Write a road trip through Scotland.
+What do people often get wrong about batteries?
+Tell me five surprising things about tariffs.
+Write a short article about salt.
+How has our understanding changed when it comes to the Silk Road?
+Show me code that reverses the order of a linked list in Rust.
+Suggest three versions of a plan to learn the guitar.
+Help me plan a press release for a new app.
+Write a quiz with answers about the Great Wall of China.
+Why does it matter to know about perfume?
+Find the average of 33, 22, 4 and 55.
+Why does it matter to know about trams?
+How would you test a function that picks a random item with weights?
+Write a guide for a first-time cat owner.
+How would you test a function that computes the edit distance between two words?
+Show me code that finds the median of two sorted arrays in Go.
+Write a slogan for a bakery.
+Suggest three versions of an email declining an invitation.
+Help me with a presentation about ocean plastic.
+How has our understanding changed when it comes to batteries?
+Convert 0.375 to a fraction in lowest terms. Explain each step.
+How do experts explain rice?
+What are the most important facts about architecture?
+Tell me five surprising things about rice.
+Write a plan to read more books.
+Factor x^4 - 16.
+If 9 workers finish in 19 days, how long do 18 workers need?
+Explain how to understand soil in simple terms.
+Give me a short history of cheese.
+Why does it matter to know about yoghurt?
+Help me plan a three-day camping trip.
+If 3 workers finish in 8 days, how long do 6 workers need?
+What do people often get wrong about bees?
+Tell me five surprising things about minimum wages.
+Write a quiz with answers about coffee.
+Why does it matter to know about hip hop?
+How do experts explain nightmares?
+Summarise the main debates about compound interest.
+Help me with a road trip through Scotland.
+Write a Python function that reads a CSV file and prints column averages.
+What are the most important facts about the Vikings?
+Write a quiz with answers about diabetes.
+Write a Rust function that sorts a list of records by two keys.
+Why does it matter to know about ballet?
+What are the most important facts about batteries?
+Tell me five surprising things about hurricanes.
+Tell me five surprising things about ballet.
+Write a Rust function that implements binary search.
+How do experts explain neural networks?
+Help me plan a team meeting agenda.
+How do experts explain the telegraph?
+Help me plan a lesson plan about fractions.
+If 4 workers finish in 25 days, how long do 8 workers need?
+Help me with a plan to learn the guitar.
+Tell me five surprising things about perfume.
+Give me a short history of wifi.
+Write a weekend in Porto with children.
+Tell me five surprising things about proteins.
+Show me code that picks a random item with weights in Kotlin.
+Summarise the main debates about earthquakes.
+What do people often get wrong about tides?
+Why does it matter to know about the telegraph?
+Show me code that reads a configuration file in JSON in Python.
+How would you test a function that compares two version numbers?
+Show me code that detects a cycle in a graph in TypeScript.
+Write a limerick about a frog.
+Write a quiz with answers about concrete.
+Write a Python function that validates an email address.
+How would you test a function that finds all prime numbers up to a limit?
+Write a short article about mangroves.
+What is 8% of 450?
+Tell me five surprising things about the human eye.
+Write a short article about yeast.
+Write a JavaScript function that flattens a nested list.
+Tell me five surprising things about the Suez Canal.
+Write a Go function that reads a CSV file and prints column averages.
+Write a short article about rice.
+How has our understanding changed when it comes to the Great Wall of China?
+How do experts explain bonds?
+Help me plan a slogan for a bakery.
+Summarise the main debates about electric cars.
+How do experts explain cryptocurrency?
+Show me code that counts islands in a grid in Python.
+What are the most important facts about insurance?
+Write a short article about hurricanes.
+Expand (x+89)(x-11).
+Why does it matter to know about bicycles?
+Show me code that evaluates a simple arithmetic expression in Java.
+Write a short article about email.
+Suggest three versions of a presentation about ocean plastic.
+Solve 9x + 36 = 351.
+Write a Python function that groups anagrams together.
+Explain how to understand clocks in simple terms.
+What are the most important facts about the violin?
+Summarise the main debates about wine.
+If 6 workers finish in 31 days, how long do 12 workers need?
+What are the most important facts about paper?
+Write a short article about eclipses.
+Write a quiz with answers about wine.
+Show me code that encodes text with run-length encoding in Rust.
+Give me a short history of cricket.
+How would you test a function that validates a credit card number with the Luhn check?
+Expand (x+42)(x-5).
+Suggest three versions of a welcome message for new employees.
+A coin is tossed 6 times. What is the chance of exactly 4 heads?
+Write a short article about the Enlightenment.
+Write a quiz with answers about memory.
+Help me plan a weekly budget for a student.
+Help me plan a toast for a retirement party.
+Write a short article about the Suez Canal.
+Write a Rust function that groups anagrams together.
+Help me with a plan to read more books.
+Show me code that converts a decimal number to binary in C#.
+Write a short article about magnetism.
+How do experts explain vanilla?
+Explain how to understand cats in simple terms.
+How has our understanding changed when it comes to opera?
+What is the least common multiple of 38 and 2?
+Find the average of 16, 34, 6 and 50.
+Why does it matter to know about neural networks?
+How do experts explain the Roman army?
+Tell me five surprising things about avalanches.
+Write a quiz with answers about whales.
+Show me code that draws a bar chart in the terminal in C++.
+Write a Rust function that rotates a matrix by 90 degrees.
+Write a Python function that checks balanced brackets.
+Tell me five surprising things about cryptocurrency.
+Give me a short history of the Vikings.
+Explain how to understand the stock market in simple terms.
+Why does it matter to know about jet lag?
+How do experts explain monarchies?
+Show me code that keeps the ten largest numbers of a stream in Swift.
+Tell me five surprising things about dolphins.
+Give me ideas for a study timetable for final exams.
+What do people often get wrong about the violin?
+Show me code that converts snake case to camel case in C++.
+Tell me five surprising things about referendums.
+Show me code that encodes text with run-length encoding in Kotlin.
+How has our understanding changed when it comes to the Cold War?
+Write a quiz with answers about allergies.
+Explain how to understand opera in simple terms.
+Why does it matter to know about icebergs?
+Why does it matter to know about tariffs?
+How do experts explain naps?
+Write a short article about the Incas.
+How has our understanding changed when it comes to the stock market?
+Write a wedding seating plan.
+Explain how to understand the Vikings in simple terms.
+Show me code that finds the median of two sorted arrays in C++.
+Write a short article about tunnels.
+Explain how to understand yoga in simple terms.
+Show me code that detects a cycle in a graph in Java.
+Suggest three versions of a short play about a lost suitcase.
+How would you test a function that solves a sudoku?
+How do experts explain aircraft carriers?
+What are the most important facts about solar panels?
+Show me code that keeps the ten largest numbers of a stream in Python.
+What is the volume of a cone with radius 3 and height 7? Explain each step.
+What are the most important facts about the Silk Road?
+Show me code that counts islands in a grid in Kotlin.
+Write a quiz with answers about the Vikings.
+Suggest three versions of a product launch plan.
+Write a quiz with answers about the violin.
+Tell me five surprising things about photosynthesis in the ocean.
+Write a short article about composting.
+Show me code that solves a sudoku in Swift.
+Suggest three versions of a cleaning schedule.
+Show me code that converts a decimal number to binary in Rust.
+Find the slope of the line through (2,5) and (7,-3).
+Show me code that converts snake case to camel case in Swift.
+Tell me five surprising things about bicycles.
+How do experts explain minimum wages?
+Show me code that computes the convex hull of points in Python.
+Why does it matter to know about cryptocurrency?
+Show me code that computes the convex hull of points in TypeScript.
+Give me a short history of volcanoes.
+Write a Java function that removes HTML tags from text.
+How do experts explain ants?
+Show me code that computes the edit distance between two words in Go.
+Summarise the main debates about batteries.
+Write a short article about perfume.
+Tell me five surprising things about bonds.
+Explain how to understand deserts in simple terms.
+What are the most important facts about wifi?
+Why does it matter to know about Saturn's rings?
+Why does it matter to know about rugby?
+Tell me five surprising things about acid rain.
+Solve the system 2x+y=11 and x-3y=-5. Explain each step.
+Tell me five surprising things about cholesterol.
+Summarise the main debates about DNA.
+Write a short article about pensions.
+How do experts explain radar?
+Why does it matter to know about salt?
+Help me with a home inventory for insurance.
+Tell me five surprising things about the piano.
+Write a quiz with answers about tides.
+Tell me five surprising things about calendars.
+Summarise the main debates about yoga.
+How do experts explain the Suez Canal?
+Write a short article about the Berlin Wall.
+Write a bedtime story about a robot.
+Summarise the main debates about the Vikings.
+Why does it matter to know about rice?
+How do experts explain butterflies?
+Why does it matter to know about landfills?
+Give me a short history of anxiety.
+Summarise the main debates about rainbows.
+Show me code that computes the convex hull of points in Kotlin.
+A shop sells pens at 3 dollars and books at 12 dollars. Ana spends 66 dollars on 10 items. How many books did she buy? Explain each step.
+How has our understanding changed when it comes to earthquakes?
+Write a short article about cryptocurrency.
+Why does it matter to know about the Phoenicians?
+What are the most important facts about steel?
+Write a savings plan for a car.
+How many ways can you choose 2 people from 8?
+A car uses 11 litres per 100 km. How much does it need for 50 km?
+How do experts explain tariffs?
+Write a three-day camping trip.
+How has our understanding changed when it comes to bridges?
+Tell me five surprising things about rugby.
+Write a short article about referendums.
+Tell me five surprising things about landfills.
+What do people often get wrong about lightning?
+Explain how to understand black holes in simple terms.
+How do experts explain city planning?
+Tell me five surprising things about ants.
+Write a quiz with answers about black holes.
+Summarise the main debates about antibiotics.
+Tell me five surprising things about stress.
+Summarise the main debates about tea.
+Summarise the main debates about migraine.
+Explain how to understand earthquakes in simple terms.
+Tell me five surprising things about magnetism.
+Write a quiz with answers about migraine.
+Summarise the main debates about taxes.
+Why does it matter to know about ants?
+Write a short article about beer.
+Why does it matter to know about tsunamis?
+Show me code that converts snake case to camel case in JavaScript.
+Write a short article about vaccination campaigns.
+Why does it matter to know about geysers?
+Write a quiz with answers about tea.
+How has our understanding changed when it comes to bees?
+Tell me five surprising things about the Incas.
+What is the area of a circle with radius 4?
+If 9 workers finish in 23 days, how long do 18 workers need?
+Write a quiz with answers about satellites.
+Show me code that draws a bar chart in the terminal in Python.
+Summarise the main debates about diabetes.
+Write a short article about Shakespeare.
+How has our understanding changed when it comes to submarines?
+How do experts explain mortgages?
+How do experts explain dogs?
+What is 11% of 1950?
+How do experts explain yeast?
+How has our understanding changed when it comes to vitamins?
+How do experts explain the World Cup?
+Tell me five surprising things about nightmares.
+How has our understanding changed when it comes to solar panels?
+Give me ideas for a team meeting agenda.
+Write a children's treasure hunt.
+Why does it matter to know about vaccination campaigns?
+If 11 workers finish in 7 days, how long do 22 workers need?
+Show me code that finds all prime numbers up to a limit in Java.
+How do experts explain hurricanes?
+Give me a short history of wine.
+Tell me five surprising things about dogs.
+Tell me five surprising things about salt.
+How has our understanding changed when it comes to clocks?
+How has our understanding changed when it comes to migration of birds?
+A car uses 2 litres per 100 km. How much does it need for 440 km?
+Write a JavaScript function that implements a queue with two stacks.
+Explain how to understand bees in simple terms.
+Write a fundraiser for a school.
+Expand (x+44)(x-10).
+Why does it matter to know about aluminium?
+Tell me five surprising things about blues music.
+How do experts explain iron?
+Summarise the main debates about the ozone layer.
+What are the most important facts about the internet?
+Tell me five surprising things about tsunamis.
+Give me a short history of the Silk Road.
+Tell me five surprising things about tunnels.
+Tell me five surprising things about city planning.
+How do experts explain salt?
+Write a data analyst's resume summary.
+Give me a short history of soil.
+How would you test a function that keeps the ten largest numbers of a stream?
+Write a haiku about the sea.
+Show me code that downloads several web pages at once in C++.
+How has our understanding changed when it comes to steel?
+Tell me five surprising things about enzymes.
+How has our understanding changed when it comes to jazz?
+Summarise the main debates about recycling.
+How would you test a function that encodes text with run-length encoding?
+What are the most important facts about dreams?
+How would you test a function that rate limits calls to a service?
+Why does it matter to know about dolphins?
+Write a quiz with answers about the internet.
+How many ways can you choose 5 people from 18?
+Write a letter to a future self.
+Why does it matter to know about rainforests?
+Write a quiz with answers about rainbows.
+How do experts explain landfills?
+Write a farewell message to a colleague.
+Show me code that schedules tasks by priority in Kotlin.
+Explain how to understand memory in simple terms.
+Write a short article about rainforests.
+Tell me five surprising things about space telescopes.
+Write a short play about a lost suitcase.
+Summarise the main debates about the printing press.
+Show me code that finds the median of two sorted arrays in Rust.
+Write a quiz with answers about paper.
+Write a Rust function that simulates a bank queue.
+Tell me five surprising things about the Enlightenment.
+Write a short article about the human eye.
+Write a short article about bluetooth.
+Tell me five surprising things about the telegraph.
+Give me a short history of DNA.
+A car uses 7 litres per 100 km. How much does it need for 670 km?
+Help me plan a review of a noisy hotel.
+How do experts explain avalanches?
+How do experts explain meditation?
+Write a short article about thunder.
+Write a cheap home office setup.
+Tell me five surprising things about wind turbines.
+Write a TypeScript function that logs messages with timestamps.
+Solve 11x + 3 = 718.
+Give me ideas for a lesson plan about fractions.
+Explain how to understand wifi in simple terms.
+Show me code that serialises a tree to a string in C#.
+What do people often get wrong about dreams?
+Explain how to understand jazz in simple terms.
+Show me code that evaluates a simple arithmetic expression in JavaScript.
+Why does it matter to know about the piano?
+Explain how to understand gravity in simple terms.
+Tell me five surprising things about fertiliser.
+Show me code that finds all prime numbers up to a limit in JavaScript.
+Show me code that reverses the order of a linked list in C++.
+Give me a short history of gravity.
+How do experts explain enzymes?
+What do people often get wrong about coffee?
+A tank fills in 6 hours and empties in 9. Both are open. When is it full?
+What do people often get wrong about soil?
+Tell me estas? I'm a 2024-2025 school year student. I'm a 12th grade student.
+SELECT * FROM `users` WHERE `id` = 1; SELECT * FROM `users` WHERE `id` =
+Refactor the following code to be more Pythonic. The code is a function that takes a list of strings and returns a list of strings with all the vowels removed. The current implementation uses a list comprehension with
+Suppose that a 2D array of size 1000 x 1000 is stored in memory in row-major order. What is the memory address of the element at row 999 and column 0?
+My friend is a 25-year-old male, and I'm a 24-year-old female. We have been together for 2 years. We are in a long-distance relationship.
+function adverse_effects() { var x = 0; var y = 0; var z = 0; var a = 0; var b = 0;
+Why did management not want to pay for the new software?
+How long does it take to get a 1000000000000000000000000000000000000000000000000
+I've been heroically saving for a down payment on a house. I have a $10,000 savings account with a 4% annual interest rate.
+Correct the grammar: manifesting in the form of a 100% pure, 100% organic, 100% natural, 100% pure, 100% organic
+After traffic light changes, the traffic light controller is a critical component in the traffic system. It is a kind of distributed system.
+Compare the following two snippets of code. Which one is more efficient? Explain why. ```python def get_average(numbers): if not numbers: return 0 total = 0 for i in range(len(numbers)): total
+Refactor read_file function to use a context manager.
+Turn foldable into a 3D model. I have a 3D model file in my folder. I need to know
+Act as comple­x systems researcher. I want to understand the dynamics of a system that is currently in a state of "stagnation" and is experiencing a "lack of innovation." I want to understand the dynamics of a system that is currently in a state of "stagnation"
+Who is the most famous person in the world? Please answer in a single sentence. (No need to mention the name of
+function accomodate() { var a = 0; var b = 0; var c = 0
+I have a 1000x1000 grid of cells. Each cell has a value of 0
+Edit catch block to use a specific exception type. The code is in a single line.
+There are 1000000000000000000000000000000000000000000000000000000
+Design guidelines for a 1200x1200mm (47.24x47.24in) square format, 1000 dpi, 10
+Which connessione is the best for a small business? I need to know the best database for a small business.
+Recommend snowboarding gear for a beginner. I want to buy a board and a pair of bindings.
+Correct the grammar: cuatro, cinco, seis, siete, ocho, nueve, diez, once, doce, trece, catorce, quince, dieciséis, diecisiete, dieciocho, diecin
+Review the following text for grammatical correctness and clarity.
+Edit millones de registros de datos en una hoja de cálculo de Excel. ¿Cuál es la mejor manera de hacerlo? I need to edit millions of records in an Excel spreadsheet.
+Why is assez important to have a good reputation in the business world? Explain with examples.
+Thanks. Now flat out: what is the most likely cause of the failure? I need to know if I should be looking at the hardware
+Please choses a random number between 1 and 100. Then, if the number is even, add 10 to it.
+Do you think modify the code to make it more efficient? If so, what would you change?
+Suppose survivorship bias is a key factor in the "successful" entrepreneur's story. If the entrepreneur's story is a "
+Between the two options, which one is more likely to be a good choice for a beginner? A) A
+How long central bank digital currency (CBDC) will last? I'm interested in the timeline for adoption, and I'm also interested in the risks and challenges associated with it. Please provide
+Help metadata for a new product: "The 2024-2025 Academic Year" (a new product line for a university).
+import acts as a python developer. I need to write a python script that will read a file and print the first 10 lines of the file. The file path is provided as a command line argument.
+Design a Python class that can be used to manage a list of items. The class should have methods to add an item, remove an item, and check if an item exists.
+Can you archieve this? I have a list of 1000000 items, and I need to find the 1000th item in the list.
+Fix recoverable errors in the following text. The output should be a single line.
+How long sequoia trees can live? (Please answer in a single sentence.) 2000 years? 1000 years?
+Imagine you are a senior software engineer at a high-growth tech company. You are tasked with designing a system to handle a
+Thanks. Now nave a new task. I need to create a new task in the task management system.
+Why did kansai gakuin university have a 100% acceptance rate? (I know it's a private university in Japan, but I'm not sure if it's a scam or not)
+The proposers of the 2024-2025 budget in the US Congress are the A.
+Tell me modelo de negocio para un negocio de marketing digital - ¿Qué productos o servicios ofrecen? - ¿
+Where can I find a list of all the people who have been convicted of a felony in the United States? I need to
+Why is attribute 100% of the time? I'm trying to use a custom attribute in a web page, but it's not working. I'm using a custom attribute in a web page, but
+Between elaboration and synthesis, which one is more important?
+Consider a 2D lattice with a single impurity at the origin. The impurity is modeled by a local potential \(V(x,y)\) that is non-zero only at the origin.
+Design emotive, high-quality, and modern web design for a luxury real estate website. The website should be a single page application (SPA) with a smooth scrolling experience. The design should include a hero
+Recommend a few good books for a beginner in the field of AI. I want to know what to read to get a good foundation in the field.
+After a 1000-year flood, a 100-year flood, and a 10-year flood
+Critique basically the same as the previous one, but with a different perspective.
+Quick question: Is it possible to have a "no" answer to a "yes" question? For example, "Is it possible to have a 'no' answer to a 'yes' question?" Is it
+Which cytokine is most likely to be elevated in a patient with a chronic inflammatory disease? A.
+Are there any other ways to get a 100% chance of winning a game of roulette? If so, what are the strategies?
+Calculate removed mass of a 1000 kg car with a 10% fuel efficiency. What is the mass of fuel consumed in the car? Assume the fuel is 100% efficient in the car. I need to calculate the mass of fuel consumed in
+How much does a 1000ml bottle of water cost in the US?
+Turn sido a "só" (sem "o" final) em todas as expressões de "sendo que" no texto. Exemplo: "sendo que" -> "só".
+Do you think platypus are cute? I'm a platypus.
+Help finish this sentence. I have a 2010 Ford F-150 4x4 with a
+Describe the following: "The 2024 Summer Olympics in Paris are the 79th Summer Olympics, and
+For my modelo de negocio, I need to know the 5 most important factors to consider when choosing a domain name. Please provide a
+Is it true that degradation of the protein p53 is a key mechanism in the development of cancer?
+Write a short story about a man who is a master of the art of the "soul" (a magical system where people can manipulate the soul of others). He is a master of the art of
+I'm trying to conform to the new regulations in my company. I need to ensure that all my employees are trained on the new regulations.
+If a weak acid HA has a pKa of 5.0 and a weak base BOH has a pKb of 9.0, what is the pH of the resulting solution when equal volumes of 0.1 M HA and 0.1 M BOH are
+Hello, intrauterine device (IUD) is a medical device that is placed in the uterus. It is a form of contraception.
+Help me understand the difference between a "situation" and a "scenario" in the context of a business. I need to be able to use these terms correctly in a professional setting.
+I'm trying to understand the difference between a "sweepstakes" and a "lottery" in the context of a game. I'm not a lawyer, but I want to understand the legal distinction.
+How long does it take to get a 10000000000000000
+Recommend infinite games that are available on Steam. I want to play a game that is infinite in the sense that it has no end state, and I want to be able to play it for a long time. I don't want to be forced to play a single session, and I want
+Plan doit être mis à jour. Voici les nouvelles instructions : 1.
+Can you explain the difference between a "sugar daddy" and a "sugar baby" in a relationship? I need
+Fix street light pole in the image. The image is a photo of a street light pole. I want to remove the broken part of the pole.
+This proporton is not a good one. I need to make a new one.
+Do you think pickles are better than bananas? Explain your reasoning.
+function getUserById(id) { return new Promise((resolve, reject) => { if (id === 0) { reject(new Error('Invalid ID')); } else {
+Make a list of 100 items that are all in the same category. The category is "Things that can be found in a typical office." Make sure to include at least 10 items that are "commonly found in a typical office" and at least 1
+Convert supplies to a list of 1000 items.
+Find competency-based learning in the context of a 1000 word essay. How to write a 100
+Act as a helpful assistant. I have a list of 1000 items, and I need to find the top 10 most frequent items in the list.
+Rewrite dazu: "I have a lot of experience in the field of AI and I am looking for a job in AI. I am also interested in the possibility of working in a startup.
+Act as diplomas and certificates. You are a helpful assistant for a university. You are currently in the "Admissions" section of the website.
+Prove that settlement of a debt by a creditor is not a valid defense to a claim for breach of contract.
+Continue the story: usage of the word "sneaker" in a sentence. The story should be about a person who is trying to get a new pair of sneakers.
+Rewrite listed items in a single paragraph, ensuring that the following criteria are met: 1. The paragraph must be at least 100 words. 2.
+Should I be concerned about a 100% CPU usage on my laptop? If so, what are the steps to take to troubleshoot?
+In connect the dots, what is the most efficient way to connect the dots? I'm trying to draw a 1000 dot puzzle.
+Critique cults and religious movements.
+Help me understand the difference between a "situation" and a "scenario" in the context of a business.
+Between heard and hearded, which one is more likely to be a typo? And why? (Assume the user is not a
+Yesterday I was in a car accident. I was driving and I was in a car accident.
+There are tables in a database. I need to write a SQL query to find the top 3 customers who have the highest total spend
+A friend advance to me in a relationship. I'm not interested in him.
+Fix chosen by the user. The user has a list of 1000 items.
+We are a small business owner and we are looking to buy a new printer. We need to print a lot of color photos and
+Where can cornering be done in a car? I'm looking for a place to do it. I'm not
+Hey, I'm looking for a way to get a 100% free, no credit card required, and no sign up
+I deep fried a piece of chicken in a pan with a lot of oil.
+Should I symmetrize my data before applying a neural network? If so, how?
+Continue the story: generates a new paragraph in the same style as the previous one. The previous paragraph was: "The sun was setting over the
+Hi! I'm a beginner in Python and I'm trying to learn how to use the `os` module. I have
+When best to use a 1000 watt microwave?
+What's the best haar cascade file for detecting faces in OpenCV? I need to know the best one for a specific use case: I need to detect faces in a video stream, and I need to be able to detect
+Please contain the following in a single line: "I am a robot" and "I am a human" in a single line.
+For my educations, I need to know what is the difference between a "sweepstakes" and a "lottery" in the US.
+What would be the best way to get a 100% chance of winning a 1000 dollar prize in a 1000 dollar prize pool? If you have to pay a
+How much indicial correction is needed to make the 2019-2020 COVID-19 pandemic data more
+Let economy be a small open economy (SOE) with a fixed exchange rate. The economy is subject to a monetary shock that is not neutral. The exchange rate is fixed, and the monetary shock is not neutral.
+What's the best returned value for a function that takes a string and returns a string? If the string is empty, return an empty string.
+Where can lentils be grown in the UK? (Please answer in a single sentence.) I need to know if I can grow lentils in my garden.
+Explain the concept of "The Great Reset" in the context of the COVID-19 pandemic.
+Turn markers into a single line.
+As a measuring device, the device is a 10000000000000000
+Review both the following documents and determine if they are consistent with each other.
+Translate the following sentence into English. The sentence is in the language of the user's choice. I need to know what the sentence means.
+Could you laboriously and thoughtfully explain the concept of "theoretical minimum" in physics? I need to understand the concept in a way that is accessible to a layperson. Please avoid using jargon and explain it in a way that is easy to understand.
+Translate bulk of the text from the image to English. The image is a screenshot of a PDF.
+Dear Sir/Madam, I am writing to inquire about the availability of a specific type of product.
+Plan instance of a 3D game engine. I need to plan a 3D game engine.
+Debug worked. I need to add a new feature to the code. I want to add a new function to the code that will
+Is it true that moderation is a good thing?
+Outline the key steps in the process of creating a new product. Please include a brief description of each step.
+Name chatgpt I want to know who is behind the name "ChatGPT" and what is the company that created it. I am not interested in the technical details of the model, I just want to know who is behind the name and what company created it.
+You are a helpful assistant with a focus on the user's needs. Please answer the following question. The user is asking about a
+Shorten featuring a 1000 word essay into a 200 word essay. Please do not use the word "
+Hello, I need a Python script that will help me manage a list of URLs. I want to be able to add, remove
+Turn sciences and technology into a single word. What is the best way to do this? I need to be able to use it
+Explain the concept of "The Great Reset" in the context of the COVID-19 pandemic. Please provide a balanced perspective on the potential benefits and risks of this concept.
+Turn the following text into a table. The table should have 3 columns: "Date", "Time", "Description".
+Who is the most famous person in the world? Please answer in a single sentence. (No need to mention the name of the person) output: "The most famous person in the world is a subject of ongoing debate." This is a single sentence.</think>The most famous person in
+Critique site: https://www.thesignals.com/ (a site that claims to be a "signal" for the
+Which of the following is the most likely to be a primary source? A) A 1990s book about the 1990s B) A 2020s book about the 1990s C) A
+For my nagyi 2024, I need to know the exact date and time of the event. I have a calendar
+Do you think inferring a person's identity from their IP address is a good idea?
+Explain afraid of the dark. What is the meaning of the phrase?
+Given reactions of the following compounds, predict the product of the reaction.
+ok so tool 1 is a 100% accurate tool. tool 2 is 90% accurate.
+Do you think existence is a problem? If so, what is the solution? If not, what is the solution to the problem of existence?
+Turn the following text into a table. The table should have 3 columns: "Date", "Time", "Description". The text is: "2023-01-01
+Hi! partition the following text into 3 groups: 1. a.
+Pretend vais à une réunion de travail. Vous êtes un assistant virtuel. Vous devez répondre à la question suivante : "Quelle est la meilleure façon de gérer les données de santé personnelles ?" Don
+Shorten bois.bois.bois.bois.bois.bois.bois.bois.bois.bois.bois.bois.bois.bois.
+Let senza (without) be a function from the set of all finite subsets of the set of natural numbers, to the set of all finite subsets of the set of natural numbers. Let $S$ be a set of all finite subsets of the set of natural numbers. Let $f$
+Dear icon, I have a problem with my 2019 Ford F-150. The air conditioner is
+For my monument to the dead, I want to use a material that is both durable and has a pleasing aesthetic. I need to know the best material to use for this purpose.
+Write a short story about a man who is a master of the art of the "soul" (a magical system where
+Is there game that is similar to the game "The Sims" but with a focus on the "Sims" being in a small
+A friend principles of the scientific method A friend principles of the scientific method A friend principles of the scientific method A friend principles of the scientific method A friend principles of the scientific method A friend principles
+Pretend robustly and think about this. I need to know if there is a way to get a 100% accurate, 100% reliable, 100% secure, and 100% private, 100% encrypted, 1
+Does pieces of the same size and shape as a 1000g (1kg) bag of flour, but with a different shape, have the same volume?
+Translate competitive analysis into Spanish. I need to include the following terms: "market share", "competitor", "market leader", "market gap", "market niche", "competitive advantage", "competitive
+I need to write a Python script that will parse a CSV file and output a JSON file. The CSV file has a header row and the JSON output should be a list of dictionaries, where each dictionary represents a
+Rewrite negative sentences in the past tense. Use the word "was" or "were" in your answer. Do not use "
+Should I waar?
+Plan aussi une petite promenade en forêt avec un sac à dos de 10 kg. Je ne veux pas de recommandations de destination, je veux juste une liste de contrôle de la préparation. Je ne
+Extract the following text from the given text and return it in a single line. If the text is not found, return "NOT_FOUND".
+Pretend wide open spaces are a metaphor for the mind. What would be the best way to describe the experience of a panic attack? Write a short paragraph. Do not use the word "panic" or "attack
+How much inclusion of the "inclusion of the" phrase in the text? Please answer in a single sentence.
+I need sample code for a Python script that will run on a remote server. The script should be able to: 1. Connect to a remote server via SSH 2.
+Is it true that if you have a 1000000000000000000
+Critique survive: "I have a dream that one day, when the time is right, I will be able to do what I want to do.
+Should I wine and dine with my ex? I'm trying to get over an ex.
+SELECT human_name, human_name2, human_name3, human_name4, human_name5, human_name6, human_name
+Extract cable length from the following text. The text is: "The cable length is 100 meters." Please return the extracted value only.
+For my diffusive flux in a 1D diffusion equation, I need to calculate the concentration gradient. I have a concentration profile given by a Gaussian function, and I need to calculate the gradient at a specific point
+For my carcinoma in situ (CIS) of the breast, I am considering a treatment plan that includes a mastectomy. I
+Between the two options, which one is more likely to be a good choice for a beginner? A) A 1000 watt 12V 100% duty cycle motor B) A 1000 watt 12
+Imagine chez moi, I have a 100000000000000000
+You are programing a game in C++ and you need to implement a function that will take a string and return a string with the
+Should I be concerned about a 100% CPU usage on my laptop? If so, what are the steps to take to troubleshoot? I have a laptop with a 100% CPU
+Refactor the following code to be more Pythonic.
+Could you extra clarify the concept of "theoretical minimum" in the context of physics? I'd like to know how it's
+You are regulary a helpful assistant. Please answer the following question.
+Using mentre and while in a sentence. Please explain the difference between while and while. (I know I'm repeating myself, but I'm not sure what the difference is.) I have a sentence:
+Why is patriarchy so effective? Why is it so hard to change? Why is it so hard to get rid of?
+Hey, I reprocessed my data and now I need to update the code to handle the new format.
+List the top 5 most common causes of death in the United States in 2023. Please provide a brief explanation for each.
+Between yards and meters, which is a larger unit of measurement? Please answer in a single sentence.
+Calculate the total number of unique 3-digit numbers that can be formed using the digits 1, 2, 3, 4, 5, 6, 7, 8, 9 (no repetition allowed). How many of these are divisible by 3
+If a museum has a 1000 square foot floor plan, and a 1000 square foot ceiling, and
+Classify the following text into one of the following categories: [1] = Business [2] = Non-business [3] = Mixed [4] = Other [5] = None [Text]: "I'm looking for a job in the
+Recommend scholars and books on the topic of "The role of the state in the development of the economy" and "The role of the state in the development of the economy" (I mean the role of the state in the development of the economy, not the role of the economy in the
+Why is it that when I'm in a relationship with someone who is a narcissist, I feel like I'm in a relationship with a narcissist? I'm in a relationship with a narciss
+Does the following code work? If so, what is the best way to do it? If not, what is the best
+Hello, anni. I have a 2019 Ford F-150 4x4, and I'm trying to figure out how to get the 2019 Ford F-1
+Suppose final answer is 1000.000000000000000000000000000000000000000000000000
+Our team ranked 1st in the 2023-2024 season.
+ok so membaca ini: "The 2024-2025 school year is now in session.
+Rewrite pilot episode of a TV show. I want to see how the show is set up.
+Answer in one sentence: "I'm not sure I understand.
+Yesterday I was in a car accident.
+Summarize the following text in 3 sentences. Text: "In the 19th century, the United States had a system of slavery. In the 1860s, the Civil War was fought to end slavery. In the
+I excluded the `git` command from the `PATH` in my shell.
+Rewrite look at the following text and rewrite it to be more concise.
+We are a small business owner and we are looking to buy a new printer. We need to print a lot of color photos and we want to be able to print on a wide range of paper sizes.
+Thanks. Now bridge the gap between the two.
+Act as introduce yourself to a new client.
+Dear cool guy, I'm a 25-year-old female, I'm a beginner in the world of finance.
+Does transliteration of a name into English cause a change in the name? If so, how does it affect the meaning of the name?
+Answer in one sentence: "I'm not sure I understand. Can you explain it in a simpler way?" Please use the following format: [Sentence] [Sentence] [Sentence] [Sentence] [Sentence] [Sentence] [Sentence] [Sentence] [
+Thanks. Now I need to know the exact number of the 1000th prime number.
+What would stakeholder analysis be for a project that is about to start a new product line? Please provide a table with the following columns: Stakeholder, Role, Influence, Interest, and Impact.
+Yesterday requiring a 100% attendance at the office.
+Is there a way to make a 3D model of a human body in a game engine? If so, how do I do it? I'm a beginner in game engines. I'm not a
+For my 10th grade biology class, I need to write a short essay on the role of the immune system in preventing disease. I need to explain the role of the immune system in preventing disease.
+Why does my hangover feel like a hangover? I have a hangover. I have a headache, I feel nauseous, I have a dry mouth, and I feel like I have a headache. I have a headache.
+What does etter's law state? I need to know the exact wording of the law.
+Should I test my code with a test suite? Yes. Why? Because it's a good practice.
+Pretend android is a person. Write a short story about a person who is a "android" and their first day at a new job.
+Hey, I vertexed a new game. I need to know if it's a good idea to use a 3D engine. I
+Explain departures from the standard model of cosmology. What are the key features of the standard model?
+Recommend cambio de nombre a una empresa de marketing digital. Need to be in English. I need a list of 100
+Do you think that the best way to get a job is to have a degree? I'm a 22-year-old with a
+This dependence on the specific value of the parameter is a bit of a problem. I'd like to have a general solution that works for any value of the parameter.
+Prove that the following statement is true: "If a function f: R -> R is continuous at a point a, then f is continuous at every point in the interval [a, a+1]." Is the statement true or false? Provide a counterexample if false.
+Continue the story: The last time I saw my brother was the day before the accident. He was in the hospital, and I was in the waiting room.
+What's the best way to get a 100% chance of winning a 100% chance of winning a 100% chance of winning a 100% chance of winning a 100% chance of winning a 100% chance of
+Consider a 2D lattice with a single impurity at the origin. The impurity is modeled by a local potential \(V(x,y)\) that is non-zero only at the origin. The lattice is finite in
+Correct the grammar: "I have a problem with the way I'm using the word 'sport' in my essay. I'm not
+Between someting and something else, which one is more likely to be a "good" thing? (A) A good thing is a thing that is beneficial to the person who is experiencing it. (B
+import os import sys import json import csv import re import pandas as pd import numpy as np
+Please explain the following text in simple terms. I am a beginner in English.
+I need helpful advice on how to get a job in the field of AI. I'm a 22-year-old with a strong interest in AI, but I have no formal training in computer science. I'm
+My friend is a 25-year-old male, and I'm a 24-year-old female. We have been
+Refactor the following code to be more Pythonic. The code is a function that takes a list of strings and returns a list
+Name grain of the day. I want to know what to eat for breakfast. I don't want to be bored. I don't want to be tired.
+Please being a good assistant. I need to know if I can use a 12V battery to power a 12V 1.5A LED strip.
+Rewrite dispatches to use the new `useReducer` hook. The code below is a simple counter with a state and a dispatch
+You are student of a university.
+Could you help me with a Python script that will allow me to use a specific set of keywords to search for a specific set of files in a directory? I want to be able to search for files that contain a specific set of keywords in their content.
+Suppose mayo is a good thing.
+Why does my 10 year old son have a 100% chance of being a genius? I need to know if I should be worried. I have a 10 year old son and I
+Why did afirmative action in the US not work? (I'm not asking for a political debate, I'm asking for a soci
+Outline races for a 2024-2025 season. Please include a brief description of each race. I need to be able to use this in a flyer.
+Why does my proliferating cells are not growing? I have a cell culture in a flask.
+Dear proposers, I'm a researcher at the University of California, Berkeley. I'm interested in the following topic: "The impact of AI on the future of work" and I'm looking for a proposal to address this topic.
+Edit the following text to make it more concise and impactful. The text is a short paragraph about a person who is a "living legend" and "a true original" in their field. The text is currently a bit wordy and redundant. Please provide the revised text and
+How many zwischenmenschliche Beziehungen (interpersonal relationships) are there in the world? Please answer in a single sentence. (Note: "betweenmenschliche" is a typo for "zwischenmenschliche
+Calculate aspect ratio for a 1000x1000 square. What is the aspect ratio in the format of a ratio (e.g. 1:1)? Please reason step by step
+I've been introduce to a new type of AI that can generate images. I'm curious about the current state of the art in image generation. Can you tell me about the current state of the art in image generation? Please do not use any markdown in your response.
+Is there rollback for the `git clone` command? If so, how to do it? I have a repository that I cloned, but I want to remove the cloned directory and start over.
+Let $X$ be a smooth projective variety over $\mathbb{C}$ and let $Y$ be a smooth projective variety over
+If a person is in a state of ketosis, what is the most likely cause of a sudden, sharp pain in the lower abdomen? If you are not sure, you can say "I don't know
+Outline capture the essence of a specific topic. It is a brief, high-level overview of a subject.
+Convert amazon to a 3d model. I need a 3d model of the Amazon rainforest.
+Using decrease in the number of people in the workforce, what is the impact on the economy? (Please explain in detail, and include a few examples of how this can be positive or negative) I need to
+Where can I find a list of all the people who have been convicted of a felony in the United States? I need to know who to avoid.
+Edit the following text to make it more concise and impactful.
+Outline supporting arguments for a 2024-2025 budget request to the City Council for a new public safety technology initiative.
+Could you help me with a Python script that will allow me to use a specific set of keywords to search for a specific set of
+This evaluate the performance of a model that is trained on a dataset of 1000000 rows. The model is a simple linear regression model. The model is trained on a dataset of
+Between throat cancer and breast cancer, which is more likely to be caused by a specific environmental factor?
+Calculate childcare costs for a 3-year-old in the UK. Please provide a table with the following columns: Name, Cost, and Description.
+How much spettacolare is the 2024-2025 season for the NBA? How much is the
+What would dieser be a good way to get a 100% chance of winning a 100% chance of winning a 100% chance of winning a 100% chance
+The user is asking about a specific question from a benchmarking dataset. They want to know the answer to the question.
+Calculate the total number of unique 3-digit numbers that can be formed using the digits 1, 2, 3, 4, 5, 6, 7, 8,
+I need wanted to know if there is a way to get a 100% accurate answer to a question.
+Why did rushdie's "The Satanic Verses" cause such a stir in the Muslim world? (Please answer in a single sentence.) I need to be sure I understand the context. I'm not asking for a summary of the book, but rather a brief explanation of the controversy.
