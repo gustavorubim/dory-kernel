@@ -55,3 +55,74 @@ The fresh prompts are the largest sample, so about 2% is the real size of this i
 - Learning from the model's full odds instead of its chosen word made no clear difference.
 
 The idea is sound and could return together with cheaper passes for three and four tokens.
+
+## Second attempt
+
+**Changed:** the same network, better taught.
+
+- **It learns from the model's odds**, not only from the word the model chose. If the model found two words almost equally good, the network now hears about both.
+- **More, and more varied, text:** 1,988 answers instead of 835. More on this below.
+
+Tested on 270 answers it had not learned from, at the first 95 words of each. All rows learned from the same 212,000 words:
+
+| Training | First guess right | First two | Right guesses per word |
+|---|---|---|---|
+| Guesser on main (final state only) | 57.5% (on 95 of the answers) | | |
+| Three depths | 58.9% | 31.6% | 1.064 |
+| **+ learning from the odds** | **59.6%** | **32.2%** | **1.080** |
+| + a random fifth of the input hidden each time | 58.1% | 30.0% | 1.026 |
+| + the odds, and 6 rounds instead of 4 | 60.1% | 32.2% | 1.082 |
+
+At a third of the text, learning from the odds had made no clear difference. Again: test at the size that will be used.
+
+**Then a surprise.** I counted passes with this network, trained on 1,375 one-line questions. On questions in my own style it was 5% better than main, on the benchmark's prompts 0%. So it had learned my style of asking. I checked with prompts of another kind: users' messages that the model made up itself, and tasks about documents and code that were on this Mac. How often the first guess is right:
+
+| Prompts | Main | Attempt 1 | More one-line questions |
+|---|---|---|---|
+| One-line questions | 57% | | 60% |
+| Varied users' messages | 37% | 41% | 41% |
+| Documents | 35% | 38% | 37% |
+| Code | 25% | 30% | 30% |
+
+So I had been training on the easiest text there is. The remedy is to train on the hard kinds. Right guesses per word, on 40 varied answers that no network learned from:
+
+| Learned from | Varied answers count | Right guesses per word |
+|---|---|---|
+| 510 old + 150 varied | the same | 0.796 |
+| | 3 times as much | 0.833 |
+| | 9 times as much | 0.852 |
+| 510 old + 340 varied | 4 times as much | 0.952 |
+| | **13 times as much** | **0.959** |
+| 340 varied only | | 0.946 |
+
+Twice as many varied answers gained about twice as much as the weights did, and the old answers are nearly worthless. The final network learned from 1,375 old and 613 varied answers, with the varied ones counting 12 times.
+
+None of the new prompts shares more than the chat template with the benchmark, the holdout or the quality prompts (checked by looking for runs of 8 equal tokens).
+
+**Counted before judging** (passes, which do not depend on heat, times what each kind of pass costs):
+
+| Prompts | Main | This network | Change |
+|---|---|---|---|
+| Benchmark (4) | 47.6 tok/s | 53.0 | +11% |
+| Holdout (4) | 39.8 | 38.6 | **-3%** |
+| Varied messages (16) | 46.7 | 53.1 | +14% |
+| Varied documents (17) | 43.0 | 57.1 | +33% |
+| Varied code tasks (7) | 44.6 | 57.7 | +30% |
+
+The 40 varied prompts were kept out of the training. Still, those numbers flatter: the tasks are worded like the ones it learned from, and some documents may come from the same manual. The holdout is four prompts, too few to prove anything, but there it is slower. I did not go looking for a version that does better on it, because then it would no longer be a holdout.
+
+**Prediction:** +8 to +11%, going by the pass counts.
+
+**Result: merge, +10.6%, 5 of 5 rounds.** Generation went from 46.7 to 51.7 tok/s, prompt reading and memory stayed the same, and the text is identical. Score 4.92.
+
+**Was the prediction right?** Yes: +8 to +11% predicted, +10.6% measured. Counting passes is a reliable way to compare guessers. It needs no cool machine and has no noise.
+
+**Why the second attempt worked and the first did not:** the engine is the same in both. Only the training text changed. Attempt 1 learned from one-line questions, whose answers are the easiest to continue, so it practised what it could already do.
+
+**What it did not do:** on the four holdout prompts it is about 3% slower than before, by the pass counts. The gain depends on what you ask. Text that looks like the training tasks gains most.
+
+**Learned:**
+- **Look at where the guesser fails, not at its average.** 57% on my own questions hid 25% on code.
+- **More of the same text did nothing; other text did a lot.** 540 extra one-line questions gave 0% on the benchmark, 613 varied prompts gave 11%.
+- **If you write both the training and the test questions, the test tells you little.** I only saw the problem after testing on text of another kind.
+- **A bigger gain than most kernels gave.** At this point the engine is quick at checking guesses, so better guesses are worth more than faster arithmetic.
