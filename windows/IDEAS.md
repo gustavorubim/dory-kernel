@@ -15,11 +15,14 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | ⬜ A5 | **A cheaper wait.** Some 480 waits of 1.2 µs are 5% of a pass. | Up to +3% | |
 | ⬜ A3 | **Start the next pass before the last token is printed**, or keep the kernel running between passes. | Measured in 010: some 100 µs of 10,000 per pass. A flag that the CPU watches gained nothing | 015 |
 | ⬜ A7 | **Split the big kernel** into a few, launched one behind the other, so that the compiler can fit each to its work. | 010 did it for the last steps: free, and it undid a 20% slowdown elsewhere | |
-| ⬜ A8 | **Ask for the next weights before waiting.** Memory has nothing to do for about 17% of a pass, while the cores wait or do small steps. | 016. Decode x1.06 | |
+| 🔴 A8 | **Ask for the next weights before waiting.** Memory has nothing to do for about 17% of a pass, while the cores wait or do small steps. | 016: 1 word 1.6% faster, 4 words 3% slower. The small steps wait for memory themselves, and the requests stand in their way | |
 | ⬜ A9 | **Faster small steps when writing:** GDP reads 4 numbers at a time, every core does its own norm so that nobody waits for it, and the two adapter matrices in one go. | Decode up to x1.04 | |
 | ⬜ A10 | **A shorter gap between passes.** Measured after 015: of about 12 ms per pass, the CPU spends 0.065 ms on launching, 0.066 ms on handing out words and 0.009 ms on the rest. It could hand out the words while the next pass runs. | Up to +1% | |
-| ⬜ A11 | **Fetch the description of the next operation early.** All cores wait for memory about 500 times per pass, only to learn what to do next. | First quick test: 1 word 3.1% faster, 4 words 1.4% | |
+| ⬜ A11 | **Fetch the description of the next operation early.** All cores wait for memory about 500 times per pass, only to learn what to do next. | Measured: decode +1.9%. Printing words while the next pass runs: +0.3% | |
 | 🔴 A12 | **Read the weights in another order**, so that memory opens fewer rows. | Five orders in a small test, all 447 to 463 GB/s of the 504 on paper. Nothing to gain | |
+| ⬜ A13 | **A smaller program.** The kernel for 4 words is 158 KB. Making it 41 KB longer with code that never runs costs 1.3%, so the instruction cache seems too small for it. | Unknown, test it | |
+| ⬜ A14 | **Add up many sums at once.** 16 sums over 32 lanes take 80 exchanges one by one, or 16 if each lane passes on the half that it won't get. | Unknown, test it | |
+| 🔴 A15 | **No separate norm:** the adapter's first matrix normalizes its own input. | Tried: right, but 4.4% slower. It doubled the size of the program | |
 
 ## B. Read less per token
 
@@ -80,9 +83,9 @@ Now it is 1.85 on the benchmark. So better guesses come first, and longer blocks
 | ⬜ F2 | **A kernel for 8 words, on the tensor cores.** The trial above took 1.7 plain passes because of its arithmetic. The tensor cores multiply 16 rows by 8 words at once, about 3 times as fast as memory delivers the weights. | A first version, right to 0.0006: 37 million cycles, so 1.7 plain passes, down from 3.8 with the prompt kernels. Not worth it below 70% right. If a pass took 1.25: x1.03 at 60% right, x1.14 at 70% |
 | 🔴 F3 | **Two candidates for the same word** (a tree, as in EAGLE or Medusa). With 4 words per pass, the second candidate takes the place of a third guess, which is worth about as much. It also needs a copy of the recurrent state per branch. | Nothing, by arithmetic |
 | 🔴 F4 | **Drafting with the model itself**, one loop instead of two. | Ruled out on the Mac: right 7.6% of the time |
-| ⬜ F5 | **A guesser that reads the whole text**, with one attention layer over its own notes on all earlier words. | A first test: +2% words per pass |
+| ⬜ F5 | **A guesser that reads the whole text**, with one attention layer over its own notes on all earlier words. | After the same short training: 2.33 words per pass instead of 2.20 on unseen texts, the best of six versions |
 | ⬜ F6 | **More to learn from:** more answers, and reading existing text, which is 3 times as fast as writing it. The model's own odds are the target. | Unknown. First see if 1.6 million tokens beat 0.6 million |
-| ⬜ F7 | **Several drafters at once**, trained differently, with their scores added up. Each costs about 1% of a pass and 26 MB. Suggested by the owner. | Unknown. Test on unseen texts first |
+| 🔴 F7 | **Several drafters at once**, trained differently, with their scores added up. Each costs about 1% of a pass and 26 MB. Suggested by the owner. | Two equally good ones get 2.23 words per pass together, the better one alone 2.20. Too little for its time and memory |
 | ⬜ F8 | **A drafter on the CPU**, which has nothing to do for 12 ms while the card checks. The state of the latest words is only ready when a pass ends, so it would work ahead from the pass before and from the text. Suggested by the owner. | At most what a much larger drafter gains. See first if a wider one helps |
 | ⬜ F9 | **Draft while the large model works.** Suggested by the owner. | At most +2%: drafting takes 1% of a pass, and the CPU's work between passes another 1% |
 | ⬜ F10 | **Several conversations at once.** 64 texts in one pass gave 700 words per second in total, without any guesses, against 210 for one conversation. Suggested by the owner. | Outside the score, which counts one conversation. Compare with llama.cpp doing the same |
