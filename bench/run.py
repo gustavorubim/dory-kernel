@@ -34,10 +34,14 @@ def heat():
     return int(out("notifyutil", "-g", "com.apple.system.thermalpressurelevel").split()[-1])
 
 
-def preflight():
+def on_battery():
+    return "AC Power" not in out("pmset", "-g", "batt")
+
+
+def preflight(allow_battery):
     problems = []
-    if "AC Power" not in out("pmset", "-g", "batt"):
-        problems.append("running on battery: plug in the charger")
+    if on_battery() and not allow_battery:
+        problems.append("running on battery: plug in the charger, or pass --battery")
     if re.search(r"lowpowermode\s+1", out("pmset", "-g")):
         problems.append("Low Power Mode is on")
     if heat() > 0:
@@ -288,6 +292,8 @@ def baseline():
 
 def record(dry, **row):
     row = dict(date=datetime.datetime.now().isoformat(timespec="seconds"), **row)
+    if on_battery():
+        row["power"] = "battery"
     print(json.dumps(row, indent=2))
     if dry:
         print("\nDry run: nothing recorded.")
@@ -433,10 +439,11 @@ if __name__ == "__main__":
         s = sub.add_parser(name)
         s.set_defaults(fn=fn)
         s.add_argument("--dry-run", action="store_true")
+        s.add_argument("--battery", action="store_true", help="measure on battery; the ledger row says so")
         if name == "judge":
             s.add_argument("exp")
             s.add_argument("--idea", required=True)
     args = ap.parse_args()
     if not args.dry_run:
-        preflight()
+        preflight(args.battery)
     args.fn(args)
