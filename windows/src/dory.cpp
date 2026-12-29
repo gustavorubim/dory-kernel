@@ -13,6 +13,7 @@
 #include <iostream>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "json.h"
@@ -362,7 +363,13 @@ struct Engine {
             conv.w = l.conv; conv.state = zeroed(RING * CONV);
             Op &g = add(GDP, mixed, o);
             g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(VHEADS * VDIM * KDIM);
-            add(GATE, z, o).mul = l.gnorm;
+            float *kept = gpu.floats(FEW * (CONV + VHEADS + STEPS * VHEADS));
+            g.kept = kept;
+            together([&] {
+                Op &keep = add(KEEP, mixed, kept);
+                keep.in2 = ga; keep.in3 = gb;
+                add(GATE, z, o).mul = l.gnorm;
+            });
             mat(l.o, o, WIDTH, io, WIDTH, gate, io);
         }
     }
@@ -424,28 +431,34 @@ struct Engine {
 
     // ----- running -----
 
+    int replay = 0;         // how many right guesses the recurrent state still has to take in
+
     void reset() {
-        pos = 0;
+        pos = replay = 0;
         for (auto [p, size] : states) check(cudaMemsetAsync(p, 0, size));
     }
 
     Pass prepare(const int *ids, int T) {
         if (pos + T > ctx) fail("context is full");
         for (int t = 0; t < T; t++) memcpy(embedded + size_t(t) * WIDTH, words + size_t(ids[t]) * WIDTH, WIDTH * 2);
-        Pass p{T, pos, ctx, 0, 0, profile ? times : nullptr};
+        Pass p{T, pos, ctx, 0, 0, std::exchange(replay, 0), T, profile ? times : nullptr};
         pos += T;
         return p;
     }
 
-    // With DORY_PROFILE set, adds up the time of each kind of operation, and prints it after every request.
+    // With DORY_PROFILE set, adds up the time of each kind of operation by the number of tokens in a pass, and prints it
+    // after every request.
     // Operations that nobody waits for are counted with the next one that somebody does.
     bool profile = getenv("DORY_PROFILE") != nullptr;
     long long *times = nullptr;
-    std::map<std::string, std::pair<double, int>> spent;
-    int passes = 0;
+    struct Spent {
+        std::map<std::string, std::pair<double, int>> on;
+        int passes = 0;
+    };
+    std::map<int, Spent> spent;
 
     void add_times(int tokens, int first, int last) {
-        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "best"};
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "best"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
@@ -455,28 +468,29 @@ struct Engine {
             label += (label.empty() ? "" : " + ") + (op.kind != MAT ? std::string(kinds[op.kind]) :
                 std::string(formats[op.format]) + " " + std::to_string(op.rows) + "x" + std::to_string(op.cols));
             if (!op.wait && n + 1 < last) continue;
-            auto &s = spent[label];
+            auto &s = spent[tokens].on[label];
             s.first += double(times[n + 1] - from);
             s.second++;
             from = times[n + 1];
             label.clear();
         }
-        passes++;
+        spent[tokens].passes++;
     }
     void report() {
-        std::vector<std::pair<double, std::string>> v;
-        double total = 0;
-        for (auto &[name, s] : spent) {
-            total += s.first;
-            char line[400];
-            snprintf(line, sizeof line, "%8.0f kcycles %5d x %7.0f cycles  %s", s.first / passes / 1e3, s.second / passes, s.first / s.second, name.c_str());
-            v.push_back({s.first, line});
+        for (auto &[tokens, all] : spent) {
+            std::vector<std::pair<double, std::string>> v;
+            double total = 0;
+            for (auto &[name, s] : all.on) {
+                total += s.first;
+                char line[400];
+                snprintf(line, sizeof line, "%8.0f kcycles %5d x %7.0f cycles  %s", s.first / all.passes / 1e3, s.second / all.passes, s.first / s.second, name.c_str());
+                v.push_back({s.first, line});
+            }
+            std::sort(v.rbegin(), v.rend());
+            fprintf(stderr, "%d passes of %.0f kcycles for %d tokens\n", all.passes, total / all.passes / 1e3, tokens);
+            for (auto &[t, line] : v) fprintf(stderr, "%5.1f%% %s\n", 100 * t / total, line.c_str());
         }
-        std::sort(v.rbegin(), v.rend());
-        fprintf(stderr, "%d passes of %.0f kcycles\n", passes, total / passes / 1e3);
-        for (auto &[t, line] : v) fprintf(stderr, "%5.1f%% %s\n", 100 * t / total, line.c_str());
         spent.clear();
-        passes = 0;
     }
 
     // Reads the prompt and scores its last token.
@@ -503,17 +517,39 @@ struct Engine {
     void generate(const std::vector<int> &prompt, int n) {
         reset();
         read_prompt(prompt);
-        if (profile) report();
-        for (int said = 0; said < n; said++) {
-            const int token = best(0);
+        std::vector<int> text = prompt;
+        auto say = [&](int token) {
             printf("{\"token\": %d}\n", token);
             fflush(stdout);
-            if (said + 1 == n) break;
-            Pass p = prepare(&token, 1);
-            p.scored = 1;
+            text.push_back(token);
+            n--;
+        };
+        say(best(0));
+        while (n > 0) {
+            std::vector<int> ids = {text.back()};
+            draft(text, std::min({n, ctx - pos, int(FEW)}) - 1, ids);
+            const int T = int(ids.size());
+            Pass p = prepare(ids.data(), T);
+            p.scored = T;
+            p.stored = 1;
             launch(on_gpu, ops.data(), 0, int(ops.size()), p, true);
-            if (profile) add_times(1, 0, int(ops.size()));
+            if (profile) add_times(T, 0, int(ops.size()));
+            int right = 0;
+            do say(best(right)); while (++right < T && ids[right] == text.back());
+            pos -= T - right;
+            replay = right - 1;
         }
+    }
+
+    // Adds up to `room` guesses of the next words: those that followed the latest earlier place where the last 3 tokens
+    // occurred, or the last 2. The model checks them, so they affect the speed but never the answer.
+    static void draft(const std::vector<int> &text, int room, std::vector<int> &ids) {
+        for (size_t len = 3; len >= 2; len--)
+            for (size_t at = text.size() - 1; at >= len; at--)      // `at` is where the copy would start
+                if (std::equal(text.end() - len, text.end(), text.begin() + (at - len))) {
+                    for (size_t i = at; i < text.size() && room-- > 0; i++) ids.push_back(text[i]);
+                    return;
+                }
     }
 
     static FILE *create(const std::string &path) {

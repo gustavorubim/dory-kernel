@@ -120,33 +120,39 @@ template <typename F, int NT> FN void matrix(const Op &op, const float *x, int t
     share(groups * ((tokens + NT - 1) / NT), [&](int i) { rows_times<F, NT>(op, x, i % groups * ROWS, i / groups * NT, tokens); });
 }
 
-// The same for a matrix with few rows and one token. There are not enough rows for all warps, and a warp that reads a
-// long row piece by piece waits for memory every time. So here the warps split the columns too, each reads a single piece
-// at a time, and their sums meet in shared memory.
-template <typename F> FN void few_rows(const Op &op, float *shared) {
+// The same for a matrix with few rows. There are not enough rows for all warps, and a warp that reads a long row piece by
+// piece waits for memory every time. So here the warps split the columns too, each reads a single piece at a time, and
+// their sums meet in shared memory.
+template <typename F, int NT> FN void few_rows(const Op &op, int tokens, float *shared) {
     const int across = op.cols / (F::N * 32), groups = (op.rows / ROWS + gridDim.x - 1 - blockIdx.x) / gridDim.x;
     for (int n = warp(); n < groups * across; n += warps()) {
         const int row = (blockIdx.x + n / across * gridDim.x) * ROWS, i = n % across * 32 + lane();
         F piece[ROWS];
-        float4 in[F::N / 4];
+        float4 in[NT][F::N / 4];
         UNROLL for (int r = 0; r < ROWS; r++) piece[r] = F(op.w, op.s, size_t(row + r) * (op.cols / F::N) + i);
-        UNROLL for (int j = 0; j < F::N / 4; j++) in[j] = ((const float4 *)op.in)[i * (F::N / 4) + j];
+        UNROLL for (int t = 0; t < NT; t++)
+            UNROLL for (int j = 0; j < F::N / 4; j++) in[t][j] = ((const float4 *)(op.in + t * op.in_stride))[i * (F::N / 4) + j];
         UNROLL for (int r = 0; r < ROWS; r++) {
-            float sum = 0;
+            float sum[NT];
+            UNROLL for (int t = 0; t < NT; t++) sum[t] = 0;
             UNROLL for (int j = 0; j < F::N / 4; j++) {
                 const float4 v = piece[r].four(j);
-                sum += v.x * (in[j].x * F::PRE) + v.y * (in[j].y * F::PRE) + v.z * (in[j].z * F::PRE) + v.w * (in[j].w * F::PRE);
+                UNROLL for (int t = 0; t < NT; t++)
+                    sum[t] += v.x * (in[t][j].x * F::PRE) + v.y * (in[t][j].y * F::PRE) + v.z * (in[t][j].z * F::PRE) + v.w * (in[t][j].w * F::PRE);
             }
-            sum = sum_lanes(sum * piece[r].scale);
-            if (lane() == 0) shared[n * ROWS + r] = sum;
+            UNROLL for (int t = 0; t < NT; t++) {
+                const float all = sum_lanes(sum[t] * piece[r].scale);
+                if (lane() == 0) shared[(n * ROWS + r) * NT + t] = all;
+            }
         }
     }
     __syncthreads();
-    if (threadIdx.x < groups * ROWS) {
-        const int g = threadIdx.x / ROWS, r = threadIdx.x % ROWS, row = (blockIdx.x + g * gridDim.x) * ROWS + r;
+    for (int n = threadIdx.x; n < groups * ROWS * NT; n += blockDim.x) {
+        const int t = n % NT, r = n / NT % ROWS, g = n / NT / ROWS, row = (blockIdx.x + g * gridDim.x) * ROWS + r;
+        if (t >= tokens) continue;
         float o = 0;
-        for (int k = 0; k < across; k++) o += shared[(g * across + k) * ROWS + r];
-        finish(op, o * (F::POST * op.scale), row, row);
+        for (int k = 0; k < across; k++) o += shared[((g * across + k) * ROWS + r) * NT + t];
+        finish(op, o * (F::POST * op.scale), row, t * op.out_stride + row);
     }
     __syncthreads();        // the next operation may use the shared memory too
 }
@@ -322,13 +328,15 @@ FN void gdp(const Op &op, const Pass &p) {
         const float bias = op.add[head], rate = op.mul[head];
         float S[8];
         UNROLL for (int j = 0; j < 8; j++) S[j] = state[j];
-        for (int t = 0; t < p.tokens; t++) {
-            const float *x = op.in + t * CONV, *key = x + 9216 + khead * KDIM + part * 8;
+        // Takes in token t of x, and returns what the state then answers to its query.
+        auto step = [&](const float *x, const float *decays, const float *opens, int t) {
+            x += t * CONV;
+            const float *key = x + 9216 + khead * KDIM + part * 8;
             float k[STEPS + 1][8], v[STEPS], open[STEPS];       // the last key is the query
             UNROLL for (int m = 0; m <= STEPS; m++)
                 UNROLL for (int j = 0; j < 8; j++) k[m][j] = key[m * KHEADS * KDIM + j];
-            UNROLL for (int m = 0; m < STEPS; m++) { v[m] = x[m * WIDTH + head * VDIM + row]; open[m] = op.in3[(t * STEPS + m) * VHEADS + head]; }
-            const float z = op.in2[t * VHEADS + head] + bias;
+            UNROLL for (int m = 0; m < STEPS; m++) { v[m] = x[m * WIDTH + head * VDIM + row]; open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
+            const float z = decays[t * VHEADS + head] + bias;
             const float decay = expf(-rate * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
             UNROLL for (int j = 0; j < 8; j++) S[j] *= decay;
             // Returns S . k / |k|, and leaves 1 / |k| in inv.
@@ -343,11 +351,24 @@ FN void gdp(const Op &op, const Pass &p) {
                 const float have = along(k[m]), step = (v[m] - have) * inv * sigmoid(open[m]);
                 UNROLL for (int j = 0; j < 8; j++) S[j] += step * k[m][j];
             }
-            const float o = along(k[STEPS]) * 0.125f;
+            return along(k[STEPS]) * 0.125f;
+        };
+        const float *kept = (const float *)op.kept;
+        for (int t = 1; t <= p.replayed; t++) step(kept, kept + FEW * CONV, kept + FEW * (CONV + VHEADS), t);
+        for (int t = 0; t < p.tokens; t++) {
+            const float o = step(op.in, op.in2, op.in3, t);
             if (part == 0) ((float *)op.out)[t * WIDTH + head * VDIM + row] = o;
+            if (t + 1 == p.stored) UNROLL for (int j = 0; j < 8; j++) state[j] = S[j];
         }
-        UNROLL for (int j = 0; j < 8; j++) state[j] = S[j];
     });
+}
+
+// Keeps the inputs of the recurrent state for the next pass.
+FN void keep(const Op &op, int tokens) {
+    float *to = (float *)op.out;
+    share(tokens * CONV / 32, [&](int i) { to[i * 32 + lane()] = op.in[i * 32 + lane()]; });
+    share(tokens * VHEADS / 32, [&](int i) { to[FEW * CONV + i * 32 + lane()] = op.in2[i * 32 + lane()]; });
+    share(tokens * STEPS * VHEADS / 32, [&](int i) { to[FEW * (CONV + VHEADS) + i * 32 + lane()] = op.in3[i * 32 + lane()]; });
 }
 
 // o * silu(z), then an RMS norm over each of 8 groups of 384.
@@ -480,11 +501,11 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
                     else tiles<Mxfp8Tile>(op, tokens);
                     break;
                 }
-            if constexpr (NT == 1)
+            if constexpr (NT <= FEW)
                 if (op.rows < WIDTH) {
-                    if (op.format == NVFP4) few_rows<Nvfp4>(op, shared);
-                    else if (op.format == MXFP8) few_rows<Mxfp8>(op, shared);
-                    else few_rows<Bf16>(op, shared);
+                    if (op.format == NVFP4) few_rows<Nvfp4, NT>(op, tokens, shared);
+                    else if (op.format == MXFP8) few_rows<Mxfp8, NT>(op, tokens, shared);
+                    else few_rows<Bf16, NT>(op, tokens, shared);
                     break;
                 }
             if (op.format == NVFP4) matrix<Nvfp4, NT == 1 ? 1 : FEW>(op, op.in, tokens);
@@ -501,6 +522,7 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
         case GATE: gate(op, tokens); break;
         case KV_STORE: kv_store(op, p); break;
         case ATTENTION: attention(op, p, shared); break;
+        case KEEP: keep(op, tokens); break;
         case BEST: best(op, tokens, shared); break;
         }
         if (op.wait && n + 1 < last) meet(counter, count);
