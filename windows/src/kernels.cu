@@ -247,15 +247,30 @@ FN void gather(const Op &op, int tokens) {
 
 // ---------- many tokens: tensor cores ----------
 // One instruction multiplies 16 rows x 16 columns by 16 columns x 8 tokens, in 16-bit floats, and adds up in 32 bits.
-// The weights fit in 16 bits exactly. The inputs are split in two halves, the rounded value and what rounding lost, so
-// nothing that matters is lost. A lane holds rows i and i + 8, columns 2j, 2j + 1, 2j + 8 and 2j + 9, and token i or
-// tokens 2j and 2j + 1, where i = lane / 4 and j = lane % 4.
+// The weights fit in 16 bits exactly, even times their block's scale. The inputs are split in two halves, the rounded value
+// and what rounding lost, so nothing that matters is lost. A lane holds rows i and i + 8, columns 2j, 2j + 1, 2j + 8 and
+// 2j + 9, and token i or tokens 2j and 2j + 1, where i = lane / 4 and j = lane % 4.
 
 struct Halves { uint2 value, lost; };       // a lane's share of 8 tokens x 16 columns
+
+// What rounding lost is multiplied by this, to keep small numbers in range. It is as large as it can be: a scaled input is
+// below 2^15, so rounding it loses at most 8, and the weights stay below 28. After BATCH tiles, which are 64 columns, the
+// 16-bit sums are at most 64 * 8 * LOST * 28 = 57,344, and they can hold 65,504.
+constexpr float LOST = 4;
 
 FN void multiply(float4 &sum, const uint4 &w, const uint2 &x) {
     asm("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
         : "+f"(sum.x), "+f"(sum.y), "+f"(sum.z), "+f"(sum.w) : "r"(w.x), "r"(w.y), "r"(w.z), "r"(w.w), "r"(x.x), "r"(x.y));
+}
+// The same, but it adds up in 16 bits, which takes half as long. That is good enough for what rounding lost.
+FN void multiply(uint2 &sum, const uint4 &w, const uint2 &x) {
+    asm("mma.sync.aligned.m16n8k16.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3,%4,%5}, {%6,%7}, {%0,%1};"
+        : "+r"(sum.x), "+r"(sum.y) : "r"(w.x), "r"(w.y), "r"(w.z), "r"(w.w), "r"(x.x), "r"(x.y));
+}
+FN float2 widen(uint32_t v) { return __half22float2(*(const __half2 *)&v); }
+FN uint32_t times(uint32_t a, uint32_t b) {
+    const __half2 v = __hmul2(*(const __half2 *)&a, *(const __half2 *)&b);
+    return *(const uint32_t *)&v;
 }
 
 // Splits the inputs. A block takes 8 tokens. Each token is first scaled by a power of two that puts its largest value
@@ -284,7 +299,7 @@ FN void split(const Op &op, int tokens, float *shared) {
                 const float a0 = real ? x[b * 16 + k * 8 + j * 2] * scale : 0, a1 = real ? x[b * 16 + k * 8 + j * 2 + 1] * scale : 0;
                 v[k] = __floats2half2_rn(a0, a1);
                 const float2 back = __half22float2(v[k]);
-                l[k] = __floats2half2_rn(a0 - back.x, a1 - back.y);
+                l[k] = __floats2half2_rn((a0 - back.x) * LOST, (a1 - back.y) * LOST);
             }
             out[b * 32 + lane()] = {{*(uint32_t *)&v[0], *(uint32_t *)&v[1]}, {*(uint32_t *)&l[0], *(uint32_t *)&l[1]}};
         }
@@ -294,36 +309,40 @@ FN void split(const Op &op, int tokens, float *shared) {
 
 // How a lane loads its 2 x 4 weights of a 16 x 16 tile, and unpacks them into 16-bit floats, again by moving their bits.
 // `row` and row + 8 are its rows. There are two versions: for matrices stored by row, and by column.
+// `size` makes two copies of a block's scale, as a power of two that is right for 16 bits, and `post` corrects for it.
+// FP8 scales are measured from the largest one, `top`. Nothing is lost if none is more than 2^11 times smaller.
 struct Nvfp4Tile {
-    static constexpr float POST = 0x1p14f;
+    FN static float post(const Op &op) { return 0x1p7f * op.scale; }
+    FN static uint32_t size(const Op &op, uint32_t b) { return times(b * 0x00800080u, 0x78007800u); }
     FN static uint32_t two(uint32_t b) { return (b & 7) << 9 | (b & 8) << 12 | (b & 0x70) << 21 | (b & 0x80) << 24; }
     FN static uint4 load(const Op &op, int row, int b, int j) {
         const uint2 *q = (const uint2 *)op.w + size_t(row) * (op.cols / 16) + b, u = q[0], v = q[8 * (op.cols / 16)];
         return {u.x >> j * 8, v.x >> j * 8, u.y >> j * 8, v.y >> j * 8};
     }
     FN static uint4 unpack(uint4 q) { return {two(q.x), two(q.y), two(q.z), two(q.w)}; }
-    FN static float2 scales(const Op &op, int row, int b) {
+    FN static uint2 scales(const Op &op, int row, int b) {
         const uint8_t *s = (const uint8_t *)op.s + size_t(row) * (op.cols / 16) + b;
-        return {Nvfp4::size(s[0]), Nvfp4::size(s[8 * (op.cols / 16)])};
+        return {s[0], s[8 * (op.cols / 16)]};
     }
 };
 struct Mxfp8Tile {
-    static constexpr float POST = 0x1p8f;
+    FN static float post(const Op &op) { return ldexpf(1, op.top - 123); }
+    FN static uint32_t size(const Op &op, uint32_t b) { return (b + 19 - op.top) * 0x04000400u; }
     FN static uint32_t two(uint32_t b) { return (b & 0x7f) << 7 | (b & 0x80) << 8 | (b & 0x7f00) << 15 | (b & 0x8000) << 16; }
     FN static uint4 load(const Op &op, int row, int b, int j) {
         const uint16_t *q = (const uint16_t *)op.w + size_t(row) * (op.cols / 2) + b * 8 + j, *v = q + 8 * (op.cols / 2);
         return {q[0], v[0], q[4], v[4]};
     }
     FN static uint4 unpack(uint4 q) { return {two(q.x), two(q.y), two(q.z), two(q.w)}; }
-    FN static float2 scales(const Op &op, int row, int b) {
+    FN static uint2 scales(const Op &op, int row, int b) {
         const uint8_t *s = (const uint8_t *)op.s + size_t(row) * (op.cols / 32) + b / 2;
-        return {Mxfp8::size(s[0]), Mxfp8::size(s[8 * (op.cols / 32)])};
+        return {s[0], s[8 * (op.cols / 32)]};
     }
 };
 // By column, one read holds both rows of a column.
-template <typename F> FN float2 turned_scales(const Op &op, int row, int b) {
+template <typename F> FN uint2 turned_scales(const Op &op, int row, int b) {
     const uint32_t s = ((const uint16_t *)op.s)[size_t(b * 16 / F::SHARE) * (op.rows / 2) + row / 16 * 8 + row % 16];
-    return {F::size(s & 255), F::size(s >> 8)};
+    return {s & 255, s >> 8};
 }
 template <typename T> FN uint4 turned_load(const Op &op, int row, int b, int j) {
     const T *q = (const T *)op.w + size_t(b * 16 + j * 2) * (op.rows / 2) + row / 16 * 8 + row % 16;
@@ -332,12 +351,12 @@ template <typename T> FN uint4 turned_load(const Op &op, int row, int b, int j) 
 struct Nvfp4Turned : Nvfp4Tile {
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint8_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { return {two((q.x & 15) | q.y << 4), two(q.x >> 4 | (q.y & 240)), two((q.z & 15) | q.w << 4), two(q.z >> 4 | (q.w & 240))}; }
-    FN static float2 scales(const Op &op, int row, int b) { return turned_scales<Nvfp4>(op, row, b); }
+    FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Nvfp4>(op, row, b); }
 };
 struct Mxfp8Turned : Mxfp8Tile {
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint16_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { return {two((q.x & 255) | q.y << 8), two(q.x >> 8 | (q.y & 0xff00)), two((q.z & 255) | q.w << 8), two(q.z >> 8 | (q.w & 0xff00))}; }
-    FN static float2 scales(const Op &op, int row, int b) { return turned_scales<Mxfp8>(op, row, b); }
+    FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Mxfp8>(op, row, b); }
 };
 
 // A warp takes 16 rows and 8 * GROUPS tokens. It asks for BATCH tiles before it computes, because it would otherwise spend
@@ -346,7 +365,7 @@ struct Mxfp8Turned : Mxfp8Tile {
 // wait for each other every STEP tiles. Otherwise they drift apart, and a large matrix can take 1.5 times as long.
 // It is compiled as a function of its own. Inside the big kernel, any change elsewhere could make it a third slower.
 template <typename F> __device__ __noinline__ void tiles(const Op &op, int tokens) {
-    enum { GROUPS = 4, BATCH = 4, STEP = 64 };
+    enum { GROUPS = 4, BATCH = 4, STEP = 128 };
     const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
     const Halves *x = (const Halves *)op.halves;
     const float *undo = (const float *)(x + size_t(CHUNK / 8) * (op.cols / 16) * 32);
@@ -362,28 +381,32 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
             if (b % STEP == 0) __syncthreads();
             if (idle) continue;
             uint4 q[BATCH];
-            float2 s[BATCH];
+            uint2 s[BATCH];
             Halves h[BATCH][GROUPS];
             UNROLL for (int k = 0; k < BATCH; k++) {
                 q[k] = F::load(op, row, b + k, j);
                 s[k] = F::scales(op, row, b + k);
                 UNROLL for (int g = 0; g < GROUPS; g++) h[k][g] = x[(size_t(group + g) * (op.cols / 16) + b + k) * 32 + lane()];
             }
+            uint2 low[GROUPS];
+            UNROLL for (int g = 0; g < GROUPS; g++) low[g] = {0, 0};
             UNROLL for (int k = 0; k < BATCH; k++) {
-                const uint4 w = F::unpack(q[k]);
-                UNROLL for (int g = 0; g < GROUPS; g++) {
-                    float4 sum = {0, 0, 0, 0};
-                    multiply(sum, w, h[k][g].lost);
-                    multiply(sum, w, h[k][g].value);
-                    acc[g] = {acc[g].x + sum.x * s[k].x, acc[g].y + sum.y * s[k].x, acc[g].z + sum.z * s[k].y, acc[g].w + sum.w * s[k].y};
-                }
+                const uint4 v = F::unpack(q[k]);
+                const uint32_t top = F::size(op, s[k].x), bottom = F::size(op, s[k].y);
+                const uint4 w = {times(v.x, top), times(v.y, bottom), times(v.z, top), times(v.w, bottom)};
+                UNROLL for (int g = 0; g < GROUPS; g++) multiply(low[g], w, h[k][g].lost);
+                UNROLL for (int g = 0; g < GROUPS; g++) multiply(acc[g], w, h[k][g].value);
+            }
+            UNROLL for (int g = 0; g < GROUPS; g++) {
+                const float2 a = widen(low[g].x), b = widen(low[g].y);
+                acc[g] = {acc[g].x + a.x * (1 / LOST), acc[g].y + a.y * (1 / LOST), acc[g].z + b.x * (1 / LOST), acc[g].w + b.y * (1 / LOST)};
             }
         }
         UNROLL for (int g = 0; g < GROUPS; g++)
             UNROLL for (int k = 0; k < 4; k++) {
                 const int token = (group + g) * 8 + j * 2 + k % 2, r = row + k / 2 * 8;
                 if (token >= tokens || idle) continue;
-                const float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * (F::POST * op.scale) * undo[token];
+                const float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * F::post(op) * undo[token];
                 finish(op, o, r, token * op.out_stride + r);
             }
     }

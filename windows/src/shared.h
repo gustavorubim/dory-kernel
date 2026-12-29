@@ -39,6 +39,7 @@ struct Op {
     bool scoring;           // works on the scored tokens only, not on all of them
     int rows, cols, in_stride, out_stride;
     float scale;            // NVFP4's scale for the whole matrix
+    int top;                // FP8's largest block scale
     const void *w, *s;      // weights and their block scales
     const float *in, *in2, *in3;
     const float *mul, *add, *mix;
