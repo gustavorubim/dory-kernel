@@ -26,3 +26,32 @@
 
 **Prediction:** on the judge's prompts my test gives prefill x1.195. By the score formula that is +4.6%, or about +4.7% with the memory. That is just under the 5.3% needed, so it could go either way.
 
+## Attempt 1
+
+**Verdict:** reject · +5.2% score, won 5 of 5 rounds, needed +5.3% (on mains power) · prefill 174 → 208 tok/s, memory 3.02 → 2.95 GB, answers identical
+
+Memory fell by more than the 6 MB I can explain. I don't know why yet.
+
+## Attempt 2
+
+Running the same code again and hoping for a luckier number would prove nothing, so I looked for a real improvement first.
+
+**The question:** why was 32 x 32 three times *slower* than 32 x 16? I had assumed it ran out of registers. But its totals need only 32 numbers per lane, which should fit.
+
+**The answer:** the compiler. When a kernel holds many matrices it stops unrolling the loops over them, and the arrays then have to live in memory. Asking for unrolling explicitly fixes it:
+
+| Tokens x rows, columns | Compiler's choice | Forced unrolling |
+|---|---|---|
+| 16 x 32, 128 | 8.38 | 6.73 |
+| 32 x 16, 128 (attempt 1) | 7.04 | 7.02 |
+| **32 x 32, 64** | 23.46 | **6.42** |
+| 32 x 32, 128 | 28.21 | 6.40 |
+| 64 x 16, 128 | 43.29 | 7.01 |
+| 64 x 32, 128 | not run | 6.94 |
+
+So most of the first table above measured the compiler, not the hardware. The tile goes back to 32 rows x 64 columns, as on `main`; each SIMD group now takes 32 tokens instead of 16, and the loops are unrolled.
+
+**Why it is faster:** the main cost left is reading the inputs. Taking them away from attempt 1's shape makes it 21% faster, close to the GPU's peak rate. With 32 rows per step instead of 16, each input is read half as often.
+
+**Prediction:** my test on the judge's prompts gives prefill x1.28. With a little memory saved, about +6.5% to +7.5%, so a merge.
+

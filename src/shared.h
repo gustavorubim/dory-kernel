@@ -22,8 +22,8 @@ enum : uint {
     RING = 8,            // past convolution inputs kept: the 3 it needs, plus room for DRAFT unconfirmed ones
     SKIP_ROWS = 256,     // the zero-skipping kernel: rows per threadgroup, and SIMD groups sharing the columns
     SKIP_GROUPS = 32,
-    TILE_ROWS = 16,      // the prompt kernel's tile of weights
-    TILE_COLS = 128,
+    TILE_ROWS = 32,      // the prompt kernel's tile of weights
+    TILE_COLS = 64,
     TILE_TOKENS = 32,    // tokens per SIMD group in that kernel
 };
 
