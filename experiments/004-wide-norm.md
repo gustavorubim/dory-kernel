@@ -14,6 +14,6 @@
 
 **Verdict:** merge · +7.8% score, won 5 of 5 rounds · decode 20.6 → 21.5 tok/s in the medians, and more in the round-by-round comparison (the machine warms up during a session, which lowers both engines' later rounds). An unofficial alternating test gave +6.9%.
 
-**Was the prediction right?** The time per norm was (27 µs down to a few), but the gain is about twice the predicted 3%. The 27 µs came from repeating the norm back to back. In the real stream each norm also leaves the other nine GPU cores with nothing to do, and restarting them costs extra.
+**Was the prediction right?** The time per norm was (27 µs down to a few), but the gain is about twice the predicted 3%. The 27 µs came from repeating the norm back to back. My best explanation, not measured: in the real stream each norm also leaves the other nine GPU cores with nothing to do, and restarting them costs extra.
 
 **Learned:** a kernel's cost is not only its own work. A small kernel that everything else waits for, running on one core, stalls the whole GPU. Look for serial bottlenecks before optimising arithmetic.

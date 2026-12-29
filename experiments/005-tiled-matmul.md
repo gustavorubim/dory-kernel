@@ -21,3 +21,13 @@ Half precision is not faster and is less exact, so it stays float.
 
 **Prediction:** reading a token takes about 4.8 billion multiply-adds. At 1.1 trillion per second that is 4.4 ms, plus the recurrent and attention kernels. Prefill should go from 87 to 180-200 tok/s, about 2.2x. That is above the 1.3x "suspicious" line, but the microbenchmark explains it. Decode should not change.
 
+## Result
+
+**Verdict:** merge · +14.1% score, won 5 of 5 rounds (on battery) · prefill 75 → 136 tok/s (1.8x), decode unchanged
+
+**Was the prediction right?** The direction was, but 1.8x is short of the predicted 2.2x. Timing the kernels inside the real stream explains part of it: the kernels that are not matrix multiplies take about 300 ms of a 1,840 ms chunk, and I had not counted them. Attention alone is 172 ms. The matrix kernel itself also runs at roughly 800 billion multiply-adds per second in the engine, against 1,100 in the microbenchmark.
+
+**Learned:**
+- Reading a prompt and generating are different problems. One is limited by arithmetic, the other by memory, so they need different kernels for the same matrix.
+- Half precision was not faster here, and it was less exact. Measure before trading accuracy for speed.
+- The first float version of the microbenchmark wrote past its threadgroup memory. It ran at full speed and returned nonsense, so every benchmark needs a correctness check next to its speed.
