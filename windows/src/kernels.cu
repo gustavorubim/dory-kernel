@@ -499,46 +499,53 @@ template <int AHEAD> FN void convolve(const Op &op, const Pass &p) {
     });
 }
 
-// The recurrent state, 96 heads of 32 x 64. A warp takes 4 rows of a head, and 8 lanes share the 64 columns of each.
-FN void gdp(const Op &op, const Pass &p) {
-    enum { PER_HEAD = VDIM / 4 };
+// The recurrent state, 96 heads of 32 x 64. A warp takes 4 rows of a head, and 8 lanes share the 64 columns of each. With half
+// as many warps, each takes 8 rows, because the steps depend on each other: a second turn would take as long as the first.
+template <int NT> FN void gdp(const Op &op, const Pass &p) {
+    enum { SETS = 1024 / threads<NT>, PER_HEAD = VDIM / 4 / SETS };
     share(VHEADS * PER_HEAD, [&](int i) {
-        const int head = i / PER_HEAD, row = i % PER_HEAD * 4 + lane() / 8, part = lane() % 8, khead = head / (VHEADS / KHEADS);
+        const int head = i / PER_HEAD, row = i % PER_HEAD * 4 * SETS + lane() / 8, part = lane() % 8, khead = head / (VHEADS / KHEADS);
         float *state = (float *)op.state + (head * VDIM + row) * KDIM + part * 8;
         const float bias = op.add[head], rate = op.mul[head];
-        float S[8];
-        UNROLL for (int j = 0; j < 8; j++) S[j] = state[j];
-        // Takes in token t of x, and returns what the state then answers to its query.
+        float S[SETS][8];
+        UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) S[n][j] = state[n * 4 * KDIM + j];
+        // Takes in token t of x. What the state then answers to its query ends up in have.
+        float have[SETS];
         auto step = [&](const float *x, const float *decays, const float *opens, int t) {
             x += t * CONV;
             const float *key = x + 9216 + khead * KDIM + part * 8;
-            float k[STEPS + 1][8], v[STEPS], open[STEPS];       // the last key is the query
+            float k[STEPS + 1][8], v[SETS][STEPS], open[STEPS];       // the last key is the query
             UNROLL for (int m = 0; m <= STEPS; m++)
                 UNROLL for (int j = 0; j < 8; j++) k[m][j] = key[m * KHEADS * KDIM + j];
-            UNROLL for (int m = 0; m < STEPS; m++) { v[m] = x[m * WIDTH + head * VDIM + row]; open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
+            UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int m = 0; m < STEPS; m++) v[n][m] = x[m * WIDTH + head * VDIM + row + n * 4];
+            UNROLL for (int m = 0; m < STEPS; m++) { open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
             const float z = decays[t * VHEADS + head] + bias;
             const float decay = expf(-rate * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
-            UNROLL for (int j = 0; j < 8; j++) S[j] *= decay;
-            // Returns S . k / |k|, and leaves 1 / |k| in inv.
+            UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) S[n][j] *= decay;
+            // have = S . k / |k|, and inv = 1 / |k|.
             float inv;
             auto along = [&](const float *k) {
-                float kk = 0, sk = 0;
-                UNROLL for (int j = 0; j < 8; j++) { kk += k[j] * k[j]; sk += S[j] * k[j]; }
+                float kk = 0, sk[SETS] = {};
+                UNROLL for (int j = 0; j < 8; j++) { kk += k[j] * k[j]; UNROLL for (int n = 0; n < SETS; n++) sk[n] += S[n][j] * k[j]; }
                 inv = rsqrtf(sum_lanes(kk, 8) + 1e-6f);
-                return sum_lanes(sk, 8) * inv;
+                UNROLL for (int n = 0; n < SETS; n++) have[n] = sum_lanes(sk[n], 8) * inv;
             };
             UNROLL for (int m = 0; m < STEPS; m++) {
-                const float have = along(k[m]), step = (v[m] - have) * inv * sigmoid(open[m]);
-                UNROLL for (int j = 0; j < 8; j++) S[j] += step * k[m][j];
+                along(k[m]);
+                const float gate = sigmoid(open[m]);
+                UNROLL for (int n = 0; n < SETS; n++) {
+                    const float step = (v[n][m] - have[n]) * inv * gate;
+                    UNROLL for (int j = 0; j < 8; j++) S[n][j] += step * k[m][j];
+                }
             }
-            return along(k[STEPS]) * 0.125f;
+            along(k[STEPS]);
         };
         const float *kept = (const float *)op.kept;
         for (int t = 1; t <= p.replayed; t++) step(kept, kept + FEW * CONV, kept + FEW * (CONV + VHEADS), t);
         for (int t = 0; t < p.tokens; t++) {
-            const float o = step(op.in, op.in2, op.in3, t);
-            if (part == 0) ((float *)op.out)[t * WIDTH + head * VDIM + row] = o;
-            if (t + 1 == p.stored) UNROLL for (int j = 0; j < 8; j++) state[j] = S[j];
+            step(op.in, op.in2, op.in3, t);
+            if (part == 0) UNROLL for (int n = 0; n < SETS; n++) ((float *)op.out)[t * WIDTH + head * VDIM + row + n * 4] = have[n] * 0.125f;
+            if (t + 1 == p.stored) UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) state[n * 4 * KDIM + j] = S[n][j];
         }
     });
 }
@@ -1119,7 +1126,7 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
         case UPDATE: update(op, tokens); break;
         case CONVOLVE: convolve<NT == CHUNK ? 16 : 1>(op, p); break;
         case RELATE: if constexpr (NT == CHUNK) relate(op, p); break;
-        case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp(op, p); break;
+        case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp<NT>(op, p); break;
         case GATE: gate(op, tokens); break;
         case KV_STORE: kv_store(op, p); break;
         case ATTENTION: if constexpr (NT == CHUNK) attention_many(op, p, shared); else attention(op, p, shared); break;
