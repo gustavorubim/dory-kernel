@@ -1,0 +1,299 @@
+diff -ru a/windows/src/dory.cpp b/windows/src/dory.cpp
+--- a/windows/src/dory.cpp	2026-12-29 14:30:11.523291100 -0500
++++ b/windows/src/dory.cpp	2026-12-29 14:30:11.677338800 -0500
+@@ -455,12 +455,12 @@
+                 mat(l.z, h, WIDTH, z, WIDTH);
+             });
+             Op &conv = add(CONVOLVE, nullptr, mixed);
+-            conv.w = l.conv; conv.state = zeroed(RING * CONV);
++            conv.w = l.conv; conv.state = zeroed(size_t(TEXTS) * RING * CONV);
+             Op &r = add(RELATE, mixed, related);
+             r.in2 = ga; r.in3 = gb; r.mul = l.rate; r.add = l.bias;
+             Op &g = add(GDP, mixed, o);
+             g.halves = related;
+-            g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(VHEADS * VDIM * KDIM);
++            g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(size_t(TEXTS) * VHEADS * VDIM * KDIM);
+             float *kept = gpu.floats(FEW * (CONV + VHEADS + STEPS * VHEADS));
+             g.kept = kept;
+             together([&] {
+@@ -488,7 +488,9 @@
+ 
+     void mark(const std::string &name, float *result) { marks.push_back({name, {int(ops.size()), result}}); }
+ 
++    float *shown;
+     void record() {
++        shown = gpu.floats(2 * TEXTS * WIDTH);
+         const std::string seam = "model.loop_seam.";
+         add(EMBED, (const float *)embedded, hin);
+         mark("embed", hin);
+@@ -521,8 +523,8 @@
+         }
+         const float *ones = gpu.upload(Vec(WIDTH, 1));
+         auto show = [&](int depth) {        // to the guesser
+-            Op &op = add(NORM, state, rows + depth * SCORED * WIDTH);
+-            op.mul = ones; op.scoring = true;
++            Op &op = add(NORM, state, shown + (depth - 1) * TEXTS * WIDTH);
++            op.mul = ones;
+         };
+         show(1);
+         for (int i = kInput + kLoop; i < kLayers; i++) {
+@@ -706,6 +708,100 @@
+         }
+     }
+ 
++    // Answers many prompts at once and writes the tokens and hidden states of each text:
++    // OUT.tokens: per text, int32 length, prompt length, tokens. OUT.states: per token, 3 x WIDTH signed bytes in units of OUT.scale.
++    void answer_all(const std::string &in, const std::string &out, int longest, double seconds) {
++        std::vector<std::vector<int>> prompts;
++        FILE *f = fopen(in.c_str(), "rb");
++        for (int n; fread(&n, 4, 1, f) == 1;) { prompts.emplace_back(n); fread(prompts.back().data(), 4, n, f); }
++        fclose(f);
++        FILE *ft = create(out + ".tokens"), *fs = create(out + ".states");
++        struct Text { std::vector<int> ids; int prompt = 0, at = 0; std::vector<signed char> h; bool on = false; int most = 0; };
++        std::vector<Text> texts(TEXTS);
++        size_t next = 0, words_made = 0, kept = 0;
++        char *cache;
++        check(cudaMalloc(&cache, block * TEXTS * EACH_TEXT));
++        check(cudaMemset(cache, 0, block * TEXTS * EACH_TEXT));
++        for (auto [p, size] : states) check(cudaMemset(p, 0, size));
++        std::vector<float> h(size_t(DEPTHS) * TEXTS * WIDTH), scale(DEPTHS * WIDTH), square(DEPTHS * WIDTH);
++        int steps = 0;
++        const auto begun = std::chrono::steady_clock::now();
++        auto spent = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count(); };
++        double took[3] = {};
++        took[0] -= spent();
++        for (;; steps++) {
++            const bool late = spent() > seconds;
++            Pass p{TEXTS};
++            p.past[0] = cache; p.block = block;
++            bool any = false;
++            for (int t = 0; t < TEXTS; t++) {
++                Text &x = texts[t];
++                if (!x.on && next < prompts.size() && !late) {
++                    x = Text{prompts[next], int(prompts[next].size()), 0, {}, true, next % 3 ? 170 : longest};
++                    next++;
++                    for (auto [q, size] : states) check(cudaMemsetAsync((char *)q + size / TEXTS * t, 0, size / TEXTS));
++                }
++                any |= x.on;
++                p.where[t] = short(x.on ? x.at : 0);
++                memcpy(embedded + size_t(t) * WIDTH, words + size_t(x.on ? x.ids[x.at] : 0) * WIDTH, WIDTH * 2);
++            }
++            if (!any) break;
++            took[0] += spent(); took[1] -= spent();
++            launch(on_gpu, ops.data(), 0, body, p, true);
++            took[1] += spent(); took[2] -= spent();
++            check(cudaMemcpy(h.data() + TEXTS * WIDTH, shown, 2 * TEXTS * WIDTH * 4, cudaMemcpyDeviceToHost));
++            for (int g = 0; g < TEXTS; g += SCORED) {
++                Pass q{SCORED};
++                q.score_from = g; q.scored = SCORED;
++                launch(on_gpu, ops.data(), body, end, q, true, true);
++                memcpy(h.data() + g * WIDTH, seen, SCORED * WIDTH * 4);
++                for (int i = 0; i < SCORED; i++) {
++                    Text &x = texts[g + i];
++                    if (x.on && x.at + 1 == int(x.ids.size())) { x.ids.push_back(best(i)); words_made++; }
++                }
++            }
++            took[2] += spent(); took[0] -= spent();
++            if (steps < 40) {       // the usual size of each number
++                for (int d = 0; d < DEPTHS; d++) for (int t = 0; t < TEXTS; t++) for (int c = 0; c < WIDTH; c++) { const float v = h[(size_t(d) * TEXTS + t) * WIDTH + c]; square[d * WIDTH + c] += v * v; }
++                if (steps == 39) {
++                    for (int c = 0; c < DEPTHS * WIDTH; c++) scale[c] = (sqrtf(square[c] / (40 * TEXTS)) + 1e-6f) / 16;
++                    FILE *fc = create(out + ".scale"); fwrite(scale.data(), 4, scale.size(), fc); fclose(fc);
++                    for (Text &x : texts) if (x.on) { x = Text{prompts[&x - texts.data()], int(prompts[&x - texts.data()].size()), 0, {}, true, x.most}; }     // start these again
++                    for (auto [q, size] : states) check(cudaMemset(q, 0, size));
++                    next = TEXTS;
++                }
++                else for (Text &x : texts) if (x.on) x.at++;
++                continue;
++            }
++            for (int t = 0; t < TEXTS; t++) {
++                Text &x = texts[t];
++                if (!x.on) continue;
++                const size_t from = x.h.size();
++                x.h.resize(from + DEPTHS * WIDTH);
++                for (int d = 0; d < DEPTHS; d++) {
++                    const float *v = &h[(size_t(d) * TEXTS + t) * WIDTH], *s = &scale[d * WIDTH];
++                    signed char *to = &x.h[from + d * WIDTH];
++                    for (int c = 0; c < WIDTH; c++) to[c] = (signed char)(std::max(-127.f, std::min(127.f, v[c] / s[c])) + 128.5f - 128);
++                }
++                x.at++;
++                if (x.at - x.prompt >= x.most || x.at >= PAST * EACH_TEXT || (x.at >= x.prompt && x.ids[x.at] == 11)) {
++                    const int head[2] = {x.at + 1, x.prompt};
++                    fwrite(head, 4, 2, ft); fwrite(x.ids.data(), 4, x.at + 1, ft);
++                    fwrite(x.h.data(), 1, x.h.size(), fs);
++                    kept += x.at;
++                    x.on = false;
++                }
++            }
++            if (steps % 200 == 0) {
++                fprintf(stderr, "%5.0f s, step %d, prompt %zu of %zu, %zu words made, %.0f a second, %zu kept\n", spent(), steps, next, prompts.size(), words_made, words_made / spent(), kept);
++                fprintf(stderr, "        model %.1f ms, words %.1f ms, the rest %.1f ms\n", took[1] / (steps + 1) * 1e3, took[2] / (steps + 1) * 1e3, (spent() + took[0]) / (steps + 1) * 1e3);
++                fflush(ft); fflush(fs);
++            }
++        }
++        fclose(ft); fclose(fs);
++        fprintf(stderr, "%zu words made in %.0f s, %zu kept\n", words_made, spent(), kept);
++    }
++
+     // Chat is opt-in; the fixed-count benchmark instantiation has no timers or stop checks.
+     template<bool Chat = false>
+     void generate(const std::vector<int> &prompt, int n, const std::vector<int> &stop_ids = {}) {
+@@ -848,6 +944,7 @@
+     check(cudaSetDeviceFlags(cudaDeviceScheduleSpin));
+     check(cudaDeviceSetLimit(cudaLimitStackSize, 0));   // CUDA would reserve 1 KB for each of 94,208 threads. It adds what a kernel needs
+     Engine engine(opt["--model"], std::stoi(opt["--loops"]), std::stoi(opt["--ctx"]));
++    if (opt.count("--prompts")) { engine.answer_all(opt["--prompts"], opt["--out"], std::stoi(opt["--longest"]), std::stod(opt["--seconds"])); return 0; }
+     const bool chat = opt["--chat"] == "1";
+     puts(chat ? "{\"ready\": true, \"chat_v1\": true}" : "{\"ready\": true}");
+     fflush(stdout);
+diff -ru a/windows/src/kernels.cu b/windows/src/kernels.cu
+--- a/windows/src/kernels.cu	2026-12-29 14:30:11.484714700 -0500
++++ b/windows/src/kernels.cu	2026-12-29 14:30:11.641159900 -0500
+@@ -974,6 +974,109 @@
+     __syncthreads();
+ }
+ 
++// ---------- a batch: every token belongs to another text ----------
++FN void convolve_batch(const Op &op, const Pass &p) {
++    share(p.tokens * CONV / 32, [&](int i) {
++        const int t = i / (CONV / 32), c = i % (CONV / 32) * 32 + lane(), pos = p.where[t];
++        float *x = (float *)op.out + t * CONV + c, *hist = (float *)op.state + size_t(t) * RING * CONV + c;
++        const float a = hist[(pos + RING - 3) % RING * CONV], b = hist[(pos + RING - 2) % RING * CONV], d = hist[(pos + RING - 1) % RING * CONV];
++        const float4 k = ((const float4 *)op.w)[c];
++        const float now = *x, y = k.x * a + k.y * b + k.z * d + k.w * now;
++        *x = y * sigmoid(y);
++        hist[pos % RING * CONV] = now;
++    });
++}
++FN void kv_store_batch(const Op &op, const Pass &p) {
++    share(p.tokens * KVHEADS * HDIM / 32, [&](int i) {
++        const int c = i % (KVHEADS * HDIM / 32) * 32 + lane(), t = i / (KVHEADS * HDIM / 32), at = p.where[t];
++        ((__half *)(p.past[0] + (t * EACH_TEXT + at / PAST) * p.block + op.keys))[(c / HDIM * PAST + at % PAST) * HDIM + c % HDIM] = __float2half(op.in[t * KVHEADS * HDIM + c]);
++    });
++}
++
++FN void gdp_batch(const Op &op, const Pass &p) {
++    enum { PER_HEAD = VDIM / 4 };
++    share(p.tokens * VHEADS * PER_HEAD, [&](int i) {
++        const int text = i / (VHEADS * PER_HEAD); i %= VHEADS * PER_HEAD;
++        const int head = i / PER_HEAD, row = i % PER_HEAD * 4 + lane() / 8, part = lane() % 8, khead = head / (VHEADS / KHEADS);
++        float *state = (float *)op.state + size_t(text) * VHEADS * VDIM * KDIM + (head * VDIM + row) * KDIM + part * 8;
++        const float bias = op.add[head], rate = op.mul[head];
++        float S[8];
++        UNROLL for (int j = 0; j < 8; j++) S[j] = state[j];
++        // Takes in token t of x, and returns what the state then answers to its query.
++        auto step = [&](const float *x, const float *decays, const float *opens, int t) {
++            x += t * CONV;
++            const float *key = x + 9216 + khead * KDIM + part * 8;
++            float k[STEPS + 1][8], v[STEPS], open[STEPS];       // the last key is the query
++            UNROLL for (int m = 0; m <= STEPS; m++)
++                UNROLL for (int j = 0; j < 8; j++) k[m][j] = key[m * KHEADS * KDIM + j];
++            UNROLL for (int m = 0; m < STEPS; m++) { v[m] = x[m * WIDTH + head * VDIM + row]; open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
++            const float z = decays[t * VHEADS + head] + bias;
++            const float decay = expf(-rate * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
++            UNROLL for (int j = 0; j < 8; j++) S[j] *= decay;
++            // Returns S . k / |k|, and leaves 1 / |k| in inv.
++            float inv;
++            auto along = [&](const float *k) {
++                float kk = 0, sk = 0;
++                UNROLL for (int j = 0; j < 8; j++) { kk += k[j] * k[j]; sk += S[j] * k[j]; }
++                inv = rsqrtf(sum_lanes(kk, 8) + 1e-6f);
++                return sum_lanes(sk, 8) * inv;
++            };
++            UNROLL for (int m = 0; m < STEPS; m++) {
++                const float have = along(k[m]), step = (v[m] - have) * inv * sigmoid(open[m]);
++                UNROLL for (int j = 0; j < 8; j++) S[j] += step * k[m][j];
++            }
++            return along(k[STEPS]) * 0.125f;
++        };
++        const float o = step(op.in, op.in2, op.in3, text);
++        if (part == 0) ((float *)op.out)[text * WIDTH + head * VDIM + row] = o;
++        UNROLL for (int j = 0; j < 8; j++) state[j] = S[j];
++    });
++}
++
++FN void attention_batch(const Op &op, const Pass &p, float *shared) {
++    float4 *part = (float4 *)shared;
++    float2 *stat = (float2 *)(part + blockDim.x);
++    auto half4 = [](const void *at) { const ushort4 v = *(const ushort4 *)at;
++        return float4{__half2float(*(__half *)&v.x), __half2float(*(__half *)&v.y), __half2float(*(__half *)&v.z), __half2float(*(__half *)&v.w)}; };
++    for (int i = blockIdx.x; i < p.tokens * QHEADS; i += gridDim.x) {
++        const int token = i / QHEADS, head = i % QHEADS, n = p.where[token] + 1, at = (token * QHEADS + head) * 32 + lane();
++        float4 q = ((const float4 *)op.in)[at];
++        const float s = 1 / sqrtf(HDIM);
++        q = {q.x * s, q.y * s, q.z * s, q.w * s};
++        float4 acc = {};
++        float top = -1e30f, sum = 0;
++        for (int from = 0; from < n; from += PAST) {
++            const ushort4 *block = (const ushort4 *)(p.past[0] + (token * EACH_TEXT + from / PAST) * p.block) + head / (QHEADS / KVHEADS) * PAST * 32 + lane();
++            const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
++            for (int j = warp(); j < PAST && from + j < n; j += warps()) {
++                const float4 k = half4(kc + j * 32), v = half4(vc + j * 32);
++                const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
++                const float keep = expf(top - new_top), e = expf(score - new_top);
++                sum = sum * keep + e;
++                acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
++                top = new_top;
++            }
++        }
++        __syncthreads();
++        part[threadIdx.x] = acc;
++        if (lane() == 0) stat[warp()] = {top, sum};
++        __syncthreads();
++        if (warp() == 0) {
++            for (int j = 0; j < warps(); j++) top = fmaxf(top, stat[j].x);
++            float4 total = {};
++            sum = 0;
++            for (int j = 0; j < warps(); j++) {
++                const float share = expf(stat[j].x - top);
++                const float4 a = part[j * 32 + lane()];
++                total = {total.x + a.x * share, total.y + a.y * share, total.z + a.z * share, total.w + a.w * share};
++                sum += stat[j].y * share;
++            }
++            ((float4 *)op.out)[at] = {total.x / sum, total.y / sum, total.z / sum, total.w / sum};
++        }
++        __syncthreads();
++    }
++}
++
+ // ---------- running a list of operations ----------
+ // One launch works through the whole list, because launching is slow on Windows. A block stays on every core, and after
+ // an operation that others depend on, the blocks wait for each other. All of them must be on the GPU at once, so there
+@@ -1039,12 +1142,12 @@
+             const int at = i * 32 + lane();
+             ((float *)op.out)[at] = op.in[at] + (op.in2 ? op.in2[at] : 0); }); break;
+         case UPDATE: update(op, tokens); break;
+-        case CONVOLVE: convolve<NT == CHUNK ? 16 : 1>(op, p); break;
+-        case RELATE: if constexpr (NT == CHUNK) relate(op, p); break;
+-        case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp(op, p); break;
++        case CONVOLVE: if constexpr (NT == CHUNK) convolve_batch(op, p); else convolve<1>(op, p); break;
++        case RELATE: break;
++        case GDP: if constexpr (NT == CHUNK) gdp_batch(op, p); else gdp(op, p); break;
+         case GATE: gate(op, tokens); break;
+-        case KV_STORE: kv_store(op, p); break;
+-        case ATTENTION: if constexpr (NT == CHUNK) attention_many(op, p, shared); else attention(op, p, shared); break;
++        case KV_STORE: if constexpr (NT == CHUNK) kv_store_batch(op, p); else kv_store(op, p); break;
++        case ATTENTION: if constexpr (NT == CHUNK) attention_batch(op, p, shared); else attention(op, p, shared); break;
+         case KEEP: keep(op, tokens); break;
+         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
+         }
+diff -ru a/windows/src/shared.h b/windows/src/shared.h
+--- a/windows/src/shared.h	2026-12-29 14:30:11.445043700 -0500
++++ b/windows/src/shared.h	2026-12-29 14:30:11.601362600 -0500
+@@ -25,6 +25,7 @@
+     DEPTHS = 3,          // hidden states that the guesser reads
+     GUESSES = 3,         // words that it guesses
+     RANK = 256,          // its width
++    TEXTS = 64, EACH_TEXT = 2,
+     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
+ };
+ 
+@@ -65,6 +66,8 @@
+     // known to be right. The next pass starts by replaying the guesses that were right too, from their kept inputs.
+     int replayed, stored;   // the number of tokens to replay, and after how many tokens to store the state
+     char *past[BLOCKS];     // the KV cache: a block for every PAST tokens, holding [layer][keys, values][head][token][HDIM]
++    short where[TEXTS];     // batch: the position in each text
++    size_t block;
+     long long *times;       // when profiling: a core's clock at the start and after each operation
+ };
+ 

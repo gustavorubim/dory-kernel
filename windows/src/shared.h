@@ -24,7 +24,8 @@ enum : int {
     BLOCKS = 32,         // most blocks
     DEPTHS = 3,          // hidden states that the guesser reads
     GUESSES = 3,         // words that it guesses
-    RANK = 256,          // its width
+    RANK = 512,          // its width
+    THOUGHTS = 2048,     // and the size of its hidden layer
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
@@ -74,20 +75,21 @@ struct Best { float score; int token; };
 // core that could reach the bar, with the highest score that each could have.
 struct Rivals { int count; float bar; Best word[15]; };
 
-// A tiny network that guesses the next words from the model's hidden states h. mac/src/train_guesser.py made its weights.
-//   a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)
-// and, to guess one word further:   a = A z + E[guess].
-// Its matrices hold 8-bit numbers with a scale per row and per column.
+// A small network that guesses the next words from the model's hidden states h. windows/guesser trained it.
+//   b = V h + E[last word]     z = b + D relu(C norm(b))^2     odds = softmax(U norm(z))
+// and, to guess one word further:   b = A norm(z) + E[guess].
+// Its matrices hold 8-bit numbers with a scale per row. V also has one per column. D is stored by column.
 struct Bytes8 { const signed char *q; const float *row, *col; };
 struct Odds { float top, sum; int row; };   // the best score, the sum of exp(score - top), and where the best one is
 struct Guesser {
     int vocab;              // it only knows the words that the model tends to use
     const int *row_of;      // the row of each token in E and U, or -1
-    const float *d;
-    Bytes8 V, E, U, A;
+    Bytes8 V, E, U, A, C, D;
     const float *hidden;    // [depth][token][WIDTH]
     const Best *best;       // [token][core]: the words that the model just chose
-    float *a;               // [token][RANK]
+    float *a;               // [token][RANK]: V h, or A norm(z)
+    float *part;            // [core][token][RANK]: what each core adds to z
+    float *z;               // [token][RANK]
     Odds *odds, *seen;      // [guess][token][core], and a copy that the CPU can read
 };
 

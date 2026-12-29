@@ -284,7 +284,7 @@ struct Engine {
         };
         int head[3];
         take(head, sizeof head);
-        if (head[0] != RANK || head[2] != DEPTHS * WIDTH) fail("unexpected guesser.bin");
+        if (head[0] != RANK || head[2] != THOUGHTS) fail("unexpected guesser.bin");
         const int n = guesser.vocab = head[1];
         take(edges, sizeof edges);
         take(chance, sizeof chance);
@@ -295,22 +295,24 @@ struct Engine {
         int *p = (int *)gpu.take(VOCAB * 4);
         check(cudaMemcpy(p, row.data(), VOCAB * 4, cudaMemcpyHostToDevice));
         guesser.row_of = p;
-        guesser.d = (const float *)load(RANK * 4);
-        auto matrix = [&](size_t rows, size_t cols) {
-            Bytes8 m;
+        auto matrix = [&](size_t rows, size_t cols, bool scale_cols = false) {
+            Bytes8 m = {};
             m.row = (const float *)load(rows * 4);
-            m.col = (const float *)load(cols * 4);
+            if (scale_cols) m.col = (const float *)load(cols * 4);
             m.q = (const signed char *)load(rows * cols);
             return m;
         };
-        guesser.V = matrix(RANK, DEPTHS * WIDTH);
+        guesser.V = matrix(RANK, DEPTHS * WIDTH, true);
         guesser.E = matrix(n, RANK);
         guesser.U = matrix(n, RANK);
         guesser.A = matrix(RANK, RANK);
+        guesser.C = matrix(THOUGHTS, RANK);
+        guesser.D = matrix(THOUGHTS, RANK);     // by column
         fclose(f);
         guesser.hidden = rows;
         guesser.best = (const Best *)gpu.take(SCORED * cores * sizeof(Best));
-        guesser.a = gpu.floats(SCORED * RANK);
+        guesser.a = gpu.floats(SCORED * RANK); guesser.z = gpu.floats(SCORED * RANK);
+        guesser.part = gpu.floats(size_t(cores) * SCORED * RANK);
         guesser.odds = (Odds *)gpu.take(GUESSES * SCORED * cores * sizeof(Odds));
         check(cudaMallocHost(&guesser.seen, GUESSES * SCORED * cores * sizeof(Odds)));
         guesser_on_gpu = (const Guesser *)gpu.take(sizeof guesser);
@@ -547,7 +549,7 @@ struct Engine {
             op.in2 = rows; op.kept = seen; op.state = (void *)guesser.best;
             guess(1);
         });
-        for (int i = 2; i <= GUESSES; i++) guess(i);
+        for (int i = 2; i <= 3 * GUESSES; i++) guess(i);
         end = int(ops.size());
         // For the exact scores of all words. The weights are only loaded if somebody asks for those.
         add(NORM, state, rows).mul = last_norm;
@@ -755,8 +757,8 @@ struct Engine {
     // picks the number of guesses that should gain the most time, which may be none. The model checks them all, so they
     // affect the speed but never the answer.
     void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) const {
-        static constexpr float kPass[] = {1, 1.2f, 1.2f, 1.2f};     // the time of a pass with 0 to 3 guesses, measured on an RTX 4070
-        static constexpr float kPerPass = 1.4f;                     // tokens that a plain pass's time is worth: about our speed
+        static constexpr float kPass[] = {1, 1.09f, 1.12f, 1.15f};     // the time of a pass with 0 to 3 guesses, measured on an RTX 4070
+        static constexpr float kPerPass = 1.6f;                     // tokens that a plain pass's time is worth: about our speed
         int words[GUESSES];
         float sure[GUESSES];
         for (int g = 0; g < GUESSES; g++) {
