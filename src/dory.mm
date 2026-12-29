@@ -121,7 +121,25 @@ struct Weights {
         }
     }
 
-    // Moves matrices to a file that stores them by column, written on first use.
+    // Maps a file of rearranged weights, writing it first if it does not exist yet.
+    template <typename Fn>
+    std::pair<id<MTLBuffer>, uint8_t *> repacked(const std::string &path, size_t size, Fn fill) const {
+        struct stat st;
+        if (stat(path.c_str(), &st) || size_t(st.st_size) != size) {
+            fprintf(stderr, "dory: writing %s, once\n", path.c_str());
+            mkdir(path.substr(0, path.rfind('/')).c_str(), 0755);
+            std::vector<uint8_t> out(size);
+            fill(out.data());
+            const std::string tmp = path + "." + std::to_string(getpid());
+            FILE *f = fopen(tmp.c_str(), "wb");
+            if (!f || fwrite(out.data(), 1, size, f) != size || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
+        }
+        size_t len;
+        uint8_t *p = map(path, len);
+        return {share(p, len), p};
+    }
+
+    // Moves matrices to a file that stores them by column.
     void store_by_column(const std::vector<Mat *> &mats, const std::string &dir) {
         std::vector<size_t> at;
         size_t size = 0;
@@ -130,20 +148,9 @@ struct Weights {
             const size_t n = size_t(m->rows) * m->cols;
             size += m->fmt == NVFP4 ? n / 2 + n / 16 : n + n / 32;
         }
-        const std::string path = dir + "/by_column.bin";
-        struct stat st;
-        if (stat(path.c_str(), &st) || size_t(st.st_size) != size) {
-            fprintf(stderr, "dory: writing %s, once\n", path.c_str());
-            mkdir(dir.c_str(), 0755);
-            std::vector<uint8_t> out(size);
-            for (size_t i = 0; i < mats.size(); i++) transpose(*mats[i], &out[at[i]]);
-            const std::string tmp = path + "." + std::to_string(getpid());
-            FILE *f = fopen(tmp.c_str(), "wb");
-            if (!f || fwrite(out.data(), 1, size, f) != size || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
-        }
-        size_t len;
-        uint8_t *p = map(path, len);
-        id<MTLBuffer> file = share(p, len);
+        const auto [file, p] = repacked(dir + "/by_column.bin", size, [&](uint8_t *out) {
+            for (size_t i = 0; i < mats.size(); i++) transpose(*mats[i], out + at[i]);
+        });
         for (size_t i = 0; i < mats.size(); i++) {
             Mat &m = *mats[i];
             std::erase_if(views, [&](auto &v) { return v.second.b == m.w.b || v.second.b == m.s.b; });
@@ -255,6 +262,132 @@ struct Weights {
     }
 };
 
+// ---------- the output head ----------
+// Finds the word with the highest score exactly, without computing every score exactly. A 4-bit copy of the matrix
+// gives rough scores. Since |exact - rough| <= |weights lost by rounding| * |x|, most words can be ruled out.
+// The limit is only useful if it is tight where x is large, so the columns are sorted by the final norm's weights,
+// and the first kFine of them get a second 4-bit layer that stores most of what the first one lost.
+
+constexpr uint kFine = 512;
+
+struct Head {
+    uint rows;
+    const uint8_t *w, *s;       // the exact MXFP8 weights, read only by the CPU
+    std::vector<uint> order;    // column i of the copies is column order[i] of the model
+    Mat rough, fine;
+    const float *lost;          // two per row: length of what is still lost, in the first kFine columns and the rest
+    float table[256];
+
+    void row(uint r, float *out) const {
+        for (uint b = 0; b < WIDTH / 32; b++) {
+            const float scale = ldexpf(1, s[size_t(r) * (WIDTH / 32) + b] - 127);
+            for (uint c = b * 32; c < b * 32 + 32; c++) out[c] = table[w[size_t(r) * WIDTH + c]] * scale;
+        }
+    }
+
+    float exact(uint r, const float *x) const {
+        float v[WIDTH];
+        row(r, v);
+        double sum = 0;
+        for (uint c = 0; c < WIDTH; c++) sum += double(v[c]) * x[c];
+        return sum;
+    }
+
+    // Rounds n values to NVFP4 (16 share an E4M3 scale; tries a few scales and keeps the closest), and leaves in v
+    // what was lost.
+    void round(float *v, uint n, float unit, uint8_t *w4, uint8_t *s4) const {
+        static const float level[8] = {0, .5, 1, 1.5, 2, 3, 4, 6}, edge[7] = {.25, .75, 1.25, 1.75, 2.5, 3.5, 5};
+        for (; n; n -= 16, v += 16, w4 += 8, s4++) {
+            float top = 0, best = INFINITY, rest[16];
+            for (uint i = 0; i < 16; i++) top = std::max(top, fabsf(v[i]));
+            for (float div : {6.0f, 5.0f, 4.4f, 4.0f}) {
+                const uint code = std::clamp<long>(std::lower_bound(table, table + 127, top / div / unit) - table, 1, 126);
+                const float scale = table[code] * unit;
+                uint8_t q[16];
+                float left[16], err = 0;
+                for (uint i = 0; i < 16; i++) {
+                    uint k = 0;
+                    while (k < 7 && fabsf(v[i]) > edge[k] * scale) k++;
+                    q[i] = k | (v[i] < 0 ? 8 : 0);
+                    left[i] = v[i] - copysignf(level[k] * scale, v[i]);
+                    err += left[i] * left[i];
+                }
+                if (err >= best) continue;
+                best = err;
+                *s4 = code;
+                memcpy(rest, left, sizeof rest);
+                for (uint i = 0; i < 8; i++) w4[i] = q[2 * i] | q[2 * i + 1] << 4;
+            }
+            memcpy(v, rest, sizeof rest);
+        }
+    }
+
+    static float length(const float *v, uint n) {
+        double sum = 0;
+        for (uint i = 0; i < n; i++) sum += double(v[i]) * v[i];
+        return sqrt(sum) * 1.0001;
+    }
+
+    void open(const Weights &all, const std::string &dir, const Vec &final_norm) {
+        const Tensor &t = all.get("lm_head.weight");
+        if (t.dtype == "U8" || t.dtype == "BF16" || t.shape[1] != WIDTH) fail("unexpected lm_head format");
+        rows = t.shape[0];
+        w = all.data(t);
+        s = all.data(all.get("lm_head.weight_scale"));
+        for (uint i = 0; i < 256; i++) table[i] = e4m3(i);
+        for (uint i = 0; i < WIDTH; i++) order.push_back(i);
+        std::stable_sort(order.begin(), order.end(), [&](uint a, uint b) { return fabsf(final_norm[a]) > fabsf(final_norm[b]); });
+        // weights, scales, the same for the fine layer, two lengths per row, and the unit of the scales
+        const size_t at[] = {0, size_t(rows) * WIDTH / 2, size_t(rows) * WIDTH / 16, size_t(rows) * kFine / 2, size_t(rows) * kFine / 16, size_t(rows) * 8};
+        size_t o[6] = {};
+        for (uint i = 1; i < 6; i++) o[i] = o[i - 1] + at[i];
+        const size_t *off = o;
+        const auto [file, p] = all.repacked(dir + "/head_rough_fine.bin", o[5] + 4, [&](uint8_t *out) {
+            float top = 0;
+            Vec h(WIDTH);
+            for (uint r = 0; r < rows; r++) {
+                row(r, h.data());
+                for (float v : h) top = std::max(top, fabsf(v));
+            }
+            const float unit = top / 4 / table[126];
+            *(float *)(out + off[5]) = unit;
+            dispatch_apply(rows, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t r) {
+                float h[WIDTH], v[WIDTH], *len = (float *)(out + off[4]) + r * 2;
+                row(r, h);
+                for (uint i = 0; i < WIDTH; i++) v[i] = h[order[i]];
+                round(v, WIDTH, unit, out + r * (WIDTH / 2), out + off[1] + r * (WIDTH / 16));
+                round(v, kFine, unit / 16, out + off[2] + r * (kFine / 2), out + off[3] + r * (kFine / 16));
+                len[0] = length(v, kFine);
+                len[1] = length(v + kFine, WIDTH - kFine);
+            });
+        });
+        const float unit = *(const float *)(p + o[5]);
+        lost = (const float *)(p + o[4]);
+        rough = Mat{NVFP4, rows, WIDTH, false, {file, 0}, {file, o[1]}, unit};
+        fine = Mat{NVFP4, rows, kFine, false, {file, o[2]}, {file, o[3]}, unit / 16};
+    }
+
+    // sorted: the final state in the copies' column order. score: rough + fine scores.
+    int best(const float *sorted, const float *score) const {
+        Vec original(WIDTH);
+        for (uint i = 0; i < WIDTH; i++) original[order[i]] = sorted[i];
+        const float *x = original.data(), a = length(sorted, kFine), b = length(sorted + kFine, WIDTH - kFine);
+        const float bar = exact(std::max_element(score, score + rows) - score, x) - 0.01f;  // 0.01 covers float rounding
+        std::vector<uint> left;
+        for (uint r = 0; r < rows; r++)
+            if (score[r] + lost[2 * r] * a + lost[2 * r + 1] * b >= bar) left.push_back(r);
+        Vec value(left.size());
+        const uint *ids = left.data();
+        float *out = value.data();
+        const size_t n = left.size(), part = 16;
+        dispatch_apply((n + part - 1) / part, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t i) {
+            for (size_t j = i * part; j < std::min(n, (i + 1) * part); j++) out[j] = exact(ids[j], x);
+        });
+        if (getenv("DORY_HEAD")) fprintf(stderr, "head: %zu words left\n", n);
+        return left[std::max_element(value.begin(), value.end()) - value.begin()];
+    }
+};
+
 // ---------- the model on the GPU ----------
 
 struct Layer {
@@ -281,7 +414,8 @@ struct Engine {
     std::vector<Step> steps;
     std::vector<Buf> state_bufs;
     Mat upd, head;
-    Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
+    Head shortcut;
+    Buf upd_bias, final_norm, sorted_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
     Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits;
 
@@ -323,6 +457,10 @@ struct Engine {
         w.open_all(dir);
         load_layers(dir);
         load_steps();
+        Vec last = w.vec("model.norm_f.weight"), sorted;
+        shortcut.open(w, dir + "/../repack", last);
+        for (uint i : shortcut.order) sorted.push_back(last[i]);
+        sorted_norm = upload(sorted);
         w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
@@ -627,9 +765,14 @@ struct Engine {
     }
 
     int best() {
-        score(1);
-        const float *l = logits.f();
-        return int(std::max_element(l, l + kVocab) - l);
+        const Vec x(rows.f(), rows.f() + WIDTH);
+        for (uint i = 0; i < WIDTH; i++) rows.f()[i] = x[shortcut.order[i]];
+        begin();
+        norm(rows, rows, sorted_norm, 1);
+        mat(shortcut.rough, rows, WIDTH, logits, kVocab, 1);
+        mat(shortcut.fine, rows, WIDTH, logits, kVocab, 1, false, {}, logits);
+        end();
+        return shortcut.best(rows.f(), logits.f());
     }
 
     // ----- commands -----
