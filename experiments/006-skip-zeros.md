@@ -20,3 +20,13 @@
 
 **Prediction:** `down_proj` runs 33 times per token at about 250 µs (400 for the four FP8 runs). At about 80 µs each that saves 5.6 ms of 43: +15% decode. Prefill unchanged. Memory unchanged.
 
+## Result
+
+**Verdict:** merge · +13.0% score, won 5 of 5 rounds (on battery) · decode 22.1 → 25.1 tok/s, prefill 139 → 136, memory unchanged. The score passes 2.0.
+
+**Was the prediction right?** Yes: predicted +15% decode, got +14%.
+
+**Learned:**
+- Look at the data, not only at the code. Nothing in the kernels hinted that 88% of these inputs are exact zeros.
+- The matrix had to be stored differently before zeros could be skipped. By row, the unwanted weights sit between the wanted ones and get loaded anyway.
+- Zeros need whole blocks to be useful. Only 12% of the values are non-zero, but 79% of the 16-wide blocks contain one, so almost all of the scales are still read.

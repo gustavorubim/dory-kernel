@@ -12,3 +12,10 @@
 
 This also has to come before 006, which would otherwise keep two copies of the MLP matrices in memory.
 
+## Result
+
+**Verdict:** merge · +10.8% score, won 5 of 5 rounds (on battery) · memory 3.88 → 3.01 GB, speed unchanged
+
+**Was the prediction right?** Yes: predicted −0.9 GB, got −0.87 GB.
+
+**Learned:** memory-mapping alone does not keep weights out of memory. The GPU works with whole buffers, so the size of the buffer decides what gets loaded, not which bytes a kernel reads. The embedding table was the biggest waste: 805 MB held for one row per token.
