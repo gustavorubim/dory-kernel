@@ -1,6 +1,6 @@
 # 008: skip the zeros
 
-**Idea:** B1, credit to 006 on the Mac · **Branch:** `win/008-skip-zeros` (built on 007) · **Date:** 2026-12-29
+**Idea:** B1, credit to 006 on the Mac · **Branch:** `win/008-skip-zeros` · **Date:** 2026-12-29
 
 ## Before coding
 

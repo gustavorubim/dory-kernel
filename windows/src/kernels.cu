@@ -175,7 +175,7 @@ template <typename F, int NT> FN void few_rows(const Op &op, int tokens, float *
 FN int turned_row(int u, int m) { return u / 2 * 16 + u % 2 * 4 + m / 2 + m % 2 * 8; }
 
 template <typename F, int NT> FN void skip_zeros(const Op &op, int tokens, float *shared) {
-    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, EACH = FFN / threads<NT>, AHEAD = 4 };
+    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, EACH = FFN / threads<NT>, AHEAD = 2 };
     int *count = (int *)shared;
     uint16_t *list = (uint16_t *)(count + 32);          // the columns that this core takes
 
