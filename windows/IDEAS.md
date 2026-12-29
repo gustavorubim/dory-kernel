@@ -11,7 +11,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | 🟢 A1 | **One launch per pass.** The kernel works through the recorded list by itself. | 002: +11.8%, 1.9 ms less | 015: +7.4% for fewer waits |
 | ⬜ A2 | **Fewer waits**: fuse small operations into their neighbours (norm, conv + GDP, the gate). | 1.2 µs each | open |
 | 🟢 A4 | **Ask for everything before waiting.** Small operations read a little, wait, and read a little more. | 004: +8.5%. Norm and GDP hardly gained, for a reason still unknown | not needed: other threads fill the time |
-| ⬜ A6 | **Share the rows evenly.** A warp takes 4 whole rows, so the last round of every matrix is nearly empty. | A checking pass costs 1.48 times a normal one. Some 16% of it could go | not needed |
+| 🟢 A6 | **Share the rows evenly.** A warp took 4 whole rows, so the last round of every matrix was nearly empty. | 009: +14.1% (holdout decode x1.07) | not needed |
 | ⬜ A5 | **A cheaper wait.** Some 480 waits of 1.2 µs are 5% of a pass. | Up to +3% | |
 | ⬜ A3 | **Start the next pass before the last token is printed**, or keep the kernel running between passes. | Launch and return, some 20 to 50 µs per pass | 015 |
 
