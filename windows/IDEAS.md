@@ -15,6 +15,9 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | ⬜ A5 | **A cheaper wait.** Some 480 waits of 1.2 µs are 5% of a pass. | Up to +3% | |
 | ⬜ A3 | **Start the next pass before the last token is printed**, or keep the kernel running between passes. | Measured in 010: some 100 µs of 10,000 per pass. A flag that the CPU watches gained nothing | 015 |
 | ⬜ A7 | **Split the big kernel** into a few, launched one behind the other, so that the compiler can fit each to its work. | 010 did it for the last steps: free, and it undid a 20% slowdown elsewhere | |
+| ⬜ A8 | **Ask for the next weights before waiting.** Memory has nothing to do for about 17% of a pass, while the cores wait or do small steps. | 016. Decode x1.06 | |
+| ⬜ A9 | **Faster small steps when writing:** GDP reads 4 numbers at a time, every core does its own norm so that nobody waits for it, and the two adapter matrices in one go. | Decode up to x1.04 | |
+| ⬜ A10 | **A shorter gap between passes:** what the CPU does between two launches. | Measure first | |
 
 ## B. Read less per token
 
@@ -72,9 +75,11 @@ Now it is 1.85 on the benchmark. So better guesses come first, and longer blocks
 |---|---|---|
 | ⬜ F0 | **A larger guesser of the same kind, trained here** on far more text, one word after the other. | 015. A first test: 1.74 words per pass instead of 1.56. Needs a trainer in CUDA |
 | ⬜ F1 | **A drafter like DFlash 2.** [DFlash](https://arxiv.org/abs/2602.06036) guesses a whole block of words at once with a few transformer layers. They read the large model's hidden states for *all* earlier words, where our guesser only sees the last one. [DFlash 2](https://inco.ai/blog/dflash2/) adds a step that picks words that fit together. Ours would be small: 1 or 2 narrow layers and blocks of 4. Nobody published one for this model, so it has to be trained here, from scratch in C++ and CUDA. | 65% right: decode x1.08. 70%: x1.17. 80%: x1.36. Less 1 to 2% for its own work |
-| ⬜ F2 | **A kernel for 8 words.** Only after F1, or for copying long passages. | See the table |
+| ⬜ F2 | **A kernel for 8 words, on the tensor cores.** The trial above took 1.7 plain passes because of its arithmetic. The tensor cores multiply 16 rows by 8 words at once, about 3 times as fast as memory delivers the weights. | If a pass takes 1.25: x1.03 at 60% right, x1.14 at 70% |
 | 🔴 F3 | **Two candidates for the same word** (a tree, as in EAGLE or Medusa). With 4 words per pass, the second candidate takes the place of a third guess, which is worth about as much. It also needs a copy of the recurrent state per branch. | Nothing, by arithmetic |
 | 🔴 F4 | **Drafting with the model itself**, one loop instead of two. | Ruled out on the Mac: right 7.6% of the time |
+| ⬜ F5 | **A guesser that reads the whole text**, with one attention layer over its own notes on all earlier words. | A first test: +2% words per pass |
+| ⬜ F6 | **More to learn from:** more answers, and reading existing text, which is 3 times as fast as writing it. The model's own odds are the target. | Unknown. First see if 1.6 million tokens beat 0.6 million |
 
 ## Lossy: needs the owner's approval
 
