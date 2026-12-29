@@ -73,9 +73,9 @@ Now it is 1.85 on the benchmark. So better guesses come first, and longer blocks
 
 | | Idea | Expected |
 |---|---|---|
-| ⬜ F0 | **A larger guesser of the same kind, trained here** on far more text, one word after the other. | 015. A first test: 1.74 words per pass instead of 1.56. Needs a trainer in CUDA |
+| 🟢 F0 | **A larger guesser of the same kind, trained here** on far more text, one word after the other. | 015: +7.9%. Words per pass on unseen prompts 1.55 → 1.93 |
 | ⬜ F1 | **A drafter like DFlash 2.** [DFlash](https://arxiv.org/abs/2602.06036) guesses a whole block of words at once with a few transformer layers. They read the large model's hidden states for *all* earlier words, where our guesser only sees the last one. [DFlash 2](https://inco.ai/blog/dflash2/) adds a step that picks words that fit together. Ours would be small: 1 or 2 narrow layers and blocks of 4. Nobody published one for this model, so it has to be trained here, from scratch in C++ and CUDA. | 65% right: decode x1.08. 70%: x1.17. 80%: x1.36. Less 1 to 2% for its own work |
-| ⬜ F2 | **A kernel for 8 words, on the tensor cores.** The trial above took 1.7 plain passes because of its arithmetic. The tensor cores multiply 16 rows by 8 words at once, about 3 times as fast as memory delivers the weights. | If a pass takes 1.25: x1.03 at 60% right, x1.14 at 70% |
+| ⬜ F2 | **A kernel for 8 words, on the tensor cores.** The trial above took 1.7 plain passes because of its arithmetic. The tensor cores multiply 16 rows by 8 words at once, about 3 times as fast as memory delivers the weights. | A first version, right to 0.0006: 37 million cycles, so 1.7 plain passes, down from 3.8 with the prompt kernels. Not worth it below 70% right. If a pass took 1.25: x1.03 at 60% right, x1.14 at 70% |
 | 🔴 F3 | **Two candidates for the same word** (a tree, as in EAGLE or Medusa). With 4 words per pass, the second candidate takes the place of a third guess, which is worth about as much. It also needs a copy of the recurrent state per branch. | Nothing, by arithmetic |
 | 🔴 F4 | **Drafting with the model itself**, one loop instead of two. | Ruled out on the Mac: right 7.6% of the time |
 | ⬜ F5 | **A guesser that reads the whole text**, with one attention layer over its own notes on all earlier words. | A first test: +2% words per pass |

@@ -53,7 +53,7 @@ The benchmark already gained a lot from copying text that came before, above all
 | 1.7 million tokens, 1 minute | 2.05 |
 | 1.7 million tokens, 14 minutes | 2.42 |
 
-**The time that the guesser takes** stayed about the same, although it is four times as large: reading 25 MB takes about 0.2 million cycles of 28, and all blocks work on it together.
+**The time that the guesser takes** stayed small, although it is twice as large. For three guesses it reads 38 MB, which takes memory about 0.24 of the 28 million cycles.
 
 **The rule for the number of guesses** now uses the measured times (1, 1.09, 1.12 and 1.15 for 1 to 4 words). It hardly matters: on my own prompts, other values gave the same time per word within 1%.
 
