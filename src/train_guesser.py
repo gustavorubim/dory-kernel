@@ -1,11 +1,11 @@
 """Trains the network in guesser.h, which guesses the next words from the model's last hidden state.
 
-    make && uv run --with numpy python src/train_guesser.py ANSWERS.json     # a list of [prompt ids, answer ids]
+    make && uv run --with numpy python src/train_guesser.py PROMPTS.json     # a list of token lists
 
-The answers are the first 320 to 400 tokens this engine writes for each line of guess_prompts.txt, asked as a chat.
-None of those prompts is in the benchmark. The engine checks every guess, so this affects speed but never the answer.
+The prompts are the lines of guess_prompts.txt, asked as a chat. The engine answers each with LENGTH words, and those
+are the text to learn from. None of the prompts is in the benchmark. The engine checks every guess, so this affects speed but never the answer.
 
-The network reads h, the hidden state that chose the last word, and guesses the three words after it:
+The network reads h, the hidden states behind the last word at three depths of the model, and guesses the three words after it:
 
     a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)     then a = A z + E[guess], and again
 
@@ -24,7 +24,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "tools"))
 from reference import MODEL, W      # the model's weights as ordinary numbers
 
-WIDTH, RANK, WORDS, BINS = 3072, 256, 3, 12
+WIDTH, DEPTHS, RANK, WORDS, BINS = 3072, 3, 256, 3, 12
+LENGTH = 320
 EPOCHS, BATCH, RATE, DROP = 4, 256, 2e-3, 0.45
 WEIGHT = (1, 0.5, 0.25)     # later words matter less: they only count if the earlier ones were right
 HELD_OUT = 12               # one answer in this many is kept back to measure how often the guesses are right
@@ -32,22 +33,20 @@ f32 = np.float32
 np.seterr(all="ignore")      # NumPy's matrix product raises false alarms on a Mac
 
 
-def read_states(answers):
-    """The hidden state behind every word of every answer, from the engine itself."""
+def write_answers(prompts):
+    """The engine's answers, and the hidden states behind every word of them."""
     engine = subprocess.Popen([ROOT / "build/dory", "--model", MODEL, "--loops", "2", "--ctx", "4096"],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     states, said, answer = [], [], []
     with tempfile.NamedTemporaryFile() as f:
-        for k, (prompt, words) in enumerate(answers):
-            at = list(range(len(prompt) - 1, len(prompt) + len(words) - 1))
-            ask = dict(op="logits", prompt=prompt + words, positions=at, out="/dev/null", states=f.name)
-            engine.stdin.write(json.dumps(ask) + "\n")
+        for k, prompt in enumerate(prompts):
+            engine.stdin.write(json.dumps(dict(op="generate", prompt=prompt, n=LENGTH, states=f.name)) + "\n")
             engine.stdin.flush()
-            while "done" not in engine.stdout.readline():
-                pass
-            states.append(np.fromfile(f.name, "<f4").reshape(-1, WIDTH).astype(np.float16))
-            said += words
-            answer += [k] * len(words)
+            while "token" in (reply := json.loads(engine.stdout.readline())) or "done" not in reply:
+                if "token" in reply:
+                    said.append(reply["token"])
+                    answer.append(k)
+            states.append(np.fromfile(f.name, "<f4").reshape(-1, DEPTHS * WIDTH).astype(np.float16))
     engine.stdin.close()
     return np.concatenate(states), np.array(said), np.array(answer)
 
@@ -87,20 +86,20 @@ def slopes(net, h, words, rng):
     return loss, g
 
 
-def train(states, words, starts, embed, head):
+def train(states, size, words, starts, embed, head):
     rng = np.random.default_rng(0)
     draw = lambda rows, cols: rng.normal(0, cols**-0.5, (rows, cols)).astype(f32)
     # Start E and U from the model's own word vectors, squeezed to RANK numbers by a random projection: it nearly keeps
     # distances, so words the model finds similar start out similar. From a random start the network ends up much worse.
     squeeze = draw(RANK, WIDTH).T
-    net = dict(V=draw(RANK, WIDTH), E=embed @ squeeze, U=head @ squeeze, A=draw(RANK, RANK) / 2, d=np.zeros(RANK, f32))
+    net = dict(V=draw(RANK, DEPTHS * WIDTH), E=embed @ squeeze, U=head @ squeeze, A=draw(RANK, RANK) / 2, d=np.zeros(RANK, f32))
     net["E"] /= net["E"].std()
     net["U"] *= 0.1 / net["U"].std()
     mean, square = ({k: np.zeros_like(v) for k, v in net.items()} for _ in range(2))
     steps, shown = EPOCHS * len(starts) // BATCH, []
     for step in range(1, steps + 1):                                        # Adam
         i = rng.choice(starts, BATCH)
-        loss, g = slopes(net, states[i], words[i[:, None] + np.arange(WORDS + 1)], rng)
+        loss, g = slopes(net, states[i] / size, words[i[:, None] + np.arange(WORDS + 1)], rng)
         rate = RATE * min(1, step / 200) * (1 - step / steps)
         for k in net:
             mean[k] += 0.1 * (g[k] - mean[k])
@@ -112,9 +111,9 @@ def train(states, words, starts, embed, head):
     return net
 
 
-def calibrate(net, states, words, starts):
+def calibrate(net, states, size, words, starts):
     """How often a guess turns out right, for 12 levels of the network's own confidence. Guesses feed on guesses."""
-    a, alive = states[starts] @ net["V"].T + net["E"][words[starts]], np.ones(len(starts), bool)
+    a, alive = (states[starts] / size) @ net["V"].T + net["E"][words[starts]], np.ones(len(starts), bool)
     edges, chances = [], []
     for w in range(WORDS):
         z = activate(net, a)
@@ -146,18 +145,17 @@ def fit(states, said, answer):
     embed, head = W("model.embed_tokens.weight")[vocab], W("lm_head.weight")[vocab]
     embed /= np.sqrt((embed**2).mean(1, keepdims=True))
     size = np.sqrt((states[::50].astype(f32) ** 2).mean(0)) + 1e-6          # train on numbers of similar size
-    states = states.astype(f32) / size
     starts = np.where(answer[:-WORDS] == answer[WORDS:])[0]
     held = answer[starts] % HELD_OUT == 0
-    net = train(states, words, starts[~held], embed, head)
-    edges, chances = calibrate(net, states, words, starts[held])
+    net = train(states, size, words, starts[~held], embed, head)
+    edges, chances = calibrate(net, states, size, words, starts[held])
     net["V"] = net["V"] / size
     out = pathlib.Path(__file__).with_name("guesser.bin")
-    out.write_bytes(np.array([RANK, len(vocab), WIDTH], "<u4").tobytes() + edges.astype("<f4").tobytes()
+    out.write_bytes(np.array([RANK, len(vocab), DEPTHS * WIDTH], "<u4").tobytes() + edges.astype("<f4").tobytes()
                     + chances.astype("<f4").tobytes() + vocab.astype("<u4").tobytes() + net["d"].astype("<f4").tobytes()
                     + b"".join(pack(net[k]) for k in "VEUA"))
     print(f"{len(said)} words of text, {len(vocab)} different, {out.stat().st_size / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":
-    fit(*read_states(json.load(open(sys.argv[1]))))
+    fit(*write_answers(json.load(open(sys.argv[1]))))

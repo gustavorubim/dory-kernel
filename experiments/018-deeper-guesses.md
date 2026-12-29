@@ -30,5 +30,15 @@ Layer 44 alone beats the final state.
 
 **Prediction:** decode x1.055 over main, less 0.4% for the wider matrix on the CPU, prefill unchanged, memory +2 MB. About +5%, so right at the bar of +5.3%. More training text may add 1%.
 
+**Measured before judging, with the final network** (271,040 words of text): the text is identical everywhere, but the gain is smaller than predicted.
+
+| Prompts | Decode against main |
+|---|---|
+| 4 benchmark prompts | x1.046 |
+| 4 holdout prompts | x1.019 |
+| 40 fresh prompts, seen by neither guesser | **x1.022** (1.84 words per pass, was 1.80) |
+
+The fresh prompts are the largest sample, so about 2% is the real size of this idea.
+
 ## Result
 

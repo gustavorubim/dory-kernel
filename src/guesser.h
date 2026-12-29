@@ -1,4 +1,4 @@
-// Guesses the next words from the model's last hidden state, on the CPU. A tiny recurrent network:
+// Guesses the next words from the model's hidden states at three depths, on the CPU. A tiny recurrent network:
 //   a = V h + E[last word]     z = a + d max(a, 0)     odds = softmax(U z)
 // and, to guess one word further:   a = A z + E[guess].   train_guesser.py makes its weights.
 // The engine checks every guess, so this affects speed but never the answer.
@@ -13,7 +13,7 @@
 #include "shared.h"
 
 struct Guesser {
-    enum { WORDS = 3, BINS = 12 };
+    static constexpr uint WORDS = 3, BINS = 12, DEPTHS = 3;     // DEPTHS: hidden states it reads, one after the other in h
     typedef std::vector<float> Floats;
 
     // 8-bit numbers with a scale per row and per column: value = q * row * col.

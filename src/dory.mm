@@ -31,6 +31,7 @@ static const unsigned char kGuesser[] = {
 };
 
 constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = DRAFT, kFfn = 12288;
+constexpr uint kPeek = 44;      // the guesser reads the state after this layer, the one after the last loop and the final one
 
 [[noreturn]] static void fail(const std::string &why) {
     fprintf(stderr, "dory: %s\n", why.c_str());
@@ -290,7 +291,7 @@ struct Engine {
     Mat upd, head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
-    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits;
+    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits, ones;
 
     // ----- setup -----
 
@@ -335,7 +336,8 @@ struct Engine {
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
         big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
         ga = alloc(T * VHEADS); gb = alloc(T * STEPS * VHEADS); adapter = alloc(T * 256); wu = alloc(T * WIDTH);
-        rows = alloc(kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
+        ones = upload(Vec(WIDTH, 1));
+        rows = alloc(Guesser::DEPTHS * kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
     }
 
     void load_layers(const std::string &dir) {
@@ -640,6 +642,11 @@ struct Engine {
         checking = false;
         replay_confirmed();
         checking = check;
+        // The guesser also reads states from inside the model: of every token if they are all scored, else of the last.
+        auto keep = [&](Buf state, uint depth) {
+            const uint from = score_all ? 0 : T - 1;
+            norm(state.at(from * WIDTH), rows.at(depth * kLogitRows * WIDTH), ones, T - from);
+        };
         uint n = 0;
         for (; n < kInput; n++) {
             layer(steps[n], hin, T);
@@ -664,10 +671,12 @@ struct Engine {
             bind(0, state); bind(1, cur); bind(2, wu); bind(3, upd_bias); bind(4, gate_alpha[k]);
             go("update", MTLSizeMake(WIDTH, T, 1), MTLSizeMake(32, 1, 1), false);
             see("state" + std::to_string(k), state);
+            if (k == loops - 1) keep(state, 1);
         }
         for (; n < steps.size(); n++) {
             layer(steps[n], state, T);
             see("out" + std::to_string(steps[n].layer), state);
+            if (steps[n].layer == kPeek) keep(state, 2);
         }
         if (score_all) queue_head(state, T);
         end();
@@ -689,6 +698,15 @@ struct Engine {
         norm(from, rows, final_norm, n);
         mat(head, rows, WIDTH, logits, kVocab, n);
     }
+    // The states behind the word that was chosen from this row, one depth after the other.
+    Vec depths(uint row) const {
+        Vec v;
+        for (uint d = 0; d < Guesser::DEPTHS; d++) {
+            const float *x = rows.at((d * kLogitRows + row) * WIDTH).f();
+            v.insert(v.end(), x, x + WIDTH);
+        }
+        return v;
+    }
     void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
 
     void reset() {
@@ -703,7 +721,13 @@ struct Engine {
 
     // ----- commands -----
 
-    void generate(const std::vector<int> &prompt, uint n) {
+    // With `states`, also writes the hidden states behind each word to a file, which train_guesser.py learns from.
+    void generate(const std::vector<int> &prompt, uint n, const char *states) {
+        FILE *f = states ? fopen(states, "wb") : nullptr;
+        auto choose = [&](uint row) {
+            if (f) fwrite(depths(row).data(), 4, Guesser::DEPTHS * WIDTH, f);
+            return best(row);
+        };
         reset();
         for (uint at = 0, T; at < prompt.size(); at += T) {
             T = std::min<uint>(kChunk, prompt.size() - at);
@@ -713,18 +737,18 @@ struct Engine {
         if (profile) times.clear();
         score(1);
         std::vector<int> text = prompt, ids;
-        text.push_back(best(0));
+        text.push_back(choose(0));
         say(text.back());
         uint last = 0;      // the row whose hidden state chose the latest token
         for (uint said = 1; said < n;) {
             ids = {text.back()};
             const uint room = std::min({n - said, ctx - pos, uint(DRAFT)}) - 1;
-            for (int guess : draft(text, rows.at(last * WIDTH).f(), room)) ids.push_back(guess);
+            for (int guess : draft(text, depths(last), room)) ids.push_back(guess);
             const uint T = ids.size();
             forward(ids.data(), T, T > 1, true);
             uint right = 0;
             do {
-                text.push_back(best(right));
+                text.push_back(choose(right));
                 say(text.back());
                 said++;
             } while (++right < T && ids[right] == text.back());
@@ -734,6 +758,7 @@ struct Engine {
                 confirmed = right;
             }
         }
+        if (f) fclose(f);
     }
 
     static void say(int token) {
@@ -744,12 +769,12 @@ struct Engine {
     // Guesses up to n of the next tokens. There are two sources: the learned guesser, and copying on from the latest
     // earlier place where the last 3 (or 2) tokens occurred. A pass takes longer the more guesses it checks, so this
     // returns the number of guesses that should gain the most time, which may be none.
-    std::vector<int> draft(const std::vector<int> &text, const float *hidden, uint n) {
+    std::vector<int> draft(const std::vector<int> &text, const Vec &hidden, uint n) {
         static constexpr float kPass[] = {35, 36.9, 43.1, 44.1};    // ms with 0 to 3 guesses, measured on an M4
         static constexpr float kPerMs = 1 / 22.0f;                  // tokens a millisecond is worth, about the engine's speed
         int words[Guesser::WORDS];
         float chance[Guesser::WORDS];
-        guesser.guess(hidden, text.back(), words, chance);
+        guesser.guess(hidden.data(), text.back(), words, chance);
         std::vector<int> best;
         float most = 1 - kPerMs * kPass[0];
         auto consider = [&](const int *guess, uint count, auto chance_of) {
@@ -773,9 +798,8 @@ struct Engine {
         return best;
     }
 
-    // With `states`, also writes the hidden states behind the logits, which train_guesser.py learns from.
-    void write_logits(const std::vector<int> &prompt, const std::vector<uint> &want, const char *path, const char *states = nullptr) {
-        FILE *f = fopen(path, "wb"), *g = states ? fopen(states, "wb") : nullptr;
+    void write_logits(const std::vector<int> &prompt, const std::vector<uint> &want, const char *path) {
+        FILE *f = fopen(path, "wb");
         if (!f) fail(std::string("cannot write ") + path);
         reset();
         uint next = 0;
@@ -787,11 +811,9 @@ struct Engine {
                 for (; n < kLogitRows && next < want.size() && want[next] < at + T; n++) take_row(want[next++] - at, n);
                 score(n);
                 fwrite(logits.f(), 4, size_t(n) * kVocab, f);
-                if (g) fwrite(rows.f(), 4, size_t(n) * WIDTH, g);
             }
         }
         fclose(f);
-        if (g) fclose(g);
     }
 
     void trace(const std::vector<int> &prompt, const std::string &dir) {
@@ -839,10 +861,10 @@ int main(int argc, char **argv) {
                 NSString *op = r[@"op"];
                 std::vector<int> prompt = ints(r[@"prompt"]);
                 if (prompt.empty()) fail("empty prompt");
-                if ([op isEqualToString:@"generate"]) engine.generate(prompt, [r[@"n"] unsignedIntValue]);
+                if ([op isEqualToString:@"generate"]) engine.generate(prompt, [r[@"n"] unsignedIntValue], [r[@"states"] UTF8String]);
                 else if ([op isEqualToString:@"logits"]) {
                     std::vector<int> p = ints(r[@"positions"]);
-                    engine.write_logits(prompt, std::vector<uint>(p.begin(), p.end()), [r[@"out"] UTF8String], [r[@"states"] UTF8String]);
+                    engine.write_logits(prompt, std::vector<uint>(p.begin(), p.end()), [r[@"out"] UTF8String]);
                 } else if ([op isEqualToString:@"trace"]) engine.trace(prompt, [r[@"dir"] UTF8String]);
                 else fail("unknown op");
                 if (engine.profile) engine.report();
