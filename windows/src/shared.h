@@ -5,6 +5,7 @@
 
 enum : int {
     WIDTH = 3072,        // model width
+    FFN = 12288,         // width inside the MLP
     VHEADS = 96,         // GDP value heads
     VDIM = 32,           // size of a value head
     KHEADS = 8,          // GDP key heads
@@ -25,7 +26,7 @@ enum : int {
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, BEST, GUESS };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, BEST, GUESS, GATHER };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
@@ -34,6 +35,7 @@ struct Op {
     Format format;
     bool wait;              // later operations need this one's result
     bool relu2;
+    bool turned;            // the weights are stored by column, see turn()
     bool scoring;           // works on the scored tokens only, not on all of them
     int rows, cols, in_stride, out_stride;
     float scale;            // NVFP4's scale for the whole matrix
@@ -41,12 +43,13 @@ struct Op {
     const float *in, *in2, *in3;
     const float *mul, *add, *mix;
     void *out, *state;
+    unsigned char *live;    // 4 bits for each 4 rows: which outputs are not zero for any token. Not used for many tokens
     void *kept;             // the inputs of the recurrent state in the last pass that checked guesses
     const void *halves;     // the input again, split for the tensor cores
 
     // Splitting is only useful with many tokens, and only passes with a few tokens check guesses.
     __host__ __device__ bool skipped(int tokens) const {
-        return (kind == SPLIT && tokens <= FEW) || (kind == KEEP && (tokens == 1 || tokens > FEW));
+        return (kind == SPLIT && tokens <= FEW) || (kind == KEEP && (tokens == 1 || tokens > FEW)) || (kind == GATHER && tokens > FEW);
     }
 };
 
@@ -81,3 +84,7 @@ struct Guesser {
 
 // Runs operations first to last-1 on the GPU, which has its own copy of the list.
 void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &pass, bool finish);
+
+// Stores a matrix by column: [column][row], and its scales as [block of columns][row]. Rows r and r + 8 of each group of 16
+// are neighbours, because the tensor cores take them together.
+void turn(Format format, int rows, int cols, const void *w, const void *s, void *w_out, void *s_out);

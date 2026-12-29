@@ -19,7 +19,7 @@
 #include "json.h"
 #include "shared.h"
 
-constexpr int kLayers = 52, kInput = 14, kLoop = 24, kFfn = 12288;
+constexpr int kLayers = 52, kInput = 14, kLoop = 24;
 constexpr int kPeek = 44;       // the guesser reads the state after this layer, the one after the last loop and the final one
 
 [[noreturn]] static void fail(const std::string &why) {
@@ -80,6 +80,7 @@ struct Mat {
     int rows = 0, cols = 0;
     float scale = 1;
     const void *w = nullptr, *s = nullptr;
+    bool turned = false;        // stored by column
 };
 
 struct Weights {
@@ -138,6 +139,24 @@ struct Weights {
         Mat m = shape(name);
         m.w = load(name + ".weight");
         if (m.format != BF16) m.s = load(name + ".weight_scale");
+        return m;
+    }
+    // The same, but stored by column.
+    Mat turned(const std::string &name) const {
+        Mat m = shape(name);
+        auto lend = [&](const std::string &part) {
+            const Bytes b = read(name + part);
+            void *p;
+            check(cudaMalloc(&p, b.size()));
+            check(cudaMemcpy(p, b.data(), b.size(), cudaMemcpyHostToDevice));
+            return p;
+        };
+        void *w = lend(".weight"), *s = lend(".weight_scale");
+        char *w_out = gpu.take(get(name + ".weight").size), *s_out = gpu.take(get(name + ".weight_scale").size);
+        turn(m.format, m.rows, m.cols, w, s, w_out, s_out);
+        check(cudaFree(w));
+        check(cudaFree(s));
+        m.w = w_out; m.s = s_out; m.turned = true;
         return m;
     }
     Vec vec(const std::string &name) const {
@@ -202,6 +221,8 @@ struct Engine {
     int cores;
     Best *found;                                            // each core's highest score, where the CPU can read it
     float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
+    unsigned char *live;                                    // which outputs of the MLP's first matrix are not zero
+    float *partial;                                         // what each core adds to the MLP's result
     void *halves;                                           // the latest matrix input, split for the tensor cores
     const float *split_from = nullptr;                      // and which one that is
     std::vector<Op> ops;
@@ -212,12 +233,14 @@ struct Engine {
     Engine(const std::string &dir, int loops, int ctx) : w(dir, gpu), loops(loops), ctx(ctx) {
         const size_t T = CHUNK;
         for (float **p : {&hin, &u, &x, &h, &z, &o, &wu, &state}) *p = gpu.floats(T * WIDTH);
-        big = gpu.floats(T * kFfn); mixed = gpu.floats(T * CONV);
+        big = gpu.floats(T * FFN); mixed = gpu.floats(T * CONV);
         ga = gpu.floats(T * VHEADS); gb = gpu.floats(T * STEPS * VHEADS); adapter = gpu.floats(T * 256);
-        halves = gpu.floats(T * kFfn + T);
+        halves = gpu.floats(T * FFN + T);
+        live = (unsigned char *)gpu.take(FFN / ROWS);
         rows = gpu.floats(DEPTHS * SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
         check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
+        partial = gpu.floats(size_t(cores) * SCORED * WIDTH);
         check(cudaMallocHost(&found, SCORED * cores * sizeof(Best)));
         if (profile) check(cudaMallocHost(&times, 4096 * 8));
         words = (const uint16_t *)w.map("model.embed_tokens.weight");
@@ -300,7 +323,7 @@ struct Engine {
             l.norm = w.vec(p + "norm.weight");
             if (l.kind == 'M') {
                 l.up = w.mat(m + "up_proj");
-                l.down = w.mat(m + "down_proj");
+                l.down = w.turned(m + "down_proj");
             } else {
                 l.q = w.mat(m + "q_proj");
                 l.k = w.mat(m + "k_proj");
@@ -352,7 +375,7 @@ struct Engine {
         if (tensor) split(in, in_stride, m.cols);
         Op &op = add(MAT, in, out);
         op.halves = tensor ? halves : nullptr;
-        op.format = m.format; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.w = m.w; op.s = m.s;
+        op.format = m.format; op.turned = m.turned; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.w = m.w; op.s = m.s;
         op.in_stride = in_stride; op.out_stride = out_stride; op.mul = mul; op.add = plus;
         return op;
     }
@@ -391,8 +414,12 @@ struct Engine {
             mat(l.ad_up, adapter, 256, h, WIDTH, nullptr, h);
         }
         if (l.kind == 'M') {
-            mat(l.up, h, WIDTH, big, kFfn).relu2 = true;
-            mat(l.down, big, kFfn, io, WIDTH, gate, io);
+            Op &up = mat(l.up, h, WIDTH, big, FFN);
+            up.relu2 = true; up.live = live;
+            Op &down = mat(l.down, big, FFN, io, WIDTH, gate, io);
+            down.live = live; down.state = partial;
+            Op &sum = add(GATHER, partial, io);
+            sum.out_stride = WIDTH; sum.mul = gate; sum.add = io;
         } else if (l.kind == 'A') {
             float *kv = big, *vv = big + CHUNK * 1024, *out = big + CHUNK * 2048;
             void *kc = gpu.take(size_t(ctx) * KVHEADS * HDIM * 2), *vc = gpu.take(size_t(ctx) * KVHEADS * HDIM * 2);
@@ -528,7 +555,7 @@ struct Engine {
     std::map<int, Spent> spent;
 
     void add_times(int tokens, int first, int last) {
-        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "best", "guess"};
+        static const char *kinds[] = {"embed", "split", "", "norm", "add", "update", "conv", "gdp", "gate", "kv_store", "attention", "keep", "best", "guess", "gather"};
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         std::string label;
         long long from = times[first];
