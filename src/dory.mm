@@ -12,11 +12,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <condition_variable>
+#include <deque>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "cpu.h"
 #include "shared.h"
 
 static const char kSource[] = {
@@ -284,7 +289,7 @@ struct Engine {
     Mat upd, head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
-    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits;
+    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits, turned;
 
     // ----- setup -----
 
@@ -325,9 +330,10 @@ struct Engine {
         load_layers(dir);
         load_steps();
         w.drop_unused();
+        helper.start(dev);
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
-        big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
+        big = alloc(T * kFfn); turned = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
         ga = alloc(T * VHEADS); gb = alloc(T * STEPS * VHEADS); adapter = alloc(T * 256); wu = alloc(T * WIDTH);
         rows = alloc(kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
     }
@@ -474,11 +480,74 @@ struct Engine {
         begin();
     }
 
+    // ---------- sharing a matrix with the CPU ----------
+    // The GPU signals `ready` once the input is written, then both compute their rows. The GPU waits for `done`.
+
+    struct Helper {
+        id<MTLSharedEvent> ready, done;
+        std::mutex lock;
+        std::condition_variable wake;
+        std::deque<CpuJob> jobs;
+        uint64_t queued = 0;
+
+        void start(id<MTLDevice> device) {
+            ready = [device newSharedEvent];
+            done = [device newSharedEvent];
+            std::thread([this] { run(); }).detach();
+        }
+        uint64_t add(const CpuJob &j) {
+            std::lock_guard<std::mutex> hold(lock);
+            jobs.push_back(j);
+            wake.notify_one();
+            return ++queued;
+        }
+        void run() {
+            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+            static const size_t threads = getenv("CPU_THREADS") ? atoi(getenv("CPU_THREADS")) : 3;
+            float *weights = (float *)valloc(threads * cpu::N * kFfn * 4);
+            for (uint64_t n = 1;; n++) {
+                CpuJob j;
+                {
+                    std::unique_lock<std::mutex> hold(lock);
+                    wake.wait(hold, [this] { return !jobs.empty(); });
+                    j = jobs.front();
+                    jobs.pop_front();
+                }
+                while (ready.signaledValue < n) __builtin_arm_yield();
+                cpu::multiply(j, weights, threads);
+                done.signaledValue = n;
+            }
+        }
+    } helper;
+
+    // How many rows of a matrix the GPU does itself. Small matrices and short passes aren't worth a handover.
+    static uint gpu_rows(const Mat &m, uint T) {
+        static const float share = getenv("CPU_SHARE") ? atof(getenv("CPU_SHARE")) : 0.3;
+        if (T < 64 || m.fmt == BF16 || size_t(m.rows) * m.cols < size_t(WIDTH) * WIDTH) return m.rows;
+        return m.rows - uint(m.rows * share) / TILE_ROWS * TILE_ROWS;
+    }
+
     enum { ACT = 1, MUL = 2, ADD = 4, SHIFT = 8, MIX = 16 };
 
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         const bool few = T <= DRAFT;
+        const uint mine = gpu_rows(m, T);
+        uint64_t ticket = 0;
+        if (mine < m.rows) {
+            const auto kind = m.by_column ? (m.fmt == NVFP4 ? CpuJob::COLUMNS_4BIT : CpuJob::COLUMNS_FP8)
+                                          : (m.fmt == NVFP4 ? CpuJob::ROWS_4BIT : CpuJob::ROWS_FP8);
+            ticket = helper.add({kind, (const uint8_t *)m.w.f(), (const uint8_t *)m.s.f(), m.rows, m.cols, mine, turned.f(),
+                                 out.f(), out_stride, T, m.scale2, act, mul.b ? mul.f() : nullptr, add.b ? add.f() : nullptr});
+            const MatArgs a{m.rows, m.cols, in_stride, out_stride, m.scale2};
+            [enc setComputePipelineState:pipe("turn")];
+            bind(0, in); bind(1, turned);
+            [enc setBytes:&a length:sizeof a atIndex:2];
+            go("turn", MTLSizeMake(PANEL, (T + PANEL - 1) / PANEL * m.cols, 1), MTLSizeMake(PANEL, 32, 1), false);
+            [enc endEncoding];
+            [cmd encodeSignalEvent:helper.ready value:ticket];
+            enc = [cmd computeCommandEncoder];
+        }
         std::string name = std::string(m.by_column ? (few ? "skip_" : "matc_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
         [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
         bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
@@ -495,7 +564,12 @@ struct Engine {
             const uint groups = (T + TILE_TOKENS - 1) / TILE_TOKENS;
             [enc setThreadgroupMemoryLength:TILE_ROWS * TILE_COLS * 4 atIndex:0];
             [enc setThreadgroupMemoryLength:groups * 64 * 4 atIndex:1];
-            go(label, MTLSizeMake(m.rows / TILE_ROWS, 1, 1), MTLSizeMake(32 * groups, 1, 1), true);
+            go(label, MTLSizeMake(mine / TILE_ROWS, 1, 1), MTLSizeMake(32 * groups, 1, 1), true);
+        }
+        if (ticket) {
+            [enc endEncoding];
+            [cmd encodeWaitForEvent:helper.done value:ticket];
+            enc = [cmd computeCommandEncoder];
         }
     }
 

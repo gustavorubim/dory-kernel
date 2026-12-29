@@ -262,6 +262,17 @@ template [[host_name("mat_bf16")]] kernel mat_t mat<ByRow<BF16>>;
 template [[host_name("matc_nvfp4")]] kernel mat_t mat<ByColumn<NVFP4C>>;
 template [[host_name("matc_mxfp8")]] kernel mat_t mat<ByColumn<MXFP8C>>;
 
+// ---------- a copy of the input for the CPU ----------
+// Panels of PANEL tokens, and within one, the values of a column together. The CPU must not read the original: that
+// slows the GPU's own reads of it down.
+kernel void turn(device const float *x [[buffer(0)]],
+                 device float *y [[buffer(1)]],
+                 constant MatArgs &a [[buffer(2)]],
+                 uint2 at [[thread_position_in_grid]]) {      // token in the panel, then column of all panels in a row
+    const uint panel = at.y / a.cols, c = at.y % a.cols;
+    y[at.y * PANEL + at.x] = x[(panel * PANEL + at.x) * a.in_stride + c];
+}
+
 // ---------- norm ----------
 // y = x / rms(x) * a + b + extra * m. One threadgroup of NORM_THREADS per token, so each thread owns 3 values.
 
