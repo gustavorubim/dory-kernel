@@ -173,36 +173,22 @@ kernel void skip(MAT_ARGS,
     }
 }
 
-// Decodes this thread's share of a TILE_ROWS x TILE_COLS tile, for matrices stored by row and by column.
+// Decodes this thread's share of a TILE_ROWS x TILE_COLS tile.
 template <typename F>
-struct ByRow {
-    static void decode(device const uchar *w, device const uchar *s, constant MatArgs &a, uint row, uint c,
-                       threadgroup float *tile, uint me, uint threads) {
-        enum { PIECES = TILE_COLS / F::N };
-        for (uint p = me; p < TILE_ROWS * PIECES; p += threads) {
-            const uint r = p / PIECES, i = p % PIECES;
-            float4 v[F::N / 4];
-            read<F>(w + (row + r) * F::row_bytes(a.cols), s + (row + r) * F::row_scales(a.cols), c / F::N + i, v);
-            for (uint j = 0; j < F::N / 4; j++) ((threadgroup float4 *)(tile + r * TILE_COLS + i * F::N))[j] = v[j];
-        }
+void decode(device const uchar *w, device const uchar *s, constant MatArgs &a, uint row, uint c,
+            threadgroup float *tile, uint me, uint threads) {
+    enum { PIECES = TILE_COLS / F::N };
+    for (uint p = me; p < TILE_ROWS * PIECES; p += threads) {
+        const uint r = p / PIECES, i = p % PIECES;
+        float4 v[F::N / 4];
+        read<F>(w + (row + r) * F::row_bytes(a.cols), s + (row + r) * F::row_scales(a.cols), c / F::N + i, v);
+        for (uint j = 0; j < F::N / 4; j++) ((threadgroup float4 *)(tile + r * TILE_COLS + i * F::N))[j] = v[j];
     }
-};
-
-template <typename F>
-struct ByColumn {
-    static void decode(device const uchar *w, device const uchar *s, constant MatArgs &a, uint row, uint c,
-                       threadgroup float *tile, uint me, uint threads) {
-        for (uint p = me; p < TILE_ROWS / 4 * TILE_COLS; p += threads) {
-            const uint r = p / TILE_COLS * 4, i = p % TILE_COLS;
-            const float4 v = F::four(w, a.rows, row + r, c + i) * F::scale(s, a.rows, row + r, c + i);
-            for (uint j = 0; j < 4; j++) tile[(r + j) * TILE_COLS + i] = v[j];
-        }
-    }
-};
+}
 
 // Many tokens. A threadgroup owns TILE_ROWS rows and has one SIMD group per TILE_TOKENS tokens. Together they decode
 // a tile of weights into threadgroup memory, then each multiplies it by its own tokens in 8x8 blocks.
-template <typename Layout>
+template <typename F>
 kernel void mat(MAT_ARGS,
                 threadgroup float *tile [[threadgroup(0)]],
                 threadgroup float *corner [[threadgroup(1)]],
@@ -218,7 +204,7 @@ kernel void mat(MAT_ARGS,
     for (uint t = 0; t < TB; t++)
         for (uint r = 0; r < RB; r++) acc[t][r] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
     for (uint c = 0; c < a.cols; c += TILE_COLS) {
-        Layout::decode(w, s, a, row, c, tile, me, threads);
+        decode<F>(w, s, a, row, c, tile, me, threads);
         threadgroup_barrier(mem_flags::mem_threadgroup);
         for (uint k = 0; k < TILE_COLS; k += 8) {
             simdgroup_float8x8 mw[RB], mx[TB];
@@ -242,9 +228,74 @@ kernel void mat(MAT_ARGS,
         }
 }
 
+// Moves each token's non-zero MLP values to the front of its row. index says which column of its block a value came
+// from, and start where each block of SPARSE_COLS columns begins. One SIMD group per token, 32 columns at a time.
+kernel void pack(device float *x [[buffer(0)]],
+                 device uchar *index [[buffer(1)]],
+                 device ushort *start [[buffer(2)]],
+                 uint token [[threadgroup_position_in_grid]],
+                 uint lane [[thread_index_in_simdgroup]]) {
+    x += token * FFN;
+    index += token * FFN;
+    start += token * (FFN / SPARSE_COLS + 1);
+    uint n = 0;
+    for (uint c = 0; c < FFN; c += 32) {
+        if (lane == 0 && c % SPARSE_COLS == 0) start[c / SPARSE_COLS] = n;
+        const float v = x[c + lane];
+        const uint keep = v != 0, at = n + simd_prefix_exclusive_sum(keep);
+        if (keep) {
+            x[at] = v;
+            index[at] = (c + lane) % SPARSE_COLS;
+        }
+        n += simd_sum(keep);
+    }
+    if (lane == 0) start[FFN / SPARSE_COLS] = n;
+}
+
+// Many tokens with packed inputs. A threadgroup decodes a tile of weights, stored by column. Each lane owns one token
+// and adds only the columns its values belong to.
+template <typename F>
+kernel void sparse(MAT_ARGS,
+                   device const uchar *index [[buffer(7)]],
+                   device const ushort *start [[buffer(8)]],
+                   threadgroup half4 *tile [[threadgroup(0)]],      // exact: these weights have at most 6 significant bits
+                   uint g [[threadgroup_position_in_grid]],
+                   uint sg [[simdgroup_index_in_threadgroup]],
+                   uint me [[thread_index_in_threadgroup]],
+                   uint threads [[threads_per_threadgroup]],
+                   uint lane [[thread_index_in_simdgroup]]) {
+    enum { R4 = SPARSE_ROWS / 4 };
+    const uint row = g * SPARSE_ROWS, token = sg * 32 + lane;
+    x += token * a.in_stride;
+    index += token * a.in_stride;
+    start += token * (FFN / SPARSE_COLS + 1);
+    float4 acc[R4];
+    for (uint r = 0; r < R4; r++) acc[r] = 0;
+    for (uint b = 0; b < FFN / SPARSE_COLS; b++) {
+        for (uint p = me; p < R4 * SPARSE_COLS; p += threads) {
+            const uint r = row + p % R4 * 4, c = b * SPARSE_COLS + p / R4;
+            tile[p] = half4(F::four(w, a.rows, r, c) * F::scale(s, a.rows, r, c));
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        const uint end = start[b + 1];
+        for (uint n = start[b]; n < end; n += 4) {     // four at a time, so the lane waits for memory once, not four times
+            const float4 v = select(float4(0), float4(*(device const packed_float4 *)(x + n)), n + uint4(0, 1, 2, 3) < end);
+            const uint4 at = uint4(uchar4(*(device const packed_uchar4 *)(index + n))) * uint(R4);
+            for (uint r = 0; r < R4; r++)
+                acc[r] += float4x4(float4(tile[at.x + r]), float4(tile[at.y + r]), float4(tile[at.z + r]), float4(tile[at.w + r])) * v;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    for (uint r = 0; r < SPARSE_ROWS; r++) {
+        const uint at = token * a.out_stride + row + r;
+        y[at] = finish(acc[r / 4][r % 4] * a.scale2, row + r, at, mul, add);
+    }
+}
+
 typedef decltype(matvec<BF16, 1>) vec_t;
 typedef decltype(skip<NVFP4C>) skip_t;
-typedef decltype(mat<ByRow<BF16>>) mat_t;
+typedef decltype(sparse<NVFP4C>) sparse_t;
+typedef decltype(mat<BF16>) mat_t;
 template [[host_name("vec1_nvfp4")]] kernel vec_t matvec<NVFP4, 1>;
 template [[host_name("vec2_nvfp4")]] kernel vec_t matvec<NVFP4, 2>;
 template [[host_name("vec4_nvfp4")]] kernel vec_t matvec<NVFP4, 4>;
@@ -256,11 +307,11 @@ template [[host_name("vec2_bf16")]] kernel vec_t matvec<BF16, 2>;
 template [[host_name("vec4_bf16")]] kernel vec_t matvec<BF16, 4>;
 template [[host_name("skip_nvfp4")]] kernel skip_t skip<NVFP4C>;
 template [[host_name("skip_mxfp8")]] kernel skip_t skip<MXFP8C>;
-template [[host_name("mat_nvfp4")]] kernel mat_t mat<ByRow<NVFP4>>;
-template [[host_name("mat_mxfp8")]] kernel mat_t mat<ByRow<MXFP8>>;
-template [[host_name("mat_bf16")]] kernel mat_t mat<ByRow<BF16>>;
-template [[host_name("matc_nvfp4")]] kernel mat_t mat<ByColumn<NVFP4C>>;
-template [[host_name("matc_mxfp8")]] kernel mat_t mat<ByColumn<MXFP8C>>;
+template [[host_name("mat_nvfp4")]] kernel mat_t mat<NVFP4>;
+template [[host_name("mat_mxfp8")]] kernel mat_t mat<MXFP8>;
+template [[host_name("mat_bf16")]] kernel mat_t mat<BF16>;
+template [[host_name("sparse_nvfp4")]] kernel sparse_t sparse<NVFP4C>;
+template [[host_name("sparse_mxfp8")]] kernel sparse_t sparse<MXFP8C>;
 
 // ---------- norm ----------
 // y = x / rms(x) * a + b + extra * m. One threadgroup of NORM_THREADS per token, so each thread owns 3 values.

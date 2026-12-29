@@ -25,7 +25,7 @@ static const char kSource[] = {
 #embed "kernels.metal"
     , 0};
 
-constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = 16, kFfn = 12288;
+constexpr uint kLayers = 52, kInput = 14, kLoop = 24, kVocab = 131072, kChunk = 256, kLogitRows = 16, kFfn = FFN;
 
 [[noreturn]] static void fail(const std::string &why) {
     fprintf(stderr, "dory: %s\n", why.c_str());
@@ -284,7 +284,7 @@ struct Engine {
     Mat upd, head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
-    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits;
+    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits, block_start;
 
     // ----- setup -----
 
@@ -327,7 +327,7 @@ struct Engine {
         w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
-        big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
+        big = alloc(T * kFfn + 4); block_start = alloc(T * (FFN / SPARSE_COLS + 1)); mixed = alloc(T * CONV); z = alloc(T * WIDTH + 1); o = alloc(T * WIDTH);
         ga = alloc(T * VHEADS); gb = alloc(T * STEPS * VHEADS); adapter = alloc(T * 256); wu = alloc(T * WIDTH);
         rows = alloc(kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
     }
@@ -479,7 +479,13 @@ struct Engine {
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16"};
         const bool few = T <= DRAFT;
-        std::string name = std::string(m.by_column ? (few ? "skip_" : "matc_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
+        std::string name = std::string(m.by_column ? (few ? "skip_" : "sparse_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
+        const Buf index = z;    // one byte per input; nothing else uses z during an MLP
+        if (m.by_column && !few) {
+            [enc setComputePipelineState:pipe("pack")];
+            bind(0, in); bind(1, index); bind(2, block_start);
+            go("pack", MTLSizeMake(T, 1, 1), MTLSizeMake(32, 1, 1), true);
+        }
         [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
         bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
         MatArgs a{m.rows, m.cols, in_stride, out_stride, m.scale2};
@@ -490,6 +496,10 @@ struct Engine {
         if (few && m.by_column) {
             [enc setThreadgroupMemoryLength:SKIP_ROWS * SKIP_GROUPS * 4 atIndex:0];
             go(label, MTLSizeMake(m.rows / SKIP_ROWS, T, 1), MTLSizeMake(32 * SKIP_GROUPS, 1, 1), true);
+        } else if (m.by_column) {
+            bind(7, index); bind(8, block_start);
+            [enc setThreadgroupMemoryLength:SPARSE_ROWS * SPARSE_COLS * 2 atIndex:0];
+            go(label, MTLSizeMake(m.rows / SPARSE_ROWS, 1, 1), MTLSizeMake((T + 31) / 32 * 32, 1, 1), true);
         } else if (few) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
         else {
             const uint groups = (T + TILE_TOKENS - 1) / TILE_TOKENS;

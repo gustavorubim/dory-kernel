@@ -7,6 +7,7 @@ typedef uint32_t uint;
 
 enum : uint {
     WIDTH = 3072,        // model width
+    FFN = 12288,         // MLP width
     VHEADS = 96,         // GDP value heads
     VDIM = 32,           // size of a value head
     KHEADS = 8,          // GDP key heads
@@ -22,6 +23,8 @@ enum : uint {
     RING = 8,            // past convolution inputs kept: the 3 it needs, plus room for DRAFT unconfirmed ones
     SKIP_ROWS = 256,     // the zero-skipping kernel: rows per threadgroup, and SIMD groups sharing the columns
     SKIP_GROUPS = 32,
+    SPARSE_ROWS = 32,    // the many-token zero-skipping kernel's tile of weights
+    SPARSE_COLS = 256,
     TILE_ROWS = 32,      // the prompt kernel's tile of weights
     TILE_COLS = 64,
     TILE_TOKENS = 16,    // tokens per SIMD group in that kernel
