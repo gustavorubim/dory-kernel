@@ -20,10 +20,9 @@ enum : int {
     FEW = 4,             // up to this many tokens, matrices are limited by memory, and beyond it by arithmetic
     RING = 8,            // past convolution inputs kept
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
-    WARPS = 32,          // most warps per block; one block runs on each GPU core
 };
 
-enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, BEST, PICK };
+enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, BEST };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
 // One operation. A pass is a list of these, recorded once at load.
