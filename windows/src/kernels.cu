@@ -112,6 +112,123 @@ template <typename F, int NT> FN void matrix(const Op &op, const float *x, int t
     share(groups * ((tokens + NT - 1) / NT), [&](int i) { rows_times<F, NT>(op, x, i % groups * ROWS, i / groups * NT, tokens); });
 }
 
+// ---------- many tokens: tensor cores ----------
+// One instruction multiplies 16 rows x 16 columns by 16 columns x 8 tokens, in 16-bit floats, and adds up in 32 bits.
+// The weights fit in 16 bits exactly. The inputs are split in two halves, the rounded value and what rounding lost, so
+// nothing that matters is lost. A lane holds rows i and i + 8, columns 2j, 2j + 1, 2j + 8 and 2j + 9, and token i or
+// tokens 2j and 2j + 1, where i = lane / 4 and j = lane % 4.
+
+struct Halves { uint2 value, lost; };       // a lane's share of 8 tokens x 16 columns
+
+FN void multiply(float4 &sum, const uint4 &w, const uint2 &x) {
+    asm("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+        : "+f"(sum.x), "+f"(sum.y), "+f"(sum.z), "+f"(sum.w) : "r"(w.x), "r"(w.y), "r"(w.z), "r"(w.w), "r"(x.x), "r"(x.y));
+}
+
+// Splits the inputs. A block takes 8 tokens. Each token is first scaled by a power of two that puts its largest value
+// near the top of the 16-bit range. The factors that undo this are stored behind the halves.
+FN Halves *halves_of(const Op &op, int group) { return (Halves *)op.out + size_t(group) * (op.cols / 16) * 32; }
+FN void split(const Op &op, int tokens, float *shared) {
+    float *undo = (float *)((Halves *)op.out + size_t(CHUNK / 8) * (op.cols / 16) * 32);
+    for (int g = blockIdx.x; g < (tokens + 7) / 8; g += gridDim.x) {
+        const int i = lane() / 4, j = lane() % 4, token = g * 8 + i;
+        const float *x = op.in + size_t(token) * op.in_stride;
+        const bool real = token < tokens;
+        float most = 0;
+        for (int c = warp() * 4 + j; real && c < op.cols; c += warps() * 4) most = fmaxf(most, fabsf(x[c]));
+        for (int k = 2; k; k /= 2) most = fmaxf(most, __shfl_xor_sync(~0u, most, k));
+        __syncthreads();
+        if (j == 0) shared[warp() * 8 + i] = most;
+        __syncthreads();
+        for (int k = 0; k < warps(); k++) most = fmaxf(most, shared[k * 8 + i]);
+        const int up = most > 0 ? 14 - ilogbf(most) : 0;
+        const float scale = ldexpf(1, up);
+        if (warp() == 0 && j == 0) undo[token] = ldexpf(1, -up);
+        Halves *out = halves_of(op, g);
+        for (int b = warp(); b < op.cols / 16; b += warps()) {
+            __half2 v[2], l[2];
+            UNROLL for (int k = 0; k < 2; k++) {
+                const float a0 = real ? x[b * 16 + k * 8 + j * 2] * scale : 0, a1 = real ? x[b * 16 + k * 8 + j * 2 + 1] * scale : 0;
+                v[k] = __floats2half2_rn(a0, a1);
+                const float2 back = __half22float2(v[k]);
+                l[k] = __floats2half2_rn(a0 - back.x, a1 - back.y);
+            }
+            out[b * 32 + lane()] = {{*(uint32_t *)&v[0], *(uint32_t *)&v[1]}, {*(uint32_t *)&l[0], *(uint32_t *)&l[1]}};
+        }
+        __syncthreads();
+    }
+}
+
+// How a lane loads its 2 x 4 weights of a 16 x 16 tile, and unpacks two into 16-bit floats, again by moving their bits.
+struct Nvfp4Tile {
+    static constexpr float POST = 0x1p14f;
+    FN static uint32_t two(uint32_t b) { return (b & 7) << 9 | (b & 8) << 12 | (b & 0x70) << 21 | (b & 0x80) << 24; }
+    FN static uint2 load(const Op &op, int row, int b, int j) {
+        const uint2 q = ((const uint2 *)op.w)[size_t(row) * (op.cols / 16) + b];
+        return {q.x >> j * 8, q.y >> j * 8};
+    }
+    FN static float scale(const Op &op, int row, int b) {
+        return place(uint32_t(((const uint8_t *)op.s)[size_t(row) * (op.cols / 16) + b]) << 20) * 0x1p120f;
+    }
+};
+struct Mxfp8Tile {
+    static constexpr float POST = 0x1p8f;
+    FN static uint32_t two(uint32_t b) { return (b & 0x7f) << 7 | (b & 0x80) << 8 | (b & 0x7f00) << 15 | (b & 0x8000) << 16; }
+    FN static uint2 load(const Op &op, int row, int b, int j) {
+        const uint16_t *q = (const uint16_t *)op.w + size_t(row) * (op.cols / 2) + b * 8 + j;
+        return {q[0], q[4]};
+    }
+    FN static float scale(const Op &op, int row, int b) {
+        return place(uint32_t(((const uint8_t *)op.s)[size_t(row) * (op.cols / 32) + b / 2]) << 23);
+    }
+};
+
+// A warp takes 16 rows and 8 * GROUPS tokens. It asks for BATCH tiles before it computes, because it would otherwise spend
+// most of its time waiting for memory. The warps of a block take different rows and the same tokens, so that one read of
+// the inputs from the L2 cache serves them all.
+template <typename F> FN void tiles(const Op &op, int tokens) {
+    enum { GROUPS = 4, BATCH = 4 };
+    const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
+    const Halves *x = (const Halves *)op.halves;
+    const float *undo = (const float *)(x + size_t(CHUNK / 8) * (op.cols / 16) * 32);
+    const int strips = op.rows / 16, all = strips * parts;
+    const int end = all * (blockIdx.x + 1) / gridDim.x;
+    for (int n = all * blockIdx.x / gridDim.x + warp(); n < end; n += warps()) {
+        const int row = n % strips * 16 + i, group = n / strips * GROUPS;
+        float4 acc[GROUPS];
+        UNROLL for (int g = 0; g < GROUPS; g++) acc[g] = {0, 0, 0, 0};
+        for (int b = 0; b < op.cols / 16; b += BATCH) {
+            uint2 w0[BATCH], w1[BATCH];
+            float s0[BATCH], s1[BATCH];
+            Halves h[BATCH][GROUPS];
+            UNROLL for (int k = 0; k < BATCH; k++) {
+                w0[k] = F::load(op, row, b + k, j); w1[k] = F::load(op, row + 8, b + k, j);
+                s0[k] = F::scale(op, row, b + k); s1[k] = F::scale(op, row + 8, b + k);
+                UNROLL for (int g = 0; g < GROUPS; g++) h[k][g] = x[(size_t(group + g) * (op.cols / 16) + b + k) * 32 + lane()];
+            }
+            UNROLL for (int k = 0; k < BATCH; k++) {
+                const uint4 w = {F::two(w0[k].x), F::two(w1[k].x), F::two(w0[k].y), F::two(w1[k].y)};
+                UNROLL for (int g = 0; g < GROUPS; g++) {
+                    float4 sum = {0, 0, 0, 0};
+                    multiply(sum, w, h[k][g].lost);
+                    multiply(sum, w, h[k][g].value);
+                    acc[g] = {acc[g].x + sum.x * s0[k], acc[g].y + sum.y * s0[k], acc[g].z + sum.z * s1[k], acc[g].w + sum.w * s1[k]};
+                }
+            }
+        }
+        UNROLL for (int g = 0; g < GROUPS; g++)
+            UNROLL for (int k = 0; k < 4; k++) {
+                const int token = (group + g) * 8 + j * 2 + k % 2, r = row + k / 2 * 8, at = token * op.out_stride + r;
+                if (token >= tokens) continue;
+                float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * (F::POST * op.scale) * undo[token];
+                if (op.relu2) { o = fmaxf(o, 0); o *= o; }
+                if (op.mul) o *= op.mul[r];
+                if (op.add) o += op.add[at];
+                ((float *)op.out)[at] = o;
+            }
+    }
+}
+
 // ---------- the small kernels ----------
 
 // y = x / rms(x) * mul + add + in2 * mix. A whole block per token.
@@ -306,6 +423,7 @@ FN void meet(uint32_t *counter, uint32_t &target) {
 // compiler keep to that. Unpacking weights for four tokens at once needs the larger share.
 template <int NT> constexpr int threads = NT == 1 ? 1024 : 512;
 
+// NT is the number of tokens that share each read of a weight: 1, FEW, or CHUNK for the tensor cores.
 template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
     const bool timing = p.times && !blockIdx.x && !threadIdx.x;
     if (timing) p.times[first] = clock64();
@@ -313,14 +431,22 @@ template <int NT> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op
     for (int n = first; n < last; n++) {
         const Op &op = ops[n];
         const int tokens = op.scoring ? p.scored : p.tokens;
+        if (op.skipped(p.tokens)) continue;
         switch (op.kind) {
         case EMBED: share(tokens * WIDTH / 32, [&](int i) {
             const int at = i * 32 + lane();
             ((float *)op.out)[at] = place(uint32_t(((const uint16_t *)op.in)[at]) << 16); }); break;
+        case SPLIT: if constexpr (NT == CHUNK) split(op, tokens, shared); break;
         case MAT:
-            if (op.format == NVFP4) matrix<Nvfp4, NT>(op, op.in, tokens);
-            else if (op.format == MXFP8) matrix<Mxfp8, NT>(op, op.in, tokens);
-            else matrix<Bf16, NT>(op, op.in, tokens);
+            if constexpr (NT == CHUNK)
+                if (op.halves) {
+                    if (op.format == NVFP4) tiles<Nvfp4Tile>(op, tokens);
+                    else tiles<Mxfp8Tile>(op, tokens);
+                    break;
+                }
+            if (op.format == NVFP4) matrix<Nvfp4, NT == 1 ? 1 : FEW>(op, op.in, tokens);
+            else if (op.format == MXFP8) matrix<Mxfp8, NT == 1 ? 1 : FEW>(op, op.in, tokens);
+            else matrix<Bf16, NT == 1 ? 1 : FEW>(op, op.in, tokens);
             break;
         case NORM: norm(op, op.in + (op.scoring ? p.score_from * WIDTH : 0), tokens, shared); break;
         case ADD: share(tokens * WIDTH / 32, [&](int i) {
@@ -351,8 +477,9 @@ void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p,
     static uint32_t *const counter = [] { uint32_t *c; check(cudaMalloc(&c, 4)); check(cudaMemset(c, 0, 4)); return c; }();
     static uint32_t count = 0;      // what the counter will be when this launch starts
     if (p.tokens == 1) run<1><<<cores, (threads<1>)>>>(on_gpu, first, last, p, counter, count);
-    else run<4><<<cores, (threads<4>)>>>(on_gpu, first, last, p, counter, count);
-    for (int n = first; n + 1 < last; n++) count += ops[n].wait * cores;
+    else if (p.tokens <= FEW) run<FEW><<<cores, (threads<FEW>)>>>(on_gpu, first, last, p, counter, count);
+    else run<CHUNK><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
+    for (int n = first; n + 1 < last; n++) count += (ops[n].wait && !ops[n].skipped(p.tokens)) * cores;
     check(cudaGetLastError());
     if (finish) check(cudaDeviceSynchronize());
 }
