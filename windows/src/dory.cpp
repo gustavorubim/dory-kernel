@@ -389,6 +389,9 @@ struct Engine {
         op.halves = tensor ? halves : nullptr;
         op.format = m.format; op.turned = m.turned; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.top = m.top; op.w = m.w; op.s = m.s;
         op.in_stride = in_stride; op.out_stride = out_stride; op.mul = mul; op.add = plus;
+        // The bytes that memory has to deliver, and something for the arithmetic. 0.6 was the fastest.
+        const float bytes = m.format == NVFP4 ? 0.5625f : m.format == MXFP8 ? 1.03125f : 2;
+        op.part.work = op.part.all = m.rows * m.cols * (bytes + 0.6f);
         return op;
     }
 
@@ -398,6 +401,9 @@ struct Engine {
         const size_t from = ops.size();
         record_all();
         for (size_t i = from; i + 1 < ops.size(); i++) ops[i].wait = false;
+        float all = 0;
+        for (size_t i = from; i < ops.size(); i++) { ops[i].part.before = all; all += ops[i].part.work; }
+        for (size_t i = from; i < ops.size(); i++) ops[i].part.all = all;
     }
 
     float *zeroed(size_t n) {

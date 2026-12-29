@@ -37,3 +37,40 @@ So most of it comes without working on more columns. I haven't checked why it ga
 | 4 words | 94,400 | 62,900 |
 
 There are 33 of these in a pass. A pass over four words takes 23.3 million cycles and saves about 0.95. A pass over one word saves 0.05 of 20.4. Three of four passes check guesses, so decode x1.035. Prefill and memory unchanged. **Score +3.5%.**
+
+## Result
+
+**Not judged on its own.** In my own test, decode got 2.1% faster, not 3.5%. A merge needs 3.2%.
+
+**Why the prediction was too high.** I took it from passes over short pieces of text. In the middle of a real answer, more of the MLP's inputs are zero, so the step that skips zeros is a smaller part of the pass (74,000 cycles instead of 94,000), and there is less to win. A real pass also has the output head and the guessing in it, 2 to 3 million cycles that my profile left out. **Lesson: profile real answers.** `build/livecount.py` does that now.
+
+## Second step: divide a group as one list
+
+A single matrix takes about 13,000 cycles more than memory needs. The group of six matrices in front of the recurrent step takes 34,000 more. Every core works through all six, and each has a slow start, a slow end, and its own rounding when 24 jobs are divided among 46 cores.
+
+Now the six are one long list, and a core takes one stretch of it, so most cores only see one or two matrices:
+
+| Work is counted as | A pass over 4 words, million cycles |
+|---|---|
+| Six separate divisions | 22.34 |
+| Bytes | 22.20 |
+| Bytes + 0.3 per weight | 21.92 |
+| **Bytes + 0.6 per weight** | **21.82** |
+| Bytes + 1.2 per weight | 21.81 |
+| Bytes + 3 per weight | 22.03 |
+
+Bytes alone aren't enough. A core with 4-bit weights gets almost twice as many weights as one with 8-bit weights, and then arithmetic holds it up.
+
+**Both steps together: decode +2.7%** (three rounds, +2.68% and +2.73% in two separate runs). Prefill and memory unchanged, and every layer matches the reference. Still too little alone, so it goes to the judge together with another small gain, in 021.
+
+## Tried and left out
+
+| | Decode, compared with the step before |
+|---|---|
+| Fetch a block of scales once for all columns that share it | -1.4%: the check costs more than the read |
+| 8 columns at a time instead of 6 | no change |
+| Ask for the recurrent state while other cores still finish the matrices | +0.2%, not worth the lines |
+| Jobs of 2 rows or 1 row for the adapters' 256 rows | no change |
+| The same list for prompts, on the tensor cores | no change: a nearly empty round is also a short one |
+
+In prompts, the first version of the list made reading 23% slower. The 16-bit matrices run on ordinary cores there and take much longer than their size says, but they got a share by size. So prompts keep the old division.

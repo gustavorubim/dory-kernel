@@ -32,6 +32,10 @@ enum : int {
 enum Kind : int { EMBED, SPLIT, MAT, NORM, ADD, UPDATE, CONVOLVE, GDP, GATE, KV_STORE, ATTENTION, KEEP, RELATE, HEAD, RIVALS, GUESS, GATHER };
 enum Format : int { NVFP4, MXFP8, BF16 };
 
+// With few tokens, matrices that are computed together are divided among the cores as one long list, so that most cores
+// only work on one of them. This is how much work a matrix is, how much comes before it, and how much there is in all.
+struct Part { float work = 1, before = 0, all = 1; };
+
 // One operation. A pass is a list of these, recorded once at load.
 struct Op {
     Kind kind;
@@ -50,6 +54,7 @@ struct Op {
     unsigned char *live;    // 4 bits for each 4 rows: which outputs are not zero for any token. Not used for many tokens
     void *kept;             // the inputs of the recurrent state in the last pass that checked guesses
     const void *halves;     // the input again, split for the tensor cores. For GDP: what RELATE worked out
+    Part part;
     size_t keys, values;    // where this layer's are in a block of the KV cache
 
     // Splitting and relating are only useful with many tokens, and only passes with a few tokens check guesses.

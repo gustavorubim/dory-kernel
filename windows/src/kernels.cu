@@ -94,6 +94,9 @@ FN float finish(const Op &op, float o, int row, int at) {
     return ((float *)op.out)[at] = o;
 }
 
+// The first of `jobs` equal jobs in a part that a core takes.
+FN int first_job(const Part &p, int jobs, int core) { return int(fminf(jobs, fmaxf(0, ceilf((p.all * core / gridDim.x - p.before) / p.work * jobs)))); }
+
 // A job is ROWS rows times NT tokens. It is cut into pieces of 32 reads, one for each lane, so that lanes read neighbouring
 // bytes. Every warp of a core takes the same number of consecutive pieces. Whole jobs would not do: there are only a few
 // more or fewer than there are warps, and then most warps have nothing to do in the last round.
@@ -101,7 +104,9 @@ FN float finish(const Op &op, float o, int row, int at) {
 template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *shared) {
     enum { WARPS = threads<NT> / 32, SUMS = ROWS * NT, EACH = 32 / SUMS };      // known to the compiler, or else it has to do real divisions
     const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / ROWS, all = groups * ((tokens + NT - 1) / NT);
-    const int top = all * blockIdx.x / gridDim.x, pieces = (all * (blockIdx.x + 1) / gridDim.x - top) * across;
+    const Part part = tokens <= FEW ? op.part : Part{};
+    const int top = first_job(part, all, blockIdx.x), pieces = (first_job(part, all, blockIdx.x + 1) - top) * across;
+    if (!pieces) return;
     auto start = [&](int w) { return pieces < WARPS ? min(w, pieces) : pieces * w / WARPS; };
     const int from = start(warp()), to = start(warp() + 1);
 
@@ -168,10 +173,12 @@ template <typename F, int NT> FN void matrix(const Op &op, int tokens, float *sh
 // The row of entry m of unit u, in the order that turn() stores them. A unit is 8 rows.
 FN int turned_row(int u, int m) { return u / 2 * 16 + u % 2 * 4 + m / 2 + m % 2 * 8; }
 
-template <int NT> FN int list_columns(const Op &op, float *shared) {
+enum { NEAR = 176 };             // where they are in shared memory. The list before them has room for 288 of the 12288 columns
+template <int NT> FN int list_columns(const Op &op, int tokens, float *shared) {
     enum { EACH = FFN / threads<NT> };
     int *count = (int *)shared;
     uint16_t *list = (uint16_t *)(count + 32);          // the columns that this core takes
+    float *near = shared + NEAR;                        // and their inputs, all tokens of a column together
 
     // Number all columns that matter, and list those from lo to hi. A thread looks at EACH / 4 bytes, so EACH columns.
     auto place_of = [&](int j) { return warp() * 32 * (EACH / 4) + j * 32 + lane(); };
@@ -191,12 +198,15 @@ template <int NT> FN int list_columns(const Op &op, float *shared) {
         at += __popc(live[j]);
     }
     __syncthreads();
+    for (int j = threadIdx.x; j < n * NT; j += threads<NT>) near[j] = j % NT < tokens ? op.in[j % NT * op.in_stride + list[j / NT]] : 0;
+    __syncthreads();
     return n;
 }
 
-template <typename F, int NT> FN void skip_zeros(const Op &op, int tokens, float *shared, int n) {
-    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, AHEAD = 2 };
+template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, int n) {
+    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, AHEAD = NT == 1 ? 2 : 6 };
     const uint16_t *list = (const uint16_t *)((const int *)shared + 32);
+    const float *near = shared + NEAR;
     // SPAN warps cover all rows, 8 per lane. With 1024 threads there are two such sets, which share the columns.
     const int set = warp() / SPAN, u = threadIdx.x % UNITS;
     float acc[NT][8];
@@ -206,18 +216,17 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, int tokens, float
         for (int k = set; k < n; k += SETS * AHEAD) {
             F piece[AHEAD];
             uint2 s[AHEAD];
-            float x[AHEAD][NT];
+            float4 x[AHEAD];
             UNROLL for (int a = 0; a < AHEAD; a++) {
-                const bool real = k + a * SETS < n;
-                const int c = list[real ? k + a * SETS : k];
+                const int at = k + a * SETS, c = list[at < n ? at : k];
                 piece[a].load_unit((const char *)op.w + size_t(c) * UNITS * F::PER_UNIT + u * F::PER_UNIT);
                 s[a] = ((const uint2 *)op.s)[c / F::SHARE * UNITS + u];
-                UNROLL for (int t = 0; t < NT; t++) x[a][t] = real && t < tokens ? op.in[t * op.in_stride + c] * F::PRE : 0;
+                x[a] = at >= n ? float4{} : NT == 1 ? float4{near[at]} : ((const float4 *)near)[at];
             }
             UNROLL for (int a = 0; a < AHEAD; a++)
                 UNROLL for (int m = 0; m < 8; m++) {
-                    const float exact = piece[a].weight(m) * F::size((m < 4 ? s[a].x : s[a].y) >> m % 4 * 8 & 255);
-                    UNROLL for (int t = 0; t < NT; t++) acc[t][m] += exact * x[a][t];
+                    const float exact = piece[a].weight(m) * F::size((m < 4 ? s[a].x : s[a].y) >> m % 4 * 8 & 255) * F::PRE;
+                    UNROLL for (int t = 0; t < NT; t++) acc[t][m] += exact * (&x[a].x)[t];
                 }
         }
     __syncthreads();        // everyone is done with the list, so its memory is free
@@ -1069,7 +1078,7 @@ FN void meet(uint32_t *counter, uint32_t &target) {
 template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
     const bool timing = p.times && !blockIdx.x && !threadIdx.x;
     if (timing) p.times[first] = clock64();
-    __shared__ float shared[threads<NT> * 4 + (CHOOSE ? MOST_ROWS * SCORED : threads<NT> / 32 * 2)];
+    __shared__ __align__(16) float shared[threads<NT> * 4 + (CHOOSE ? MOST_ROWS * SCORED : threads<NT> / 32 * 2)];
     for (int n = first; n < last; n++) {
         const Op &op = ops[n];
         const int tokens = op.scoring ? p.scored : p.tokens;
@@ -1098,9 +1107,9 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
                 }
             if constexpr (NT <= FEW)
                 if (op.turned) {
-                    const int n = list_columns<NT>(op, shared);
-                    if (op.format == NVFP4) skip_zeros<Nvfp4, NT>(op, tokens, shared, n);
-                    else skip_zeros<Mxfp8, NT>(op, tokens, shared, n);
+                    const int n = list_columns<NT>(op, tokens, shared);
+                    if (op.format == NVFP4) skip_zeros<Nvfp4, NT>(op, shared, n);
+                    else skip_zeros<Mxfp8, NT>(op, shared, n);
                     break;
                 }
             if (op.format == NVFP4) matrix<Nvfp4, NT == 1 ? 1 : FEW>(op, tokens, shared);
