@@ -45,7 +45,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 |---|---|---|---|
 | ⬜ D1 | **Smaller work buffers.** The sizes for 256 tokens at once take about 60 MB. | +1% | open |
 | 🟢 D2 | **Grow the KV cache** in blocks of 256 tokens instead of reserving 4,096. | 012: about -104 MB | open |
-| ⬜ D3 | **No gaps between arrays.** The engine asks for 2,573 MB and gets 2,814, because the end of each 16 MB piece is often left empty. | -240 MB: +4% | |
+| 🟢 D3 | **No gaps between arrays**, and no stack: each array goes into the smallest gap that fits. | 013: +5.0%, -294 MB | |
 
 ## E. Other ways to drive the GPU
 
