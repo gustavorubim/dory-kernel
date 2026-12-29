@@ -9,9 +9,11 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ blocked
 | | Idea | Expected at K=2 | You will learn |
 |---|---|---|---|
 | 🟢 A1 | **Native FP8 kernel.** Decode MXFP8 on the fly rather than expanding to BF16 as the baseline does. **In since 001.** | 5.50 → 3.85 GB per token | Bit tricks for number formats |
-| 🟢 A2 | **Skip the zeros.** ReLU² gives exact zeros, so those columns of `down_proj` need not be read. Store it by column. Measure sparsity first. **006: +13.0%, 88% of the inputs are zero. For prompts too: measured x1.15 prefill, about +3.5% score, parked as too small to judge alone.** | `down_proj` is ~0.7 GB per token; the saving is proportional to the zeros | Sparsity, data layout |
+| 🟢 A2 | **Skip the zeros.** ReLU² gives exact zeros, so those columns of `down_proj` need not be read. Store it by column. Measure sparsity first. **006: +13.0%, 88% of the inputs are zero. For prompts too (012, rejected): +3.4%, prefill x1.15. Would be worth less now that 013 made the plain kernel faster.** | `down_proj` is ~0.7 GB per token; the saving is proportional to the zeros | Sparsity, data layout |
 | 🟢 A3 | **Precompute loop conditioning** at load and drop its matrices. **In since 001.** | −164 MB per token (4%), −101 MB RAM | Constant folding |
 | 🟢 A4 | **Drafts from the prompt.** Guess the next tokens by matching repeated text, then check several in one pass. Costs almost nothing when wrong. **010: +32.0%, about +10% on ordinary text. Smarter guessing policies gain at most 3% (simulated).** | Large for code and editing, none for new prose | Speculative decoding |
+| ⬜ A7 | **A table of likely next words**, used when the text offers nothing to copy. Built from the model's own answers to unrelated prompts; every guess is still checked. **Simulated: decode x1.05 to x1.09 with a table from only 34 answers.** | More with more text | N-gram models |
+| ⬜ A8 | **Lossless packing of FP8 weights.** Their exponents are predictable: 6.6 of 8 bits carry information (NVFP4: 3.97 of 4, so nothing to gain). **Prototype: 7.2 bits, identical text, -100 MB, decode x1.00, prefill x0.99: about +1.5%. Too small to judge alone.** | -100 MB in RAM and per token | Entropy, unpacking cost |
 | 🔴 A5 | **Self-drafting.** Draft at K=1, check at K=2, reusing the input block's result. Needs GDP state rollback. **Ruled out by measurement: stopping after loop 1 of K=2 gives the final word only 7.6% of the time. Drafting with a true K=1 pass was not tried; by arithmetic it gains little, since such a pass still reads 74% of the bytes.** | At most ~1.35× with 3 perfect drafts. NVIDIA's 1.78× is for K=4. | Verification, state snapshots |
 | 🔴 A6 | **Exact lm_head shortcut.** Find the top token without scoring all 131,072, with a proven bound. **009: +0.1%. The bound works (3 words left, typically), but the exact rows it checks are scattered and come back into memory.** | up to −415 MB (11%) | Bounds, two-stage search |
 
@@ -24,6 +26,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ blocked
 | ⬜ B3 | **Let the GPU run ahead**: pick the token on the GPU and queue the next step before the CPU has seen it. | Removes the CPU-GPU round trip on every token | Command buffers, latency |
 | 🔴 B4 | **Fewer, fused dispatches**: merge norm + conditioning + activation into neighbouring kernels, and run independent ones concurrently. **003: +2.0%. Retried after 010: decode x1.022, still too small to judge alone.** | Depends on the profile | Barriers, scheduling |
 | ⬜ B5 | **GDP state kernel**: keep each 64-wide row in registers through decay and all three updates. | The state is only ~1.5% of traffic, so the gain is in compute | Register use, SIMD reductions |
+| ⬜ B7 | **Trim the spread-out overhead.** One token takes 36.8 ms in 661 kernels; memory speed alone would allow 29.5. The largest excesses: zero-skipping 1.9 ms, GDP state 1.1 ms, large FP8 matrices 0.7 ms. | 3% each at most | Finding a floor before optimising |
 | ⬜ B6 | **Threadgroup size sweep** per kernel. | A few percent | How the GPU schedules work |
 
 ## C. Use less memory
@@ -32,6 +35,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ blocked
 |---|---|---|---|
 | 🟢 C1 | **Leave the embedding table on disk**: map it and touch only the rows used. **007: +10.8% together with C2.** | −805 MB | Virtual memory, paging |
 | 🟢 C2 | **Zero-copy weights**: one packed, page-aligned file mapped straight into GPU buffers. **007.** | Avoids holding weights twice | Unified memory |
+| ⬜ C4 | **Reserve the KV cache as it grows** instead of for all 4,096 tokens. | About -108 MB in the benchmark, +1.9% score | Allocation |
 | ⬜ C3 | **Reuse scratch buffers** whose lifetimes don't overlap. | Tens of MB | Lifetime analysis |
 
 ## D. Faster prompt reading
@@ -40,7 +44,7 @@ Prefill processes many tokens per weight read, so it is limited by compute, not 
 
 | | Idea | Expected | You will learn |
 |---|---|---|---|
-| 🟢 D1 | **Real matrix-matrix kernel** using `simdgroup_matrix` (compiles on this M4). **005: +14.1%.** | Many times faster than token by token | Blocking, GEMM |
+| 🟢 D1 | **Real matrix-matrix kernel** using `simdgroup_matrix` (compiles on this M4). **005: +14.1%. 013: +7.5% by taking 32 tokens x 32 rows per SIMD group and forcing the compiler to unroll.** | Many times faster than token by token | Blocking, GEMM |
 | 🟢 D2 | **Skip lm_head** except for the last prompt token. **In since 001.** | Large and easy | Dead-work elimination |
 | ⬜ D3 | **Chunked GDP prefill**: parallel across 96 heads, sequential in time. | Depends on the profile | Parallelising recurrences |
 | 🔴 D4 | **Share work with the CPU's matrix unit** (this M4 has SME2). **011, stopped before judging: prefill x1.05. The two slow each other down.** | Unknown: they share power and memory | Heterogeneous compute |
