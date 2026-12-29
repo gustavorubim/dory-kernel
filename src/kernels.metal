@@ -51,6 +51,28 @@ struct BF16 {
     static uint row_scales(uint) { return 0; }
 };
 
+// Formats stored by column: four(...) reads rows r to r+3 of column c, unscaled; scale(...) their scales.
+struct NVFP4C {
+    static float4 four(device const uchar *w, uint rows, uint r, uint c) {
+        const uint q = *(device const ushort *)(w + c * (rows / 2) + r / 2);
+        return float4(E2M1[q & 15], E2M1[q >> 4 & 15], E2M1[q >> 8 & 15], E2M1[q >> 12]);
+    }
+    static float4 scale(device const uchar *s, uint rows, uint r, uint c) {
+        const uint4 b = uint4(*(device const uchar4 *)(s + c / 16 * rows + r));
+        return float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
+    }
+};
+
+struct MXFP8C {
+    static float4 four(device const uchar *w, uint rows, uint r, uint c) {
+        const uint4 b = uint4(*(device const uchar4 *)(w + c * rows + r));
+        return float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
+    }
+    static float4 scale(device const uchar *s, uint rows, uint r, uint c) {
+        return as_type<float4>(uint4(*(device const uchar4 *)(s + c / 32 * rows + r)) << 23);
+    }
+};
+
 // ---------- matrix multiply ----------
 // y[token][row] = act(W[row] . x[token]) * mul[row] + add[token][row]
 
@@ -97,9 +119,73 @@ kernel void matvec(MAT_ARGS, uint g [[threadgroup_position_in_grid]], uint lane 
     }
 }
 
+// One token whose input is mostly exact zeros. The matrix is stored by column, so columns with a zero input are
+// never read. A threadgroup owns SKIP_ROWS rows, its SIMD groups share the columns, and each lane keeps 8 rows.
+template <typename F>
+kernel void skip(MAT_ARGS,
+                 threadgroup float4 *part [[threadgroup(0)]],
+                 uint g [[threadgroup_position_in_grid]],
+                 uint sg [[simdgroup_index_in_threadgroup]],
+                 uint lane [[thread_index_in_simdgroup]]) {
+    const uint row = g * SKIP_ROWS + lane * 8;
+    float4 lo = 0, hi = 0;
+    for (uint c = sg * 16; c < a.cols; c += SKIP_GROUPS * 16) {
+        const float4x4 in = *(device const float4x4 *)(x + c);
+        uint todo = 0;      // one bit per non-zero input
+        for (uint i = 0; i < 16; i++) todo |= uint(in[i / 4][i % 4] != 0) << i;
+        if (!todo) continue;
+        float4 l = 0, h = 0;
+        for (; todo; todo &= todo - 1) {
+            const uint i = ctz(todo);
+            l += in[i / 4][i % 4] * F::four(w, a.rows, row, c + i);
+            h += in[i / 4][i % 4] * F::four(w, a.rows, row + 4, c + i);
+        }
+        lo += l * F::scale(s, a.rows, row, c);
+        hi += h * F::scale(s, a.rows, row + 4, c);
+    }
+    part[sg * 64 + lane * 2] = lo;
+    part[sg * 64 + lane * 2 + 1] = hi;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg >= 2) return;
+    const uint mine = sg * 32 + lane;       // 64 threads add up four rows each
+    float4 sum = 0;
+    for (uint i = 0; i < SKIP_GROUPS; i++) sum += part[i * 64 + mine];
+    for (uint i = 0; i < 4; i++) {
+        const uint r = g * SKIP_ROWS + mine * 4 + i;
+        y[r] = finish(sum[i] * a.scale2, r, r, mul, add);
+    }
+}
+
+// Decodes this thread's share of a TILE_ROWS x TILE_COLS tile, for matrices stored by row and by column.
+template <typename F>
+struct ByRow {
+    static void decode(device const uchar *w, device const uchar *s, constant MatArgs &a, uint row, uint c,
+                       threadgroup float *tile, uint me, uint threads) {
+        enum { PIECES = TILE_COLS / F::N };
+        for (uint p = me; p < TILE_ROWS * PIECES; p += threads) {
+            const uint r = p / PIECES, i = p % PIECES;
+            float4 v[F::N / 4];
+            F::read(w + (row + r) * F::row_bytes(a.cols), s + (row + r) * F::row_scales(a.cols), c / F::N + i, v);
+            for (uint j = 0; j < F::N / 4; j++) ((threadgroup float4 *)(tile + r * TILE_COLS + i * F::N))[j] = v[j];
+        }
+    }
+};
+
+template <typename F>
+struct ByColumn {
+    static void decode(device const uchar *w, device const uchar *s, constant MatArgs &a, uint row, uint c,
+                       threadgroup float *tile, uint me, uint threads) {
+        for (uint p = me; p < TILE_ROWS / 4 * TILE_COLS; p += threads) {
+            const uint r = p / TILE_COLS * 4, i = p % TILE_COLS;
+            const float4 v = F::four(w, a.rows, row + r, c + i) * F::scale(s, a.rows, row + r, c + i);
+            for (uint j = 0; j < 4; j++) tile[(r + j) * TILE_COLS + i] = v[j];
+        }
+    }
+};
+
 // Many tokens. A threadgroup owns TILE_ROWS rows and has one SIMD group per TILE_TOKENS tokens. Together they decode
 // a tile of weights into threadgroup memory, then each multiplies it by its own tokens in 8x8 blocks.
-template <typename F>
+template <typename Layout>
 kernel void mat(MAT_ARGS,
                 threadgroup float *tile [[threadgroup(0)]],
                 threadgroup float *corner [[threadgroup(1)]],
@@ -108,21 +194,14 @@ kernel void mat(MAT_ARGS,
                 uint me [[thread_index_in_threadgroup]],
                 uint threads [[threads_per_threadgroup]],
                 uint lane [[thread_index_in_simdgroup]]) {
-    enum { RB = TILE_ROWS / 8, TB = TILE_TOKENS / 8, PIECES = TILE_COLS / F::N };
-    const uint row = g * TILE_ROWS, token = sg * TILE_TOKENS, wb = F::row_bytes(a.cols), sb = F::row_scales(a.cols);
-    w += row * wb;
-    s += row * sb;
+    enum { RB = TILE_ROWS / 8, TB = TILE_TOKENS / 8 };
+    const uint row = g * TILE_ROWS, token = sg * TILE_TOKENS;
     x += token * a.in_stride;
     simdgroup_float8x8 acc[TB][RB];
     for (uint t = 0; t < TB; t++)
         for (uint r = 0; r < RB; r++) acc[t][r] = make_filled_simdgroup_matrix<float, 8, 8>(0.0f);
     for (uint c = 0; c < a.cols; c += TILE_COLS) {
-        for (uint p = me; p < TILE_ROWS * PIECES; p += threads) {
-            const uint r = p / PIECES, i = p % PIECES;
-            float4 v[F::N / 4];
-            F::read(w + r * wb, s + r * sb, c / F::N + i, v);
-            for (uint j = 0; j < F::N / 4; j++) ((threadgroup float4 *)(tile + r * TILE_COLS + i * F::N))[j] = v[j];
-        }
+        Layout::decode(w, s, a, row, c, tile, me, threads);
         threadgroup_barrier(mem_flags::mem_threadgroup);
         for (uint k = 0; k < TILE_COLS; k += 8) {
             simdgroup_float8x8 mw[RB], mx[TB];
@@ -147,13 +226,18 @@ kernel void mat(MAT_ARGS,
 }
 
 typedef decltype(matvec<BF16>) vec_t;
-typedef decltype(mat<BF16>) mat_t;
+typedef decltype(skip<NVFP4C>) skip_t;
+typedef decltype(mat<ByRow<BF16>>) mat_t;
 template [[host_name("vec_nvfp4")]] kernel vec_t matvec<NVFP4>;
 template [[host_name("vec_mxfp8")]] kernel vec_t matvec<MXFP8>;
 template [[host_name("vec_bf16")]] kernel vec_t matvec<BF16>;
-template [[host_name("mat_nvfp4")]] kernel mat_t mat<NVFP4>;
-template [[host_name("mat_mxfp8")]] kernel mat_t mat<MXFP8>;
-template [[host_name("mat_bf16")]] kernel mat_t mat<BF16>;
+template [[host_name("skip_nvfp4")]] kernel skip_t skip<NVFP4C>;
+template [[host_name("skip_mxfp8")]] kernel skip_t skip<MXFP8C>;
+template [[host_name("mat_nvfp4")]] kernel mat_t mat<ByRow<NVFP4>>;
+template [[host_name("mat_mxfp8")]] kernel mat_t mat<ByRow<MXFP8>>;
+template [[host_name("mat_bf16")]] kernel mat_t mat<ByRow<BF16>>;
+template [[host_name("matc_nvfp4")]] kernel mat_t mat<ByColumn<NVFP4C>>;
+template [[host_name("matc_mxfp8")]] kernel mat_t mat<ByColumn<MXFP8C>>;
 
 // ---------- norm ----------
 // y = x / rms(x) * a + b + extra * m. One threadgroup of NORM_THREADS per token, so each thread owns 3 values.
