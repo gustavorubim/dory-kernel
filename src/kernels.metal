@@ -12,12 +12,27 @@ inline float e4m3(uint b) {
     return 256.0f * float(as_type<half>(ushort((b & 0x7f) << 7 | (b & 0x80) << 8)));
 }
 
-// Each format provides: N, how many weights to read at a time, and how to read the i-th such piece of a row.
+// Neighbouring scales are much alike, so 16 of them are stored as a base and 16 differences of four bits (pack_scales
+// in dory.mm). First come all n differences, then the bases, then an overflow list. If a group's scales differ too
+// much, its base is 255, and its differences are replaced by the place in the list where its 16 scales are.
+inline uint scale_at(device const uchar *s, uint n, uint i) {
+    const uint base = s[n / 2 + i / 16];
+    if (base == 255) return s[n / 2 + n / 16 + *(device const uint *)(s + i / 16 * 8) * 16 + i % 16];
+    return base + (s[i / 2] >> (i % 2 * 4) & 15);
+}
+inline uint4 four_scales_at(device const uchar *s, uint n, uint i) {
+    const uint base = s[n / 2 + i / 16];
+    if (base == 255) return uint4(*(device const uchar4 *)(s + n / 2 + n / 16 + *(device const uint *)(s + i / 16 * 8) * 16 + i % 16));
+    return base + (uint4(*(device const ushort *)(s + i / 2)) >> uint4(0, 4, 8, 12) & 15);
+}
+
+// Each format provides: N, how many weights to read at a time, and how to read the i-th such piece of a row. w is where
+// the row starts; s holds the scales of the whole matrix: n of them, of which the row's start at `first`.
 struct NVFP4 {
     enum { N = 16 };
     struct Block { uint2 bits; float scale; };
-    static Block load(device const uchar *w, device const uchar *s, uint i) {
-        return {((device const uint2 *)w)[i], e4m3(s[i])};
+    static Block load(device const uchar *w, device const uchar *s, uint n, uint first, uint i) {
+        return {((device const uint2 *)w)[i], e4m3(scale_at(s, n, first + i))};
     }
     static float4 four(Block b, uint j) {
         const uint q = b.bits[j / 2] >> (j % 2 * 16);
@@ -30,9 +45,9 @@ struct NVFP4 {
 struct MXFP8 {
     enum { N = 8 };
     struct Block { uchar4 bytes[2]; float scale; };
-    static Block load(device const uchar *w, device const uchar *s, uint i) {
+    static Block load(device const uchar *w, device const uchar *s, uint n, uint first, uint i) {
         device const uchar4 *p = (device const uchar4 *)(w + i * 8);
-        return {{p[0], p[1]}, as_type<float>(uint(s[i / 4]) << 23)};     // 2^(byte - 127) is just a float's exponent
+        return {{p[0], p[1]}, as_type<float>(scale_at(s, n, first + i / 4) << 23)};     // 2^(byte - 127) is just a float's exponent
     }
     static float4 four(Block v, uint j) {
         const uint4 b = uint4(v.bytes[j]);
@@ -45,7 +60,7 @@ struct MXFP8 {
 struct BF16 {
     enum { N = 8 };
     struct Block { ushort4 half_floats[2]; };
-    static Block load(device const uchar *w, device const uchar *, uint i) {
+    static Block load(device const uchar *w, device const uchar *, uint, uint, uint i) {
         device const ushort4 *p = (device const ushort4 *)(w + i * 16);
         return {{p[0], p[1]}};
     }
@@ -62,10 +77,10 @@ struct FIVE {
     struct Block { uint2 upper; uint lowest; float scale; };
     // Upper four bits: the exact block's scale. Lower four: how many eighths to add to 8 times that (Head::step).
     static float step(uint b) { return as_type<float>(((HEAD_SCALE + 3 + (b >> 4)) << 23) + ((b & 15) << 20)); }
-    static Block load(device const uchar *w, device const uchar *s, uint i) {
+    static Block load(device const uchar *w, device const uchar *s, uint, uint first, uint i) {
         device const uint *p = (device const uint *)(w + i / 2 * 20);
         const uint odd = i % 2;
-        return {{p[odd * 2], p[odd * 2 + 1]}, p[4] >> (odd * 4), step(s[i / 2])};
+        return {{p[odd * 2], p[odd * 2 + 1]}, p[4] >> (odd * 4), step(s[first + i / 2])};
     }
     static float4 four(Block b, uint j) {
         const uint upper = b.upper[j / 2] >> (j % 2 * 4) & 0x0F0F0F0F, lowest = b.lowest >> j & 0x01010101;
@@ -75,8 +90,8 @@ struct FIVE {
     static uint row_scales(uint cols) { return cols / 32; }
 };
 
-template <typename F> void read(device const uchar *w, device const uchar *s, uint i, thread float4 *out) {
-    const typename F::Block b = F::load(w, s, i);
+template <typename F> void read(device const uchar *w, device const uchar *s, uint n, uint first, uint i, thread float4 *out) {
+    const typename F::Block b = F::load(w, s, n, first, i);
     for (uint j = 0; j < F::N / 4; j++) out[j] = F::four(b, j);
 }
 
@@ -86,8 +101,8 @@ struct NVFP4C {
         const uint q = *(device const ushort *)(w + c * (rows / 2) + r / 2);
         return float4(E2M1[q & 15], E2M1[q >> 4 & 15], E2M1[q >> 8 & 15], E2M1[q >> 12]);
     }
-    static float4 scale(device const uchar *s, uint rows, uint r, uint c) {
-        const uint4 b = uint4(*(device const uchar4 *)(s + c / 16 * rows + r));
+    static float4 scale(device const uchar *s, constant MatArgs &a, uint r, uint c) {
+        const uint4 b = four_scales_at(s, a.rows * (a.cols / 16), c / 16 * a.rows + r);
         return float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
     }
 };
@@ -97,8 +112,8 @@ struct MXFP8C {
         const uint4 b = uint4(*(device const uchar4 *)(w + c * rows + r));
         return float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
     }
-    static float4 scale(device const uchar *s, uint rows, uint r, uint c) {
-        return as_type<float4>(uint4(*(device const uchar4 *)(s + c / 32 * rows + r)) << 23);
+    static float4 scale(device const uchar *s, constant MatArgs &a, uint r, uint c) {
+        return as_type<float4>(four_scales_at(s, a.rows * (a.cols / 32), c / 32 * a.rows + r) << 23);
     }
 };
 
@@ -131,14 +146,13 @@ template <typename F, uint NT>
 kernel void matvec(MAT_ARGS, uint g [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
     const uint row = g * ROWS, wb = F::row_bytes(a.cols), sb = F::row_scales(a.cols);
     w += row * wb;
-    s += row * sb;
     float acc[ROWS][NT];
     for (uint r = 0; r < ROWS; r++)
         for (uint t = 0; t < NT; t++) acc[r][t] = 0;
     for (uint i = lane; i < a.cols / F::N; i += 32) {
         // Four columns at a time: holding a whole block of inputs for 4 tokens needs more registers than there are.
         typename F::Block block[ROWS];
-        for (uint r = 0; r < ROWS; r++) block[r] = F::load(w + r * wb, s + r * sb, i);
+        for (uint r = 0; r < ROWS; r++) block[r] = F::load(w + r * wb, s, a.rows * sb, (row + r) * sb, i);
         for (uint j = 0; j < F::N / 4; j++) {
             float4 in[NT];
             for (uint t = 0; t < NT; t++) in[t] = ((device const float4 *)(x + t * a.in_stride + i * F::N))[j];
@@ -178,8 +192,8 @@ kernel void skip(MAT_ARGS,
             l += in[i / 4][i % 4] * F::four(w, a.rows, row, c + i);
             h += in[i / 4][i % 4] * F::four(w, a.rows, row + 4, c + i);
         }
-        lo += l * F::scale(s, a.rows, row, c);
-        hi += h * F::scale(s, a.rows, row + 4, c);
+        lo += l * F::scale(s, a, row, c);
+        hi += h * F::scale(s, a, row + 4, c);
     }
     part[sg * 64 + lane * 2] = lo;
     part[sg * 64 + lane * 2 + 1] = hi;
@@ -203,7 +217,8 @@ struct ByRow {
         for (uint p = me; p < TILE_ROWS * PIECES; p += threads) {
             const uint r = p / PIECES, i = p % PIECES;
             float4 v[F::N / 4];
-            read<F>(w + (row + r) * F::row_bytes(a.cols), s + (row + r) * F::row_scales(a.cols), c / F::N + i, v);
+            const uint sb = F::row_scales(a.cols);
+            read<F>(w + (row + r) * F::row_bytes(a.cols), s, a.rows * sb, (row + r) * sb, c / F::N + i, v);
             for (uint j = 0; j < F::N / 4; j++) ((threadgroup float4 *)(tile + r * TILE_COLS + i * F::N))[j] = v[j];
         }
     }
@@ -215,7 +230,7 @@ struct ByColumn {
                        threadgroup float *tile, uint me, uint threads) {
         for (uint p = me; p < TILE_ROWS / 4 * TILE_COLS; p += threads) {
             const uint r = p / TILE_COLS * 4, i = p % TILE_COLS;
-            const float4 v = F::four(w, a.rows, row + r, c + i) * F::scale(s, a.rows, row + r, c + i);
+            const float4 v = F::four(w, a.rows, row + r, c + i) * F::scale(s, a, row + r, c + i);
             for (uint j = 0; j < 4; j++) tile[(r + j) * TILE_COLS + i] = v[j];
         }
     }

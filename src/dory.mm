@@ -127,39 +127,75 @@ struct Weights {
     }
 
     // Maps a file of rearranged weights, writing it first if it does not exist yet.
-    id<MTLBuffer> repacked(const std::string &path, size_t size, const std::function<void(uint8_t *)> &fill) const {
+    id<MTLBuffer> repacked(const std::string &path, const std::function<std::vector<uint8_t>()> &make) const {
         struct stat st;
-        if (stat(path.c_str(), &st) || size_t(st.st_size) != size) {
+        if (stat(path.c_str(), &st)) {
             fprintf(stderr, "dory: writing %s, once\n", path.c_str());
             mkdir(path.substr(0, path.rfind('/')).c_str(), 0755);
-            std::vector<uint8_t> out(size);
-            fill(out.data());
+            const std::vector<uint8_t> out = make();
             const std::string tmp = path + "." + std::to_string(getpid());
             FILE *f = fopen(tmp.c_str(), "wb");
-            if (!f || fwrite(out.data(), 1, size, f) != size || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
+            if (!f || fwrite(out.data(), 1, out.size(), f) != out.size() || fclose(f) || rename(tmp.c_str(), path.c_str())) fail("cannot write " + path);
         }
         size_t len;
         uint8_t *p = map(path, len);
         return share(p, len);
     }
 
-    // Moves matrices to a file that stores them by column.
-    void store_by_column(const std::vector<Mat *> &mats, const std::string &dir) {
-        std::vector<size_t> at;
-        size_t size = 0;
-        for (Mat *m : mats) {
-            at.push_back(size);
-            const size_t n = size_t(m->rows) * m->cols;
-            size += m->fmt == NVFP4 ? n / 2 + n / 16 : n + n / 32;
+    // Four bits for most scales instead of eight, without losing any: see scale_at in kernels.metal.
+    static std::vector<uint8_t> pack_scales(const uint8_t *s, size_t n) {
+        std::vector<uint8_t> out(n / 2 + n / 16);
+        for (size_t i = 0; i < n; i += 16) {
+            const auto [least, most] = std::minmax_element(s + i, s + i + 16);
+            const bool fits = *most - *least < 16 && *least < 255;
+            out[n / 2 + i / 16] = fits ? *least : 255;
+            if (fits) for (size_t k = 0; k < 16; k++) out[(i + k) / 2] |= (s[i + k] - *least) << (k % 2 * 4);
+            else {
+                const uint32_t at = uint32_t((out.size() - n / 2 - n / 16) / 16);
+                memcpy(&out[i / 2], &at, 4);
+                out.insert(out.end(), s + i, s + i + 16);
+            }
         }
-        id<MTLBuffer> file = repacked(dir + "/by_column.bin", size, [&](uint8_t *out) {
-            for (size_t i = 0; i < mats.size(); i++) transpose(*mats[i], out + at[i]);
+        return out;
+    }
+    static size_t scale_count(const Mat &m) { return size_t(m.rows) * (m.cols / (m.fmt == NVFP4 ? 16 : 32)); }
+
+    // Moves the scales of all matrices to a file that packs them, and the weights of `down` too, stored by column.
+    // The file starts with the places of both for each matrix.
+    void repack(const std::vector<Mat *> &all, const std::vector<Mat *> &down, const std::string &path) {
+        auto turned = [&](Mat *m) { return std::find(down.begin(), down.end(), m) != down.end(); };
+        id<MTLBuffer> file = repacked(path, [&] {
+            std::vector<uint8_t> out(all.size() * 16);
+            auto put = [&](size_t slot, const std::vector<uint8_t> &bytes) {
+                out.resize((out.size() + 63) / 64 * 64);
+                const uint64_t at = out.size();
+                memcpy(&out[slot * 8], &at, 8);
+                out.insert(out.end(), bytes.begin(), bytes.end());
+            };
+            for (size_t i = 0; i < all.size(); i++) {
+                const Mat &m = *all[i];
+                const uint8_t *scales = (uint8_t *)m.s.b.contents + m.s.off;
+                const size_t n = scale_count(m), size = size_t(m.rows) * m.cols / (m.fmt == NVFP4 ? 2 : 1);
+                std::vector<uint8_t> both;
+                if (turned(all[i])) {
+                    both.resize(size + n);
+                    transpose(m, both.data());
+                    put(i * 2, {both.begin(), both.begin() + size});
+                    scales = &both[size];
+                }
+                put(i * 2 + 1, pack_scales(scales, n));
+            }
+            return out;
         });
-        for (size_t i = 0; i < mats.size(); i++) {
-            Mat &m = *mats[i];
-            std::erase_if(views, [&](auto &v) { return v.second.b == m.w.b || v.second.b == m.s.b; });
-            m.w = {file, at[i]};
-            m.s = {file, at[i] + size_t(m.rows) * m.cols / (m.fmt == NVFP4 ? 2 : 1)};
+        const uint64_t *at = (const uint64_t *)file.contents;
+        auto forget = [&](const Buf &old) { std::erase_if(views, [&](auto &v) { return v.second.b == old.b; }); };
+        for (size_t i = 0; i < all.size(); i++) {
+            Mat &m = *all[i];
+            forget(m.s);
+            m.s = {file, at[i * 2 + 1]};
+            if (!turned(&m)) continue;
+            forget(m.w);
+            m.w = {file, at[i * 2]};
             m.by_column = true;
         }
     }
@@ -338,7 +374,9 @@ struct Head {
         const uint8_t *s = all.data(all.get("lm_head.weight_scale"));
         for (uint i = 0; i < 256; i++) value[i] = e4m3(i);
         const size_t rows = t.shape[0], blocks = uint(WIDTH) / BLOCK, at = rows * blocks * BYTES, lengths = at + rows * blocks;
-        id<MTLBuffer> file = all.repacked(path, lengths + rows * 4, [&](uint8_t *out) {
+        id<MTLBuffer> file = all.repacked(path, [&] {
+            std::vector<uint8_t> bytes(lengths + rows * 4);
+            uint8_t *out = bytes.data();
             scales = out + at;
             for (size_t i = 0; i < rows * blocks; i++) {
                 if (s[i] < HEAD_SCALE || s[i] > HEAD_SCALE + 15) fail("unexpected lm_head scale");
@@ -351,6 +389,7 @@ struct Head {
                 for (size_t b = 0; b < blocks; b++) error += pack(v + b * BLOCK, out + (r * blocks + b) * BYTES, out + at + r * blocks + b);
                 ((float *)(out + lengths))[r] = sqrt(error) * 1.0001;
             });
+            return bytes;
         });
         rough = Mat{FIVE, uint(rows), WIDTH, false, {file, 0}, {file, at}};
         scales = (const uint8_t *)file.contents + at;
@@ -528,10 +567,15 @@ struct Engine {
             }
             layers.push_back(l);
         }
-        std::vector<Mat *> down;
-        for (Layer &l : layers)
+        upd = w.mat("model.state_update.proj");
+        std::vector<Mat *> all{&upd}, down;
+        for (Layer &l : layers) {
+            for (Mat *m : {&l.up, &l.down, &l.q, &l.k, &l.v, &l.o, &l.z, &l.a, &l.b, &l.ad_down, &l.ad_up})
+                if (m->w.b) all.push_back(m);
             if (l.kind == 'M') down.push_back(&l.down);
-        w.store_by_column(down, dir + "/../repack");
+        }
+        std::erase_if(all, [](Mat *m) { return m->fmt == BF16; });
+        w.repack(all, down, dir + "/../repack/packed.bin");
     }
 
     Vec condition(uint k) {
@@ -597,7 +641,6 @@ struct Engine {
         }
         seam_scale = upload(sc); seam_shift = upload(sh); seam_mix = upload(mx);
         for (uint i = kInput + kLoop; i < kLayers; i++) add_step(i, &c);
-        upd = w.mat("model.state_update.proj");
         upd_bias = upload(w.vec("model.state_update.proj.bias"));
         final_norm = upload(w.vec("model.norm_f.weight"));
     }
@@ -841,9 +884,18 @@ struct Engine {
         queue_head(rows, n, exact);
         end();
     }
+    Mat exact_head() {
+        static Mat m;
+        if (m.w.b) return m;
+        m = w.mat("lm_head");
+        const std::vector<uint8_t> s = Weights::pack_scales((uint8_t *)m.s.b.contents + m.s.off, Weights::scale_count(m));
+        m.s = alloc(s.size() / 4 + 1);
+        memcpy(m.s.b.contents, s.data(), s.size());
+        return m;
+    }
     void queue_head(Buf from, uint n, bool exact = false) {
         norm(from, rows, final_norm, n);
-        mat(exact ? w.mat("lm_head") : head.rough, rows, WIDTH, logits, kVocab, n);
+        mat(exact ? exact_head() : head.rough, rows, WIDTH, logits, kVocab, n);
     }
     void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
 

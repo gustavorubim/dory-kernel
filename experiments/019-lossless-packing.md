@@ -23,3 +23,28 @@
 
 ## Result
 
+**Not judged: stopped by my own measurement.** The packing works and is exact: identical text on all 8 benchmark and holdout prompts, and the scales take 113 MB instead of 181 MB. But passes do not get faster.
+
+Milliseconds per pass, from a profile that runs every kernel on its own:
+
+| Kernel | Tokens | Now | Packed | Packed, no overflow check (wrong answers) | No scales at all (wrong answers) |
+|---|---|---|---|---|---|
+| NVFP4 9216x3072 | 1 | 5.62 | 5.65 | 5.41 | 5.02 |
+| | 2 | 5.84 | 5.95 | 5.73 | 5.49 |
+| | 4 | 7.50 | 7.77 | 7.60 | 7.07 |
+| Zero-skipping 3072x12288 | 1 | 2.21 | 2.73 | | |
+| | 2 | 3.22 | 4.12 | | |
+
+**Was the prediction right?** For memory yes (-68 MB, predicted -60). For speed no: I predicted 0.9 ms less per pass and got 0.5 to 2 ms more.
+
+**Why:**
+- The last column is the most that any packing of the scales could give. For two tokens, the most common pass, that is about 1 ms of 35 with *all* scales gone, so half of them gone is worth 1 to 1.5%. I had counted bytes, but only passes with one token are limited by bytes alone.
+- The check for overflow costs as much as the smaller scales save. Only 5% of the groups need it, but 32 lanes run together, so if one takes the branch, all wait.
+- The zero-skipping kernel jumps from column to column. For it, one more place to read is one more jump.
+
+What is left is about +1% for the memory, and the FP8 values would add about 1.5%. That is far from the bar.
+
+**Learned:**
+- **Measure the ceiling first.** Deleting the thing you want to shrink takes two minutes and gives a wrong answer, but the right upper limit on what shrinking it can gain.
+- **On a GPU, a rare branch is not cheap.** What counts is how often *any* of the 32 lanes needs it.
+- **Bytes are the limit only while nothing else is.** That was true for one token per pass. With guesses, most passes have two or four.
