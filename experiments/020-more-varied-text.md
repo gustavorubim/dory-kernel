@@ -11,3 +11,23 @@
 **Stop rule, set in advance:** judge only if the pass counts on the benchmark promise at least +5%.
 
 **A cleaner test than in 018:** the test answers may share at most 20% of their prompt and 5% of their 8-word runs with the training text.
+
+## Result
+
+**Not judged: stopped by the rule above.** 766 varied answers instead of 613, everything else the same.
+
+| | Guesser on main (018) | With 25% more varied text |
+|---|---|---|
+| Right guesses per word, 18 clean test answers | 0.709 | 0.705 |
+| Right guesses per word, all 65 test answers | 1.192 | 1.209 |
+| Benchmark, estimated from the pass counts | 53.0 tok/s | 53.0 tok/s |
+
+## Why
+
+I predicted +1 to +2% and got nothing. The curve I extended came from the first test answers of 018, and many of those shared phrases with the training text. More text of the same kinds teaches more of the same phrases, and that is what the middle row shows: a little better on answers that resemble the training text, no better on the clean ones.
+
+So the network has learned what these kinds of text can teach it. What could still help is text of other kinds, or a guesser that sees more, not a longer collection run.
+
+## Lesson
+
+A learning curve is only as honest as its test set. Measured on answers that resemble the training text, more text always seems to help. Measured on clean ones, it had already stopped.
