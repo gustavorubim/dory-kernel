@@ -25,3 +25,26 @@ Neither is large enough alone, so this branch does both. They have the same purp
 Score (3,388 / 3,145)^0.5 x 1.01 = +4.8%. Prefill should not change. The first pass that reaches a new block has to wait for its memory, which I expect to take less than a millisecond, 5 times in 1,152 tokens.
 
 **If I'm wrong:** the longer way to an address will slow down attention, which is 7% of a prompt.
+
+## Result
+
+**Verdict:** merge · **Score:** 3.967, +7.4%, won 5 of 5 rounds · memory 3,388 → 3,117 MB · decode 191.8 → 197.2 (x1.028), prefill 1,744 → 1,756, answers identical (KL 8e-8, all 8 texts the same)
+
+## Why
+
+**Was the prediction right?** It was too low in both parts.
+
+| | Predicted | Measured |
+|---|---|---|
+| Memory | -243 MB | -271 MB |
+| Decode | x1.01 | x1.028 |
+
+**The memory** saved more than the cache held. The engine places everything in pieces of 16 MB, and when the next array doesn't fit, it leaves the end of the piece empty. The two arrays of the KV cache were 8.4 MB each, an awkward size, so they left more gaps than most. Counting them showed that this is a much larger problem than the cache: the engine asks for 2,573 MB and gets 2,814 MB. Those 240 MB are the next experiment.
+
+**Decode** gained more than the 1% of 010, although nothing in this branch should make it faster than that. The judge's measurements vary by 1% or so from day to day, and 010 may simply have been unlucky. I can't tell the two apart.
+
+**Attention was not slower** for having to look up a block's address: 3.37 against 3.36 million cycles per layer in a prompt. A block holds 256 past tokens, and its address is needed only once for all of them.
+
+## Lesson
+
+Memory that is reserved but not used costs as much as memory that is. Compare what a program asks for with what the system says it has. And an experiment that just misses the bar isn't worthless: 010 lost by 0.2%, and it is most of this win.
