@@ -1,6 +1,6 @@
 """prepare.py DATA DIM OUT : the words that the model uses, and a first version of E and U from the model's own embedding and head"""
 import pathlib, sys, numpy as np, collections
-R=pathlib.Path(__file__).resolve().parents[2].as_posix(); sys.path.insert(0,R+"/tools")
+R=pathlib.Path(__file__).resolve().parents[3].as_posix(); sys.path.insert(0,R+"/tools")
 data,dim,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]
 a=np.fromfile(data+".tokens","<i4"); at=0; count=np.zeros(131072,int)
 while at+2<len(a) and at+2+a[at]<=len(a):

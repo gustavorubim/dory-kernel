@@ -75,7 +75,7 @@ struct Best { float score; int token; };
 // core that could reach the bar, with the highest score that each could have.
 struct Rivals { int count; float bar; Best word[15]; };
 
-// A small network that guesses the next words from the model's hidden states h. windows/guesser trained it.
+// A small network that guesses the next words from the model's hidden states h. windows/src/guesser trained it.
 //   b = V h + E[last word]     z = b + D relu(C norm(b))^2     odds = softmax(U norm(z))
 // and, to guess one word further:   b = A norm(z) + E[guess].
 // Its matrices hold 8-bit numbers with a scale per row. V also has one per column. D is stored by column.
