@@ -309,10 +309,10 @@ FN uint32_t times(uint32_t a, uint32_t b) {
 
 // Splits the inputs. A block takes 8 tokens. Each token is first scaled by a power of two that puts its largest value
 // near the top of the 16-bit range. The factors that undo this are stored behind the halves.
-FN Halves *halves_of(const Op &op, int group) { return (Halves *)op.out + size_t(group) * (op.cols / 16) * 32; }
+FN int half_index(const Op &op, int group, int tile = 0) { return (group * (op.cols / 16) + tile) * 32; }
 FN void split(const Op &op, int tokens, float *shared) {
     enum { AHEAD = 16, TILES = 4 };      // how many numbers, or groups of 16 columns, a lane asks for before it waits
-    float *undo = (float *)((Halves *)op.out + size_t(CHUNK / 8) * (op.cols / 16) * 32);
+    float *undo = (float *)((Halves *)op.out + half_index(op, CHUNK / 8));
     for (int g = blockIdx.x; g < (tokens + 7) / 8; g += gridDim.x) {
         // Each warp looks for the largest value in its part of one token.
         const float *whole = op.in + size_t(g * 8 + warp() % 8) * op.in_stride;
@@ -334,7 +334,6 @@ FN void split(const Op &op, int tokens, float *shared) {
         const int up = most > 0 ? 14 - ilogbf(most) : 0;
         const float scale = ldexpf(1, up);
         if (warp() == 0 && j == 0) undo[token] = ldexpf(1, -up);
-        Halves *out = halves_of(op, g);
         for (int from = warp(); from < op.cols / 16; from += warps() * TILES) {
             float2 v[TILES][2];
             UNROLL for (int n = 0; n < TILES; n++)
@@ -349,7 +348,7 @@ FN void split(const Op &op, int tokens, float *shared) {
                     const float2 back = __half22float2(value[k]);
                     lost[k] = __floats2half2_rn((a.x - back.x) * LOST, (a.y - back.y) * LOST);
                 }
-                out[(from + n * warps()) * 32 + lane()] = {{*(uint32_t *)&value[0], *(uint32_t *)&value[1]}, {*(uint32_t *)&lost[0], *(uint32_t *)&lost[1]}};
+                ((Halves *)op.out)[half_index(op, g, from + n * warps()) + lane()] = {{*(uint32_t *)&value[0], *(uint32_t *)&value[1]}, {*(uint32_t *)&lost[0], *(uint32_t *)&lost[1]}};
             }
         }
         __syncthreads();
@@ -365,12 +364,12 @@ struct Nvfp4Tile {
     FN static uint32_t size(const Op &op, uint32_t b) { return times(b * 0x00800080u, 0x78007800u); }
     FN static uint32_t two(uint32_t b) { return (b & 7) << 9 | (b & 8) << 12 | (b & 0x70) << 21 | (b & 0x80) << 24; }
     FN static uint4 load(const Op &op, int row, int b, int j) {
-        const uint2 *q = (const uint2 *)op.w + size_t(row) * (op.cols / 16) + b, u = q[0], v = q[8 * (op.cols / 16)];
+        const uint2 *q = (const uint2 *)op.w + row * (op.cols / 16) + b, u = q[0], v = q[8 * (op.cols / 16)];
         return {u.x >> j * 8, v.x >> j * 8, u.y >> j * 8, v.y >> j * 8};
     }
     FN static uint4 unpack(uint4 q) { return {two(q.x), two(q.y), two(q.z), two(q.w)}; }
     FN static uint2 scales(const Op &op, int row, int b) {
-        const uint8_t *s = (const uint8_t *)op.s + size_t(row) * (op.cols / 16) + b;
+        const uint8_t *s = (const uint8_t *)op.s + row * (op.cols / 16) + b;
         return {s[0], s[8 * (op.cols / 16)]};
     }
 };
@@ -379,22 +378,22 @@ struct Mxfp8Tile {
     FN static uint32_t size(const Op &op, uint32_t b) { return (b + 19 - op.top) * 0x04000400u; }
     FN static uint32_t two(uint32_t b) { return (b & 0x7f) << 7 | (b & 0x80) << 8 | (b & 0x7f00) << 15 | (b & 0x8000) << 16; }
     FN static uint4 load(const Op &op, int row, int b, int j) {
-        const uint16_t *q = (const uint16_t *)op.w + size_t(row) * (op.cols / 2) + b * 8 + j, *v = q + 8 * (op.cols / 2);
+        const uint16_t *q = (const uint16_t *)op.w + row * (op.cols / 2) + b * 8 + j, *v = q + 8 * (op.cols / 2);
         return {q[0], v[0], q[4], v[4]};
     }
     FN static uint4 unpack(uint4 q) { return {two(q.x), two(q.y), two(q.z), two(q.w)}; }
     FN static uint2 scales(const Op &op, int row, int b) {
-        const uint8_t *s = (const uint8_t *)op.s + size_t(row) * (op.cols / 32) + b / 2;
+        const uint8_t *s = (const uint8_t *)op.s + row * (op.cols / 32) + b / 2;
         return {s[0], s[8 * (op.cols / 32)]};
     }
 };
 // By column, one read holds both rows of a column.
 template <typename F> FN uint2 turned_scales(const Op &op, int row, int b) {
-    const uint32_t s = ((const uint16_t *)op.s)[size_t(b * 16 / F::SHARE) * (op.rows / 2) + row / 16 * 8 + row % 16];
+    const uint32_t s = ((const uint16_t *)op.s)[(b * 16 / F::SHARE) * (op.rows / 2) + row / 16 * 8 + row % 16];
     return {s & 255, s >> 8};
 }
 template <typename T> FN uint4 turned_load(const Op &op, int row, int b, int j) {
-    const T *q = (const T *)op.w + size_t(b * 16 + j * 2) * (op.rows / 2) + row / 16 * 8 + row % 16;
+    const T *q = (const T *)op.w + (b * 16 + j * 2) * (op.rows / 2) + row / 16 * 8 + row % 16;
     return {q[0], q[op.rows / 2], q[8 * (op.rows / 2)], q[9 * (op.rows / 2)]};
 }
 struct Nvfp4Turned : Nvfp4Tile {
@@ -417,7 +416,7 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
     enum { GROUPS = 4, BATCH = 4, STEP = 128 };
     const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
     const Halves *x = (const Halves *)op.halves;
-    const float *undo = (const float *)(x + size_t(CHUNK / 8) * (op.cols / 16) * 32);
+    const float *undo = (const float *)(x + half_index(op, CHUNK / 8));
     const int strips = op.rows / 16, all = strips * parts;
     const int end = all * (blockIdx.x + 1) / gridDim.x;
     for (int from = all * blockIdx.x / gridDim.x; from < end; from += warps()) {
@@ -435,7 +434,7 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
             UNROLL for (int k = 0; k < BATCH; k++) {
                 q[k] = F::load(op, row, b + k, j);
                 s[k] = F::scales(op, row, b + k);
-                UNROLL for (int g = 0; g < GROUPS; g++) h[k][g] = x[(size_t(group + g) * (op.cols / 16) + b + k) * 32 + lane()];
+                UNROLL for (int g = 0; g < GROUPS; g++) h[k][g] = x[half_index(op, group + g, b + k) + lane()];
             }
             uint2 low[GROUPS];
             UNROLL for (int g = 0; g < GROUPS; g++) low[g] = {0, 0};

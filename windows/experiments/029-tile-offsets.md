@@ -8,4 +8,4 @@
 
 **Prediction.** Removing 20 address instructions per 371 cuts matrix time by at most 5.4% at equal throughput. At 70% of prefill this means 1 / (1 − .70 × .054) = 1.039× prompt speed, or about 2,070 tok/s. Decode ×1.000, memory ×1.000, **score +0.96%**. The smaller source could qualify as a simplification if performance holds. Check generated instructions and partial prompts on independent data before judging.
 
-**Sources.** [011](./011-prefill.md) and the local engine's fixed dimensions in shared.h.
+**Sources.** [011](./011-cheap-half.md) and the local engine's fixed dimensions in shared.h.
