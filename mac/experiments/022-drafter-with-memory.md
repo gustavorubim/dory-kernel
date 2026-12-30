@@ -15,3 +15,21 @@
 - *Memory:* 2 MB for notes and 5 MB for V, -0.1% in the score.
 
 **Decode x1.015, score +1.5%.** That can't pass the bar of +5.3% alone. I build it anyway, because the point is to measure each step of the Windows climb here, and because small gains can be judged together later, as they were there.
+
+## Measured before judging
+
+**Is it the same network?** A NumPy version, written from the formulas alone, agrees: V h from the GPU to 7 digits, 67 of 69 guesses on a real text, and 96% of 2,247 guesses on a text of nonsense longer than 508 words. The rest are near ties, which rounding the input to 8 bits can turn around.
+
+**Passes**, times what each kind costs. The words are identical.
+
+| Prompts | 021 | 022 | |
+|---|---|---|---|
+| Chat | 1.53 words per pass | 1.58 | x1.013 |
+| Code | 3.52 | 3.39 | x0.970 |
+| Maths | 2.26 | 2.38 | x1.038 |
+| Long | 2.57 | 2.64 | x1.032 |
+| **Benchmark (4)** | 2.26 | 2.32 | **x1.016** |
+| Holdout (4) | 1.71 | 1.73 | x0.995 |
+| Varied (20) | 2.13 | 2.23 | x1.028 |
+
+The same pattern as on Windows, down to the code prompt that gets slower.

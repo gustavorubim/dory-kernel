@@ -54,6 +54,19 @@ struct BF16 {
     static uint row_scales(uint) { return 0; }
 };
 
+// The guesser's 8-bit numbers. Their scales are applied to the input and the output.
+struct INT8 {
+    enum { N = 8 };
+    struct Block { char4 bytes[2]; };
+    static Block load(device const uchar *w, device const uchar *, uint i) {
+        device const char4 *p = (device const char4 *)(w + i * 8);
+        return {{p[0], p[1]}};
+    }
+    static float4 four(Block b, uint j) { return float4(b.bytes[j]); }
+    static uint row_bytes(uint cols) { return cols; }
+    static uint row_scales(uint) { return 0; }
+};
+
 // The rough copy of the output head (Head in dory.mm): 32 weights in 20 bytes, upper four bits first, then the lowest.
 // The four weights of a group lie in four different bytes, so one shift and one mask on a uint unpack all four.
 // It is read in halves: whole blocks for 4 rows and the inputs of 4 tokens do not fit in the registers.
@@ -282,11 +295,15 @@ template [[host_name("vec4_bf16")]] kernel vec_t matvec<BF16, 4>;
 template [[host_name("vec1_five")]] kernel vec_t matvec<FIVE, 1>;
 template [[host_name("vec2_five")]] kernel vec_t matvec<FIVE, 2>;
 template [[host_name("vec4_five")]] kernel vec_t matvec<FIVE, 4>;
+template [[host_name("vec1_int8")]] kernel vec_t matvec<INT8, 1>;
+template [[host_name("vec2_int8")]] kernel vec_t matvec<INT8, 2>;
+template [[host_name("vec4_int8")]] kernel vec_t matvec<INT8, 4>;
 template [[host_name("skip_nvfp4")]] kernel skip_t skip<NVFP4C>;
 template [[host_name("skip_mxfp8")]] kernel skip_t skip<MXFP8C>;
 template [[host_name("mat_nvfp4")]] kernel mat_t mat<ByRow<NVFP4>>;
 template [[host_name("mat_mxfp8")]] kernel mat_t mat<ByRow<MXFP8>>;
 template [[host_name("mat_bf16")]] kernel mat_t mat<ByRow<BF16>>;
+template [[host_name("mat_int8")]] kernel mat_t mat<ByRow<INT8>>;
 template [[host_name("matc_nvfp4")]] kernel mat_t mat<ByColumn<NVFP4C>>;
 template [[host_name("matc_mxfp8")]] kernel mat_t mat<ByColumn<MXFP8C>>;
 

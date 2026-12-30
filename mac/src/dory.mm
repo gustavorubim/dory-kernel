@@ -50,7 +50,7 @@ struct Buf {
     float *f() const { return (float *)((char *)b.contents + off); }
 };
 
-enum Format { NVFP4, MXFP8, BF16, FIVE };
+enum Format { NVFP4, MXFP8, BF16, FIVE, INT8 };
 
 struct Mat {
     Format fmt = BF16;
@@ -445,7 +445,10 @@ struct Engine {
     Head head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
-    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits, ones;
+    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits;
+    Mat eye[Guesser::DEPTHS];            // the guesser's matrix V: the part for each hidden state that it reads,
+    Buf eye_in[Guesser::DEPTHS], eye_out; // the scales of its columns and rows,
+    Buf seen;                            // and V h for each token of the pass
 
     // ----- setup -----
 
@@ -491,8 +494,23 @@ struct Engine {
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
         big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
         ga = alloc(T * VHEADS); gb = alloc(T * STEPS * VHEADS); adapter = alloc(T * 256); wu = alloc(T * WIDTH);
-        ones = upload(Vec(WIDTH, 1));
-        rows = alloc(Guesser::DEPTHS * kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
+        rows = alloc(kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
+        open_eyes();
+    }
+
+    void open_eyes() {
+        const uint rank = guesser.head.rank;
+        const Guesser::Matrix &V = guesser.V;
+        seen = alloc(kChunk * size_t(rank));
+        eye_out = upload(V.row);
+        for (uint d = 0; d < Guesser::DEPTHS; d++) {
+            Vec scale(V.col.begin() + d * WIDTH, V.col.begin() + (d + 1) * WIDTH);
+            if (d == 0) for (uint i = 0; i < WIDTH; i++) scale[i] *= final_norm.f()[i];
+            eye_in[d] = upload(scale);
+            Buf w = alloc(size_t(rank) * WIDTH / 4);
+            for (uint r = 0; r < rank; r++) memcpy((int8_t *)w.f() + r * WIDTH, V.q + r * V.cols + d * WIDTH, WIDTH);
+            eye[d] = Mat{INT8, rank, WIDTH, false, w, w};
+        }
     }
 
     void load_layers(const std::string &dir) {
@@ -661,7 +679,7 @@ struct Engine {
     enum { ACT = 1, MUL = 2, ADD = 4, SHIFT = 8, MIX = 16 };
 
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
-        static const char *formats[] = {"nvfp4", "mxfp8", "bf16", "five"};
+        static const char *formats[] = {"nvfp4", "mxfp8", "bf16", "five", "int8"};
         const bool few = T <= DRAFT;
         std::string name = std::string(m.by_column ? (few ? "skip_" : "matc_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
         [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
@@ -799,10 +817,10 @@ struct Engine {
         checking = false;
         replay_confirmed();
         checking = check;
-        // The guesser also reads states from inside the model: of every token if they are all scored, else of the last.
-        auto keep = [&](Buf state, uint depth) {
-            const uint from = score_all ? 0 : T - 1;
-            norm(state.at(from * WIDTH), rows.at(depth * kLogitRows * WIDTH), ones, T - from);
+        // The guesser reads three states: 0 is the final one, 1 comes after the last loop, and 2 after layer kPeek.
+        auto show = [&](Buf state, uint depth) {
+            norm(state, h, eye_in[depth], T);
+            mat(eye[depth], h, WIDTH, seen, guesser.head.rank, T, false, eye_out, depth == 1 ? Buf{} : seen);
         };
         uint n = 0;
         for (; n < kInput; n++) {
@@ -828,13 +846,14 @@ struct Engine {
             bind(0, state); bind(1, cur); bind(2, wu); bind(3, upd_bias); bind(4, gate_alpha[k]);
             go("update", MTLSizeMake(WIDTH, T, 1), MTLSizeMake(32, 1, 1), false);
             see("state" + std::to_string(k), state);
-            if (k == loops - 1) keep(state, 1);
+            if (k == loops - 1) show(state, 1);
         }
         for (; n < steps.size(); n++) {
             layer(steps[n], state, T);
             see("out" + std::to_string(steps[n].layer), state);
-            if (steps[n].layer == kPeek) keep(state, 2);
+            if (steps[n].layer == kPeek) show(state, 2);
         }
+        show(state, 0);
         if (score_all) queue_head(state, T);
         end(meanwhile);
         checking = false;
@@ -855,14 +874,10 @@ struct Engine {
         norm(from, rows, final_norm, n);
         mat(exact ? w.mat("lm_head") : head.rough, rows, WIDTH, logits, kVocab, n);
     }
-    // The states behind the word that was chosen from this row, one depth after the other.
-    Vec depths(uint row) const {
-        Vec v;
-        for (uint d = 0; d < Guesser::DEPTHS; d++) {
-            const float *x = rows.at((d * kLogitRows + row) * WIDTH).f();
-            v.insert(v.end(), x, x + WIDTH);
-        }
-        return v;
+    // What the guesser saw of the states that chose a word from this row.
+    Vec sight(uint row) const {
+        const float *x = seen.at(row * guesser.head.rank).f();
+        return Vec(x, x + guesser.head.rank);
     }
     void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
 
@@ -886,6 +901,12 @@ struct Engine {
             T = std::min<uint>(kChunk, prompt.size() - at);
             forward(&prompt[at], T);
             if (at + T == prompt.size()) take_row(T - 1, 0);
+            // The guesser makes a note on every word, except those that it will have forgotten by the end of the prompt.
+            const size_t from = std::max<size_t>(at + 1, prompt.size() > Guesser::NOTES ? prompt.size() - Guesser::NOTES : 0);
+            const size_t to = std::min<size_t>(at + T + 1, prompt.size());
+            if (from < to) dispatch_apply(to - from, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t i) {
+                guesser.note(from + i, seen.at((from + i - 1 - at) * guesser.head.rank).f(), prompt[from + i]);
+            });
         }
         if (profile) times.clear();
         score(1);
@@ -903,7 +924,7 @@ struct Engine {
         text.push_back(head.settle(contenders(0)));
         emit(text.back());
         if constexpr (Chat) if (stopped) return;
-        Vec behind = depths(0);     // the hidden states that chose the latest token
+        Vec behind = sight(prompt.size() - 1 - (prompt.size() - 1) / kChunk * kChunk);   // what the guesser saw when the latest token was chosen
         // If the rough scores leave a small doubt about the latest token, the next pass starts with the likely one, and
         // the exact rows are read while the GPU is busy. If another token wins, that pass is thrown away.
         Head::Doubt doubt;
@@ -930,7 +951,8 @@ struct Engine {
                 text.push_back(open ? doubt.likely : head.settle(doubt));
                 if (!open) emit(text.back());
                 if constexpr (Chat) if (stopped) return;
-                behind = depths(right);
+                if (right) guesser.note(text.size() - 2, behind.data(), ids[right]);
+                behind = sight(right);
                 said++;
             } while (++right < T && !open && ids[right] == text.back());
             if (check) {
@@ -953,7 +975,7 @@ struct Engine {
         static constexpr float kPerMs = 1 / 18.0f;                  // tokens a millisecond is worth, about the engine's speed
         int words[Guesser::WORDS];
         float chance[Guesser::WORDS];
-        guesser.guess(hidden.data(), text.back(), words, chance);
+        guesser.guess(text.size() - 1, hidden.data(), text.back(), words, chance);
         std::vector<int> best;
         float most = 1 - kPerMs * kPass[0];
         auto consider = [&](const int *guess, uint count, auto chance_of) {
