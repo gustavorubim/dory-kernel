@@ -1,0 +1,14 @@
+dory-kernel
+Copyright 2026 Gustavo Rubim and contributors
+
+Apache License 2.0 (LICENSE) covers original source code and scripts.
+Model weights, trained proposal networks, third-party materials and datasets
+are outside that grant. See docs/PROVENANCE.md for sources and limitations.
+
+NVIDIA Dory 2.0 4B NVFP4 and the matching GGUF are separate downloads.
+The reference baseline is the shan18/llama.cpp fork. The implementation
+notes in docs/MODEL.md credit the upstream llama.cpp and vLLM ports.
+
+The two tracked guesser.bin files are trained artifacts. Their preparation
+uses parameters from Dory. Review the applicable model and dataset terms
+before redistribution. This notice does not grant rights to those inputs.
