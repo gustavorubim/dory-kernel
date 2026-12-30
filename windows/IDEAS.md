@@ -7,7 +7,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 ## Windows overnight inference climb · 30–31 December
 
 - 🟢 [025](experiments/025-conditional-seven.md) implemented F2 with seven_all and conditional extension. Score +4.29% on the official workload, near flat on 24 varied texts. All eight possible acceptance lengths occurred. The extra 53 MB matters.
-- ⬜ F13. Compute draft continuations only for the row that actually survives verification. Preserve prompt and accepted history, and measure synchronization against the savings. The eight-token selection kernel has a 576-byte stack per thread.
+- 🟢 F13. [026](experiments/026-draft-one-row.md) finished drafting only on the accepted row. Score +3.36%, 5/5 rounds, same estimated pass count on 24 varied prompts. The stack fell only from 576 to 544 bytes per thread.
 - ⬜ F14. Price each verification length with real drafting, head and replay time. Estimate on varied generation traces. Keep holdout for reporting.
 - ⬜ A21. Inspect register spills in the eight-token body independently of drafting. Compare the two four-token groups sharing a weight with a smaller per-thread tile.
 
