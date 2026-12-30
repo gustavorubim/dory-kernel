@@ -45,3 +45,32 @@ One round alone gave 11% in prompts instead of the 25% I expected. So arithmetic
 **The second change** wasn't in my prediction. Each lane kept a whole row of the state, 64 numbers, and each of the 32 lanes read all 64 numbers of all four keys: the same numbers 32 times. Now four lanes share a row, so each holds 16 numbers and reads a quarter of every key, and they add up their parts. There are 4 times as many SIMD groups, which also divide better among 10 cores than 96 did.
 
 **New prediction, before judging:** the state's 8.3% of a prompt shrinks by 53%: prefill x1.046. A pass of four words saves 34 x 21 µs = 0.7 of 44 ms, and one of one word 0.2 of 35 ms: decode x1.01, or a little more with the replays. **Score +2%.**
+
+## Result
+
+**Verdict:** reject, attempt 1 · **Score ratio x1.014**, won 3 of 5 rounds, needed x1.053 · decode 53.36 → 53.07 tok/s, prefill 222.3 → 220.7, memory 2.821 → 2.812 GB, answers identical (KL 8e-8, all 8 texts the same)
+
+The Mac became warm during this run, and the rounds differ more than usual. The medians of speed even went down while the ratio went up. So I read this as "no more than 1 or 2%", not as +1.4%.
+
+## Why
+
+**The prediction was wrong for prompts.** The step alone became 2.1 times faster, and whole prompts didn't (x0.99 when timed in turns with main on a cool Mac, with about 1% of noise). The reason: the engine starts this step together with a matrix, z, because neither needs the other's result. I timed the two together as well:
+
+| µs per layer, 256 words | Main | This branch | Saved |
+|---|---|---|---|
+| The state alone | 2,694 | 1,272 | 1,422 |
+| The state and z together | 3,600 | 3,145 | 455 |
+
+The old version had only 96 SIMD groups, and each spent its time waiting for the numbers it had just asked for. Most of the GPU was free, and z used it. So the old version looked expensive in the profile, which runs one step at a time, and wasn't. What is left is 455 µs x 34 layers x 4 chunks = 62 ms of 4.2 s: 1.5% of a prompt, 0.4% of the score.
+
+**In passes of four words** the step takes 42 instead of 64 µs, which is 0.7 of 44 ms.
+
+**Why did Windows gain more?** Its prompts got 16.5% faster, but most of that came from attention and from splitting inputs for the tensor cores. Attention takes 1.8% of a prompt here, and there are no tensor cores.
+
+The branch stays, to be judged together with 022 and 024.
+
+## Lesson
+
+A profile that runs one step at a time says how long each step takes, not how much time you would save without it. If something else runs beside a step, time the two together before you spend an evening on it.
+
+**Sources:** [Windows 014](../../windows/experiments/014-small-prompt-kernels.md), where the algebra comes from.
