@@ -4,15 +4,25 @@
 
 Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
-## Next Windows runs after 022 · 30 December
+## Windows inference cycle 022–024 · 30 December
 
 The [trainer](drafter/README.md) promoted real questions, a second layer, longer training and finally `all_data`. [022](experiments/022-all-data.md) brought the two-layer winner into the engine. Keep three sequential guesses and the exact verifier as the control. The paired score bar is 3.16%. At flat decode, that takes 13.24% faster prefill or about 171 MB less memory. The predictions below are conditional estimates.
 
 1. **A20 · [023](experiments/023-grouped-attention.md) rejected.** Three query heads shared one read. Score −0.27%, zero wins. Across two texts per length with identical outputs, decode was −0.11% at 256, +1.25% at 1,024 and +6.16% at 3,999. Keep the branch for long contexts.
-2. **F2 · Price seven guesses before enabling them.** The [seven_all study](drafter/seven_score.txt) gives 2.056 / 1.979 = +3.89% and 2.005 / 1.939 = +3.40% on the reporting half with the fast verifier. The +5.4% printed in that file uses an older baseline. Only 18–20% of passes go long. The simulator sees every confidence and charges only for selected extras. Producing four extra guesses eagerly costs another 0.82 × 4 × 0.0097 = 0.032 plain passes on average, leaving roughly 1% upside. Compare a decision after three with eager drafting, using fixed calibration, measured time for every guess computed and full replay costs. First assess this offline.
+2. **F2 · Conditional drafting is the next study.** In the [seven_all simulation](drafter/seven_score.txt), 2.056 / 1.979 = +3.89% and 2.005 / 1.939 = +3.40% on the reporting half. The printed +5.4% uses an older baseline. The simulator sees all confidences and charges for selected guesses. In the engine, the CPU chooses after the GPU computes guesses. Charge for all work.
+
+   **Offline replay after 024.** Use the same 7-position trace capped at three, same bins and rate grid as [long_blocks.py](drafter/long_blocks.py). Fit bins, rates and the extension threshold only on 458 selection texts. Freeze them for 456 reporting texts. Price the first three at 0.0308 plain passes and all four extras together at 0.0388. Compare always paying for extras with paying only if the product of the first three calibrated probabilities reaches a threshold (0.25 to 0.95 in steps of 0.10). Once paid, select the length using expected output minus rate × verifier time. Walk accepted prefixes and weight each kind of question equally.
+
+   | Verifier cost | Eager gain on reporting split | Conditional gain | Threshold | Passes paying extra |
+   |---|---:|---:|---:|---:|
+   | 1.51× | +0.81% | +3.45% | 0.55 | 17.8% |
+   | 1.40× | +2.64% | +5.26% | 0.45 | 22.7% |
+   | 1.30× | +5.23% | +7.40% | 0.25 | 37.6% |
+
+   These are modeled gains in tokens per unit time. At 1.51×, a 16 MiB memory increase alone would consume the margin above the bar. Measure extension overhead, copies, head and replay before judging. Target 1.40× and keep the current three-guess path as control.
 3. **F2 · Eight-token verification if the cost works.** The local a1 body profile is 30.89 million cycles against 20.51 for one token and 89.02 for the old eight-token path. Time the head and drafter too. Preserve the fast 1–4 paths. Before allowing seven guesses, protect the convolution history on rejection. Eight writes into eight slots overwrite two inputs needed if the first guess fails. Reserve at least ten or stage writes. Audit note history, GDP replay, export width and decision tables. Compare sequential generations after each possible rejection, including ring wrap. Isolated logits cannot cover this.
 4. **C6 · Reduce prefill tile address work.** In 011, 80 of 371 instructions calculated addresses. Hoist row offsets or advance pointers across a tile group, preserve both input halves. With 70% of prefill in matrices, a 10% cut in matrix time gives 7.5% faster prefill and +1.8% score. Check the instruction count and whole prompt time.
-5. **C9 · More prompt tokens per weight read.** Test 512 versus 256 on full chunks only, with 256-token KV pages unchanged. Budget about 65 MB more scratch unless arrays share space. At +65 MB, prefill needs about +18.5% for a merge. First check 512-note wrap and prompt tails. D1 can recover about 11.5 MB by sharing `big` and `mixed` between disjoint layers. Measure it independently.
+5. **C9 · More prompt tokens per weight read.** Test 512 versus 256 on full chunks only, with 256-token KV pages unchanged. Budget about 65 MB more scratch unless arrays share space. At +65 MB, prefill needs about +18.5% for a merge. First check 512-note wrap and prompt tails. [024](experiments/024-share-scratch.md) already shares scratch space. Measure actual peak memory again with the larger buffers.
 6. **A9 · GDP replay.** A replayed token updates the state but discards its query output. First check whether the compiler already removes that last dot product. At 4% GDP share, one third replay and one quarter removable work, the ceiling is about 0.3% decode. Pursue as a simplification or alongside separately measured work.
 
 Revisit the block prices only if measured costs change. In 015 price tuning alone gave less than 1% on varied prompts. Hold the reporting split and official holdout out of tuning. Profile real generations with copies, verification, the exact head, replay and the drafter active.
@@ -73,7 +83,7 @@ Revisit the block prices only if measured costs change. In 015 price tuning alon
 
 | | Idea | Expected | Mac |
 |---|---|---|---|
-| ⬜ D1 | **Smaller work buffers.** The sizes for 256 tokens at once take about 60 MB. | +1% | open |
+| 🟢 D1 | **Share temporary storage across layers.** | [024](experiments/024-share-scratch.md) merged as a simplification. Requested 15.43 MB less, external peak unchanged. |
 | 🟢 D2 | **Grow the KV cache** in blocks of 256 tokens instead of reserving 4,096. | 012: about -104 MB | open |
 | 🟢 D3 | **No gaps between arrays**, and no stack: each array goes into the smallest gap that fits. | 013: +5.0%, -294 MB | |
 
