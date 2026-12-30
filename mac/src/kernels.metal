@@ -4,40 +4,33 @@ using namespace metal;
 
 // ---------- number formats ----------
 
-constant float E2M1[16] = {0, .5, 1, 1.5, 2, 3, 4, 6, -0., -.5, -1, -1.5, -2, -3, -4, -6};
-
-// Moving E4M3's exponent and mantissa into a half's position gives the right value divided by 2^8,
-// because the two formats store exponents with different offsets (7 and 15).
-inline float e4m3(uint b) {
-    return 256.0f * float(as_type<half>(ushort((b & 0x7f) << 7 | (b & 0x80) << 8)));
-}
+// Small floats are laid out like a half, only with a narrower exponent that has another offset. So in the right position
+// their bits are a half too: the value divided by 2^14 for E2M1, and by 2^8 for E4M3. The sign has to end up a few bits
+// higher than the rest. Shifting signed numbers fills that gap with copies of it, which the masks clear.
+inline half4 e2m1(ushort q) { return as_type<half4>(short4(ushort4(q) << ushort4(12, 8, 4, 0)) >> 3 & short(0x8E00)); }
+inline half4 e4m3(char4 b) { return as_type<half4>(short4(b) << 7 & short(0xBF80)); }
+constant float UP4 = 0x1p14f, UP8 = 0x1p8f;
 
 // Each format provides: N, how many weights to read at a time, and how to read the i-th such piece of a row.
 struct NVFP4 {
     enum { N = 16 };
     struct Block { uint2 bits; float scale; };
     static Block load(device const uchar *w, device const uchar *s, uint i) {
-        return {((device const uint2 *)w)[i], e4m3(s[i])};
+        return {((device const uint2 *)w)[i], e4m3(char4(s[i])).x * (UP4 * UP8)};
     }
-    static float4 four(Block b, uint j) {
-        const uint q = b.bits[j / 2] >> (j % 2 * 16);
-        return b.scale * float4(E2M1[q & 15], E2M1[q >> 4 & 15], E2M1[q >> 8 & 15], E2M1[q >> 12 & 15]);
-    }
+    static float4 four(Block b, uint j) { return b.scale * float4(e2m1(as_type<ushort2>(b.bits[j / 2])[j % 2])); }
     static uint row_bytes(uint cols) { return cols / 2; }
     static uint row_scales(uint cols) { return cols / 16; }
 };
 
 struct MXFP8 {
     enum { N = 8 };
-    struct Block { uchar4 bytes[2]; float scale; };
+    struct Block { char4 bytes[2]; float scale; };
     static Block load(device const uchar *w, device const uchar *s, uint i) {
-        device const uchar4 *p = (device const uchar4 *)(w + i * 8);
-        return {{p[0], p[1]}, as_type<float>(uint(s[i / 4]) << 23)};     // 2^(byte - 127) is just a float's exponent
+        device const char4 *p = (device const char4 *)(w + i * 8);
+        return {{p[0], p[1]}, as_type<float>(uint(s[i / 4]) << 23) * UP8};     // 2^(byte - 127) is just a float's exponent
     }
-    static float4 four(Block v, uint j) {
-        const uint4 b = uint4(v.bytes[j]);
-        return v.scale * float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
-    }
+    static float4 four(Block b, uint j) { return b.scale * float4(e4m3(b.bytes[j])); }
     static uint row_bytes(uint cols) { return cols; }
     static uint row_scales(uint cols) { return cols / 32; }
 };
@@ -80,25 +73,22 @@ template <typename F> void read(device const uchar *w, device const uchar *s, ui
     for (uint j = 0; j < F::N / 4; j++) out[j] = F::four(b, j);
 }
 
-// Formats stored by column: four(...) reads rows r to r+3 of column c, unscaled; scale(...) their scales.
+// Formats stored by column: four(...) reads rows r to r+3 of column c, still to be multiplied by scale(...).
 struct NVFP4C {
     static float4 four(device const uchar *w, uint rows, uint r, uint c) {
-        const uint q = *(device const ushort *)(w + c * (rows / 2) + r / 2);
-        return float4(E2M1[q & 15], E2M1[q >> 4 & 15], E2M1[q >> 8 & 15], E2M1[q >> 12]);
+        return float4(e2m1(*(device const ushort *)(w + c * (rows / 2) + r / 2)));
     }
     static float4 scale(device const uchar *s, uint rows, uint r, uint c) {
-        const uint4 b = uint4(*(device const uchar4 *)(s + c / 16 * rows + r));
-        return float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
+        return float4(e4m3(*(device const char4 *)(s + c / 16 * rows + r))) * (UP4 * UP8);
     }
 };
 
 struct MXFP8C {
     static float4 four(device const uchar *w, uint rows, uint r, uint c) {
-        const uint4 b = uint4(*(device const uchar4 *)(w + c * rows + r));
-        return float4(e4m3(b.x), e4m3(b.y), e4m3(b.z), e4m3(b.w));
+        return float4(e4m3(*(device const char4 *)(w + c * rows + r)));
     }
     static float4 scale(device const uchar *s, uint rows, uint r, uint c) {
-        return as_type<float4>(uint4(*(device const uchar4 *)(s + c / 32 * rows + r)) << 23);
+        return as_type<float4>(uint4(*(device const uchar4 *)(s + c / 32 * rows + r)) << 23) * UP8;
     }
 };
 
