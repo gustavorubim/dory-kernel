@@ -1,55 +1,41 @@
 # dory-kernel
 
-**From-scratch GPU inference for NVIDIA Dory 2.0, improved one measured experiment at a time.**
+**[Mac hill climb · Metal](mac/experiments/chart.html)** · **[Windows hill climb · CUDA](windows/experiments/chart.html)**
 
-This research project implements [Nemotron-Labs-Dory2.0-4B-NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4) directly in C++ with Metal on Apple Silicon and CUDA on the RTX 4070. The two engines share the model, mathematical reference, prompts, and judging protocol, but no GPU kernels. Each optimisation is an isolated branch, evaluated against the current accepted engine and merged only if it passes the judge.
+We’re building two GPU inference engines from scratch for [NVIDIA Dory 2.0 4B NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4). Both run the same model and prompts. Each has its own kernels, judge and llama.cpp baseline.
 
-## Results
+The links above and the previews below point to the interactive HTML charts. If GitHub shows the source, download the HTML file and open it in a browser. Hover over a point or focus it with Tab to see the idea, measurements and verdict.
 
-**Measured snapshot: 29 December 2026**, source commit [`fb5965c89cca`](https://github.com/gustavorubim/dory-kernel/commit/fb5965c89ccad3f342c7f6aa96a190d79c4c8feb). Latest **accepted** experiment on each machine, rather than the largest isolated speed measurement:
+## Inference results
 
-| Hardware | Decode, tok/s ↑ | Prefill, tok/s ↑ | Peak measured memory, GB ↓ | Composite score ↑ | Accepted / judged |
+As of [30 December 2026](https://github.com/gustavorubim/dory-kernel/commit/e8dbe11bbf0a37ea1029d5e0d700dd3380560dfd), each row compares that machine’s llama.cpp baseline with its latest merged engine.
+
+| Engine | Decode (tok/s) ↑ | Prefill (tok/s) ↑ | Peak memory (GB) ↓ | Score ↑ | Merged / attempts |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| RTX 4070 / CUDA | 64.15 → **197.25 (3.07×)** | 1,717.59 → **1,755.82 (+2.2%)** | 5.13 → **3.12 (−39.3%)** | **3.97×** | 11 / 12 |
-| M4 MacBook Air / Metal | 15.33 → **51.73 (3.37×)** | 191.38 → **236.85 (+23.8%)** | 5.40 → **2.83 (−47.6%)** | **4.92×** | 14 / 20 |
+| [M4 MacBook Air · Metal](mac/experiments/chart.html) | 15.33 → **55.21** | 191.38 → **219.30** | 5.40 → **2.71** | **5.27×** | 17 / 27 |
+| [RTX 4070 · CUDA](windows/experiments/chart.html) | 64.15 → **286.55** | 1,717.59 → **1,996.42** | 5.13 → **2.87** | **6.20×** | 22 / 27 |
 
-Arrows compare each engine with its own llama.cpp baseline (not one hardware platform with the other). The latest accepted branches are [Windows #012: store less](windows/experiments/012-store-less.md) and [Mac #018: deeper guesses](mac/experiments/018-deeper-guesses.md). Both final ledger rows report 100% top-1 agreement and mean KL below 8 × 10⁻⁸ against their golden reference, with zero recorded token gap. These are finite regression checks, not a claim of global numerical equivalence.
+The solid line follows the merged engine. Rejected attempts remain visible so you can see which ideas fell short. In the previews, 1× marks each machine’s baseline and orange rings flag Mac runs on battery.
 
-> **Scope of these measurements:** one request, two recurrent loops (`K=2`), 4,096-token context, four frozen speed prompts and 96 generated tokens per prompt, using greedy decoding. The scores are measurements of these independent research engines, **not** results from an upstream llama.cpp patch. They are not estimates of model quality or general-purpose production throughput.
+## Mac · M4 MacBook Air
 
-## Hill climbs
+[Interactive chart](mac/experiments/chart.html) · [Experiment notes](mac/experiments/) · [Ledger](mac/experiments/ledger.jsonl) · [Metal source](mac/src/)
 
-The solid line tracks the current accepted engine in chronological ledger order; a rejected measurement remains visible as a cross and does not advance the line. Each panel is normalized to its machine's own baseline: **1×** is the baseline and **lower is better only for memory**. Orange rings mark Mac battery-powered attempts, which may be affected by power and thermal conditions.
+[Mac #027](mac/experiments/027-four-small-gains.md) combined four changes that each fell short of the merge threshold on their own. Together they raised the score **7.2%** over the previous engine and won all five paired rounds. Growing the KV cache as needed and reusing temporary buffers helped cut peak memory from 2.82 to 2.71 GB.
 
-### Windows · RTX 4070
+[![Mac inference hill climb. Decode reached 3.60× baseline with 49.9% less peak memory.](docs/figures/hill-climb-mac.svg)](mac/experiments/chart.html)
 
-![RTX 4070 hill climb: 12 measured attempts, 11 accepted; composite score 3.97 times baseline, decode 3.07 times, prompt speed 1.02 times and memory 0.61 times.](docs/figures/hill-climb-windows.svg)
+## Windows · RTX 4070
 
-### macOS · M4 MacBook Air
+[Interactive chart](windows/experiments/chart.html) · [Experiment notes](windows/experiments/) · [Ledger](windows/experiments/ledger.jsonl) · [CUDA source](windows/src/)
 
-![M4 MacBook Air hill climb: 20 measured attempts, 14 accepted; composite score 4.92 times baseline, decode 3.37 times, prompt speed 1.24 times and memory 0.52 times.](docs/figures/hill-climb-mac.svg)
+[Windows #027](windows/experiments/027-lean-head.md) simplified the output kernel and saved **17.1 MB** at essentially unchanged speed. [Windows #028](windows/experiments/028-body-tiles.md) tried smaller tiles in the main model layers. They reduced how often the GPU could reuse weights, and the best candidate won only one of five rounds. The judge kept #027.
 
-The underlying [Windows ledger](windows/experiments/ledger.jsonl) and [Mac ledger](mac/experiments/ledger.jsonl) retain raw measurements, chronological decisions, candidate commits, paired comparison outcomes, quality checks, and rejected branches. Open the [Windows interactive chart](windows/experiments/chart.html) or [Mac interactive chart](mac/experiments/chart.html) locally for per-attempt detail.
+[![Windows inference hill climb. Decode reached 4.47× baseline with 44.1% less peak memory.](docs/figures/hill-climb-windows.svg)](windows/experiments/chart.html)
 
-## What the experiments teach
+## How the judge scores a climb
 
-- **Keep the original precision compact.** Native FP8 and NVFP4 layouts reduce weight traffic, which is central to single-token decode on both memory bandwidth-limited devices.
-- **Exploit exact activation zeros.** The measured Dory ReLU² down projection had roughly 88% zero inputs in the initial sample. [Mac #006](mac/experiments/006-skip-zeros.md) stores weights by column and skips exact zeros. [Windows #008](windows/experiments/008-skip-zeros.md) improved decode from 157.8 to 175.2 tok/s on the speed prompts, and from 120.0 to 133.7 tok/s on four holdout prompts (+11% in both measurements), with identical benchmark answers. This is an engine-specific result to reproduce separately before porting.
-- **Specialise for the hardware.** Windows reduces launch overhead, distributes work evenly across warps, uses tensor cores where suitable, and grows caches instead of reserving all context memory upfront. The Metal implementation targets Apple Silicon SIMD groups and unified memory. See the [Windows experiment backlog](windows/IDEAS.md) and [Mac backlog](docs/IDEAS.md).
-- **Treat speculation honestly.** Every guessed token is verified. Acceptance rates vary with the text: the final [Mac #018](mac/experiments/018-deeper-guesses.md) improved the paired benchmark score by 10.6% but was about 3% slower by pass counts on four holdout prompts. The main benchmark and holdout are small and must not be conflated.
-
-## Benchmark protocol
-
-| Component | Method |
-| :--- | :--- |
-| Baseline | NVIDIA-documented llama.cpp Dory fork, pinned commit [`98738892f869`](https://github.com/shan18/llama.cpp/commit/98738892f86939ae07284cf42bee617f5e3fa748), official NVFP4 GGUF, platform-specific build flags |
-| Model and context | Dory 2.0 4B NVFP4 source checkpoint, two loops, per-loop KV cache, context 4,096 |
-| Workload | Four fixed speed prompts; four separate holdout prompts; four quality prompts; 96 greedy generated tokens per speed prompt |
-| Judge | Five paired rounds, interleaving current accepted engine and candidate; median score ratio, measured noise floor, at least four wins |
-| Quality gates | Mean KL ≤ 0.002, top-1 agreement ≥ 98% against golden logits, token gap ≤ 0.1 nats; no metric regression beyond 10% versus the paired current engine; narrow branch scope |
-| Memory | External measurement of process footprint and relevant resident model pages on Mac; GPU memory plus process resident pages on Windows (not a pure VRAM reading) |
-
-The composite score is a trade-off, normalized to 1.0 for the baseline:
+The judge measures one request at a time with two recurrent loops, a 4,096-token context and 96 greedy tokens per prompt. Decode measures generation speed and prefill measures prompt processing speed. The four fixed speed prompts can give different results from the four holdout prompts, especially when the engine can predict several tokens at once.
 
 ```text
 score = (decode / baseline_decode)
@@ -57,51 +43,18 @@ score = (decode / baseline_decode)
       × (baseline_memory / memory)^0.50
 ```
 
-The **Windows baseline is the second recorded baseline row**: 64.15 decode tok/s, 1,717.59 prefill tok/s and 5.13 GB. The first row's 9.54 GB erroneously counted reclaimable mapped file pages, so it is not used for ratios. It remains in the ledger for provenance. The platforms use the same source checkpoint but different weight storage and runtime implementations; these hardware-specific figures are not equivalent to a controlled upstream kernel A/B benchmark.
+Each candidate must pass the output and regression checks. The judge then compares it with the current engine over five paired rounds. A speed win requires at least four wins and a median gain above the noise threshold. Simpler code can also merge at equal speed. Both latest merges recorded 100% top-1 agreement with their golden references and a zero token gap on the benchmark.
 
-## Reproduce or inspect
+See the [Mac protocol](SPEC.md) and [Windows protocol](windows/SPEC.md) for the gates and memory accounting. Windows uses the corrected second baseline because the first counted reclaimable file pages.
 
-Start with the specifications and experiment instructions before running anything. The baseline setup requires model downloads and building the pinned fork; follow the owner review points, and do not run concurrent benchmarks on the same GPU.
+### Refresh the charts
 
-| Platform | Build / source | Benchmark / results |
-| :--- | :--- | :--- |
-| Apple Silicon | [Mac source](mac/src) · [Makefile](mac/Makefile) · [baseline setup](scripts/setup_baseline.sh) | [judge](bench/run.py) · [configuration](bench/config.json) · [experiments](mac/experiments) |
-| Windows / CUDA 13.0 | [Windows source](windows/src) · [build.cmd](windows/build.cmd) · [Windows specification](windows/SPEC.md) | [judge](windows/bench/run.py) · [configuration](windows/bench/config.json) · [experiments](windows/experiments) |
+Run these commands from the repository root after updating the ledgers. The HTML charts read the local ledgers. The README previews use the ledgers committed at `HEAD`.
 
-The research workflow is one branch per idea, with prediction, implementation, judge, result, and a written lesson. Read in this order:
-
-1. [SPEC.md](SPEC.md) — original goal, score, gates, and milestones (the ledgers are the source of actual results).
-2. [AGENTS.md](AGENTS.md) and [Windows AGENTS.md](windows/AGENTS.md) — the experiment workflow and owner review points.
-3. [docs/IDEAS.md](docs/IDEAS.md) and [Windows IDEAS.md](windows/IDEAS.md) — the separate optimisation backlogs.
-4. [docs/MODEL.md](docs/MODEL.md) — architecture, equations, and number formats.
-
-For the GPU engines, `make -C mac` on macOS or `windows\build.cmd` in Windows Command Prompt builds from source using the respective platform toolchain. M0's baseline downloads the pinned 4.64 GB GGUF in addition to the source checkpoint. Follow [the setup script](scripts/setup_baseline.sh) and [Windows specification](windows/SPEC.md) for details.
-
-### Regenerate charts without rerunning inference
-
-The checked-in static charts can be reproduced directly from the pinned ledger history using Python 3's standard library:
-
-```bash
-python3 docs/plot_hill_climbs.py --ref fb5965c89ccad3f342c7f6aa96a190d79c4c8feb
-# To render a newer committed snapshot, pass a newer Git ref.
+```sh
+python bench/chart.py
+python bench/chart.py --ledger windows/experiments/ledger.jsonl
+python docs/plot_hill_climbs.py --ref HEAD
 ```
 
-To regenerate the existing interactive HTML charts from the current local ledgers:
-
-```bash
-python3 bench/chart.py
-python3 bench/chart.py --ledger windows/experiments/ledger.jsonl
-```
-
-On Windows, use `python` instead of `python3` if that is the installed command.
-
-### What's in `bench/`
-
-| File | Purpose |
-| :--- | :--- |
-| `run.py` | Judge: measures, checks answers, records verdict, writes the ledger |
-| `config.json` | Fixed thresholds and benchmark settings |
-| `prompts.json` | Frozen tokenized prompts (created by `make_prompts.py`) |
-| `chart.py` | Renders the interactive ledger chart |
-
-The two judges and their ledgers remain independent. No measurements are synthesized for the figures.
+Use `python3` if that is the name of your Python 3 executable.

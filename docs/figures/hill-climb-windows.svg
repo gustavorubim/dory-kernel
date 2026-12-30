@@ -3,7 +3,7 @@
 <desc id="chart-desc">Four panels show the cumulative accepted path and rejected attempts, each normalized to its own machine&#x27;s latest llama.cpp baseline. Peak memory is better when lower.</desc>
 <rect x="0" y="0" width="1280" height="880" fill="#f2f6fb" rx="0"/>
 <text x="39" y="57" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="32" fill="#182a40" font-weight="750" text-anchor="start">Dory 2.0 | RTX 4070 / CUDA</text>
-<text x="40" y="89" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#53677c" font-weight="500" text-anchor="start">Real ledger  •  12 attempts / 11 accepted  •  snapshot fb5965c89cca  •  K=2</text>
+<text x="40" y="89" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#53677c" font-weight="500" text-anchor="start">Real ledger  •  27 attempts / 22 accepted  •  snapshot e8dbe11bbf0a  •  K=2</text>
 <line x1="42" y1="119" x2="76" y2="119" stroke="#087f8c" stroke-width="3"/>
 <circle cx="58" cy="119" r="5" fill="#087f8c" stroke="#ffffff" stroke-width="1"/>
 <text x="84" y="125" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#182a40" font-weight="500" text-anchor="start">Accepted path</text>
@@ -15,162 +15,298 @@
 <rect x="40" y="151" width="590" height="323" fill="#ffffff" rx="14"/>
 <text x="64" y="189" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#182a40" font-weight="650" text-anchor="start">Composite score</text>
 <text x="64" y="215" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="400" text-anchor="start">Higher is better</text>
-<text x="606" y="187" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">3.97×</text>
+<text x="606" y="187" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">6.20×</text>
 <text x="606" y="213" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">Recorded ledger score</text>
 <line x1="96" y1="424.0" x2="601" y2="424.0" stroke="#e3e9f1" stroke-width="1"/>
 <text x="88" y="428.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">0×</text>
-<line x1="96" y1="362.333" x2="601" y2="362.333" stroke="#e3e9f1" stroke-width="1"/>
-<text x="88" y="367.0333333333333" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">2×</text>
-<line x1="96" y1="300.667" x2="601" y2="300.667" stroke="#e3e9f1" stroke-width="1"/>
-<text x="88" y="305.3666666666667" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">4×</text>
+<line x1="96" y1="377.75" x2="601" y2="377.75" stroke="#e3e9f1" stroke-width="1"/>
+<text x="88" y="382.45" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">2×</text>
+<line x1="96" y1="331.5" x2="601" y2="331.5" stroke="#e3e9f1" stroke-width="1"/>
+<text x="88" y="336.2" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">4×</text>
+<line x1="96" y1="285.25" x2="601" y2="285.25" stroke="#e3e9f1" stroke-width="1"/>
+<text x="88" y="289.95" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">6×</text>
 <line x1="96" y1="239.0" x2="601" y2="239.0" stroke="#e3e9f1" stroke-width="1"/>
-<text x="88" y="243.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">6×</text>
-<line x1="96" y1="393.167" x2="601" y2="393.167" stroke="#61748d" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="88" y="243.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">8×</text>
+<line x1="96" y1="400.875" x2="601" y2="400.875" stroke="#61748d" stroke-width="1.5" stroke-dasharray="7 5"/>
 <line x1="96.0" y1="424" x2="96.0" y2="428" stroke="#e3e9f1" stroke-width="1"/>
 <text x="96.0" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">0</text>
-<line x1="222.25" y1="424" x2="222.25" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="222.25" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">3</text>
-<line x1="348.5" y1="424" x2="348.5" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="348.5" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">6</text>
-<line x1="474.75" y1="424" x2="474.75" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="474.75" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">9</text>
+<line x1="189.519" y1="424" x2="189.519" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="189.51851851851853" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">5</text>
+<line x1="283.037" y1="424" x2="283.037" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="283.03703703703707" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">10</text>
+<line x1="376.556" y1="424" x2="376.556" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="376.55555555555554" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">15</text>
+<line x1="470.074" y1="424" x2="470.074" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="470.0740740740741" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">20</text>
+<line x1="563.593" y1="424" x2="563.593" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="563.5925925925926" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">25</text>
 <line x1="601.0" y1="424" x2="601.0" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="601.0" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">12</text>
+<text x="601.0" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">27</text>
 <text x="348.5" y="467" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#53677c" font-weight="500" text-anchor="middle">Attempt in ledger order (0 = baseline)</text>
-<path d="M 96.000 393.167 H 138.083 V 393.090 H 180.167 V 389.365 H 222.250 V 375.604 H 264.333 V 372.326 H 306.417 V 369.002 H 348.500 V 352.691 H 390.583 V 334.557 H 432.667 V 324.567 H 474.750 V 310.584 H 516.833 H 558.917 V 310.190 H 601.000 V 301.699" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<circle cx="96.0" cy="393.167" r="4.5" fill="#ffffff" stroke="#61748d" stroke-width="1.8"/>
+<path d="M 96.000 400.875 H 114.704 V 400.818 H 133.407 V 398.024 H 152.111 V 387.703 H 170.815 V 385.245 H 189.519 V 382.752 H 208.222 V 370.518 H 226.926 V 356.918 H 245.630 V 349.425 H 264.333 V 338.938 H 283.037 H 301.741 V 338.642 H 320.444 V 332.274 H 339.148 V 327.264 H 357.852 V 326.453 H 376.556 H 395.259 V 318.854 H 413.963 V 310.600 H 432.667 H 451.370 V 308.579 H 470.074 V 302.373 H 488.778 V 297.908 H 507.481 H 526.185 V 291.443 H 544.889 V 285.399 H 563.593 V 280.840 H 582.296 V 280.599 H 601.000" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<circle cx="96.0" cy="400.875" r="4.5" fill="#ffffff" stroke="#61748d" stroke-width="1.8"/>
 <g>
 <title >#001 first-engine | merge | 1.002× baseline</title>
-<circle cx="138.083" cy="393.09" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="114.704" cy="400.818" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#002 one-launch | merge | 1.123× baseline</title>
-<circle cx="180.167" cy="389.365" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="133.407" cy="398.024" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#003 tensor-cores | merge | 1.570× baseline</title>
-<circle cx="222.25" cy="375.604" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="152.111" cy="387.703" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#004 ask-first | merge | 1.676× baseline</title>
-<circle cx="264.333" cy="372.326" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="170.815" cy="385.245" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#005 in-step | merge | 1.784× baseline</title>
-<circle cx="306.417" cy="369.002" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="189.519" cy="382.752" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#006 copy-guesses | merge | 2.313× baseline</title>
-<circle cx="348.5" cy="352.691" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="208.222" cy="370.518" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#007 learned-guesses | merge | 2.901× baseline</title>
-<circle cx="390.583" cy="334.557" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="226.926" cy="356.918" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#008 skip-zeros | merge | 3.225× baseline</title>
-<circle cx="432.667" cy="324.567" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="245.63" cy="349.425" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#009 even-shares | merge | 3.678× baseline</title>
-<circle cx="474.75" cy="310.584" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="264.333" cy="338.938" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#010 five-bit-head | reject | 3.752× baseline</title>
-<line x1="512.433" y1="303.92" x2="521.233" y2="312.72" stroke="#75879b" stroke-width="2"/>
-<line x1="512.433" y1="312.72" x2="521.233" y2="303.92" stroke="#75879b" stroke-width="2"/>
+<line x1="278.637" y1="332.84" x2="287.437" y2="341.64" stroke="#75879b" stroke-width="2"/>
+<line x1="278.637" y1="341.64" x2="287.437" y2="332.84" stroke="#75879b" stroke-width="2"/>
 </g>
 <g>
 <title >#011 cheap-half | merge | 3.691× baseline</title>
-<circle cx="558.917" cy="310.19" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="301.741" cy="338.642" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#012 store-less | merge | 3.967× baseline</title>
-<circle cx="601.0" cy="301.699" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="320.444" cy="332.274" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#013 no-gaps | merge | 4.183× baseline</title>
+<circle cx="339.148" cy="327.264" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#014 read-ahead | merge | 4.218× baseline</title>
+<circle cx="357.852" cy="326.453" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#015 trained-here | invalid | no measurement</title>
+<line x1="372.156" y1="419.6" x2="380.956" y2="428.4" stroke="#75879b" stroke-width="2"/>
+<line x1="372.156" y1="428.4" x2="380.956" y2="419.6" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#015 trained-here (try 2) | merge | 4.547× baseline</title>
+<circle cx="395.259" cy="318.854" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#017 lean-kernels | merge | 4.904× baseline</title>
+<circle cx="413.963" cy="310.6" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#018 drafter-with-memory | reject | 4.990× baseline</title>
+<line x1="428.267" y1="304.211" x2="437.067" y2="313.011" stroke="#75879b" stroke-width="2"/>
+<line x1="428.267" y1="313.011" x2="437.067" y2="304.211" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#019 one-line-per-weight | merge | 4.991× baseline</title>
+<circle cx="451.37" cy="308.579" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#021 two-small-gains | merge | 5.260× baseline</title>
+<circle cx="470.074" cy="302.373" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#022 all-data | merge | 5.453× baseline</title>
+<circle cx="488.778" cy="297.908" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#023 grouped-attention | reject | 5.713× baseline</title>
+<line x1="503.081" y1="287.49" x2="511.881" y2="296.29" stroke="#75879b" stroke-width="2"/>
+<line x1="503.081" y1="296.29" x2="511.881" y2="287.49" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#024 share-scratch | merge | 5.732× baseline</title>
+<circle cx="526.185" cy="291.443" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#025 conditional-seven | merge | 5.994× baseline</title>
+<circle cx="544.889" cy="285.399" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#026 draft-one-row | merge | 6.191× baseline</title>
+<circle cx="563.593" cy="280.84" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#027 lean-head | merge | 6.201× baseline</title>
+<circle cx="582.296" cy="280.599" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#028 body-tiles | reject | 6.189× baseline</title>
+<line x1="596.6" y1="276.477" x2="605.4" y2="285.277" stroke="#75879b" stroke-width="2"/>
+<line x1="596.6" y1="285.277" x2="605.4" y2="276.477" stroke="#75879b" stroke-width="2"/>
 </g>
 <rect x="650" y="151" width="590" height="323" fill="#ffffff" rx="14"/>
 <text x="674" y="189" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#182a40" font-weight="650" text-anchor="start">Decode</text>
 <text x="674" y="215" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="400" text-anchor="start">Higher is better</text>
-<text x="1216" y="187" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">3.07×</text>
-<text x="1216" y="213" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">197.25 tok/s</text>
+<text x="1216" y="187" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">4.47×</text>
+<text x="1216" y="213" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">286.55 tok/s</text>
 <line x1="706" y1="424.0" x2="1211" y2="424.0" stroke="#e3e9f1" stroke-width="1"/>
 <text x="698" y="428.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">0×</text>
-<line x1="706" y1="377.75" x2="1211" y2="377.75" stroke="#e3e9f1" stroke-width="1"/>
-<text x="698" y="382.45" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">1×</text>
-<line x1="706" y1="331.5" x2="1211" y2="331.5" stroke="#e3e9f1" stroke-width="1"/>
-<text x="698" y="336.2" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">2×</text>
-<line x1="706" y1="285.25" x2="1211" y2="285.25" stroke="#e3e9f1" stroke-width="1"/>
-<text x="698" y="289.95" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">3×</text>
+<line x1="706" y1="362.333" x2="1211" y2="362.333" stroke="#e3e9f1" stroke-width="1"/>
+<text x="698" y="367.0333333333333" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">2×</text>
+<line x1="706" y1="300.667" x2="1211" y2="300.667" stroke="#e3e9f1" stroke-width="1"/>
+<text x="698" y="305.3666666666667" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">4×</text>
 <line x1="706" y1="239.0" x2="1211" y2="239.0" stroke="#e3e9f1" stroke-width="1"/>
-<text x="698" y="243.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">4×</text>
-<line x1="706" y1="377.75" x2="1211" y2="377.75" stroke="#61748d" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="698" y="243.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">6×</text>
+<line x1="706" y1="393.167" x2="1211" y2="393.167" stroke="#61748d" stroke-width="1.5" stroke-dasharray="7 5"/>
 <line x1="706.0" y1="424" x2="706.0" y2="428" stroke="#e3e9f1" stroke-width="1"/>
 <text x="706.0" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">0</text>
-<line x1="832.25" y1="424" x2="832.25" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="832.25" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">3</text>
-<line x1="958.5" y1="424" x2="958.5" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="958.5" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">6</text>
-<line x1="1084.75" y1="424" x2="1084.75" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="1084.75" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">9</text>
+<line x1="799.519" y1="424" x2="799.519" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="799.5185185185185" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">5</text>
+<line x1="893.037" y1="424" x2="893.037" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="893.0370370370371" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">10</text>
+<line x1="986.556" y1="424" x2="986.556" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="986.5555555555555" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">15</text>
+<line x1="1080.074" y1="424" x2="1080.074" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="1080.0740740740741" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">20</text>
+<line x1="1173.593" y1="424" x2="1173.593" y2="428" stroke="#e3e9f1" stroke-width="1"/>
+<text x="1173.5925925925926" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">25</text>
 <line x1="1211.0" y1="424" x2="1211.0" y2="428" stroke="#e3e9f1" stroke-width="1"/>
-<text x="1211.0" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">12</text>
+<text x="1211.0" y="444" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">27</text>
 <text x="958.5" y="467" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#53677c" font-weight="500" text-anchor="middle">Attempt in ledger order (0 = baseline)</text>
-<path d="M 706.000 377.750 H 748.083 V 369.721 H 790.167 V 361.961 H 832.250 V 361.501 H 874.333 V 355.435 H 916.417 V 354.452 H 958.500 V 333.951 H 1000.583 V 310.309 H 1042.667 V 297.672 H 1084.750 V 281.129 H 1126.833 H 1168.917 V 285.696 H 1211.000 V 281.800" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
-<circle cx="706.0" cy="377.75" r="4.5" fill="#ffffff" stroke="#61748d" stroke-width="1.8"/>
+<path d="M 706.000 393.167 H 724.704 V 387.814 H 743.407 V 382.641 H 762.111 V 382.334 H 780.815 V 378.290 H 799.519 V 377.635 H 818.222 V 363.968 H 836.926 V 348.206 H 855.630 V 339.781 H 874.333 V 328.753 H 893.037 H 911.741 V 331.797 H 930.444 V 329.200 H 949.148 V 328.682 H 967.852 V 331.255 H 986.556 H 1005.259 V 323.260 H 1023.963 V 316.320 H 1042.667 H 1061.370 V 314.497 H 1080.074 V 307.928 H 1098.778 V 302.639 H 1117.481 H 1136.185 V 297.557 H 1154.889 V 290.473 H 1173.593 V 286.152 H 1192.296 V 286.279 H 1211.000" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<circle cx="706.0" cy="393.167" r="4.5" fill="#ffffff" stroke="#61748d" stroke-width="1.8"/>
 <g>
 <title >#001 first-engine | merge | 1.174× baseline</title>
-<circle cx="748.083" cy="369.721" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="724.704" cy="387.814" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#002 one-launch | merge | 1.341× baseline</title>
-<circle cx="790.167" cy="361.961" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="743.407" cy="382.641" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#003 tensor-cores | merge | 1.351× baseline</title>
-<circle cx="832.25" cy="361.501" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="762.111" cy="382.334" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#004 ask-first | merge | 1.482× baseline</title>
-<circle cx="874.333" cy="355.435" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="780.815" cy="378.29" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#005 in-step | merge | 1.504× baseline</title>
-<circle cx="916.417" cy="354.452" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="799.519" cy="377.635" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#006 copy-guesses | merge | 1.947× baseline</title>
-<circle cx="958.5" cy="333.951" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="818.222" cy="363.968" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#007 learned-guesses | merge | 2.458× baseline</title>
-<circle cx="1000.583" cy="310.309" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="836.926" cy="348.206" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#008 skip-zeros | merge | 2.731× baseline</title>
-<circle cx="1042.667" cy="297.672" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="855.63" cy="339.781" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#009 even-shares | merge | 3.089× baseline</title>
-<circle cx="1084.75" cy="281.129" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="874.333" cy="328.753" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#010 five-bit-head | reject | 3.089× baseline</title>
-<line x1="1122.433" y1="276.739" x2="1131.233" y2="285.539" stroke="#75879b" stroke-width="2"/>
-<line x1="1122.433" y1="285.539" x2="1131.233" y2="276.739" stroke="#75879b" stroke-width="2"/>
+<line x1="888.637" y1="324.36" x2="897.437" y2="333.16" stroke="#75879b" stroke-width="2"/>
+<line x1="888.637" y1="333.16" x2="897.437" y2="324.36" stroke="#75879b" stroke-width="2"/>
 </g>
 <g>
 <title >#011 cheap-half | merge | 2.990× baseline</title>
-<circle cx="1168.917" cy="285.696" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="911.741" cy="331.797" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#012 store-less | merge | 3.075× baseline</title>
-<circle cx="1211.0" cy="281.8" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="930.444" cy="329.2" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#013 no-gaps | merge | 3.091× baseline</title>
+<circle cx="949.148" cy="328.682" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#014 read-ahead | merge | 3.008× baseline</title>
+<circle cx="967.852" cy="331.255" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#015 trained-here | invalid | no measurement</title>
+<line x1="982.156" y1="419.6" x2="990.956" y2="428.4" stroke="#75879b" stroke-width="2"/>
+<line x1="982.156" y1="428.4" x2="990.956" y2="419.6" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#015 trained-here (try 2) | merge | 3.267× baseline</title>
+<circle cx="1005.259" cy="323.26" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#017 lean-kernels | merge | 3.492× baseline</title>
+<circle cx="1023.963" cy="316.32" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#018 drafter-with-memory | reject | 3.576× baseline</title>
+<line x1="1038.267" y1="309.334" x2="1047.067" y2="318.134" stroke="#75879b" stroke-width="2"/>
+<line x1="1038.267" y1="318.134" x2="1047.067" y2="309.334" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#019 one-line-per-weight | merge | 3.551× baseline</title>
+<circle cx="1061.37" cy="314.497" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#021 two-small-gains | merge | 3.765× baseline</title>
+<circle cx="1080.074" cy="307.928" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#022 all-data | merge | 3.936× baseline</title>
+<circle cx="1098.778" cy="302.639" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#023 grouped-attention | reject | 4.087× baseline</title>
+<line x1="1113.081" y1="293.57" x2="1121.881" y2="302.37" stroke="#75879b" stroke-width="2"/>
+<line x1="1113.081" y1="302.37" x2="1121.881" y2="293.57" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#024 share-scratch | merge | 4.101× baseline</title>
+<circle cx="1136.185" cy="297.557" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#025 conditional-seven | merge | 4.331× baseline</title>
+<circle cx="1154.889" cy="290.473" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#026 draft-one-row | merge | 4.471× baseline</title>
+<circle cx="1173.593" cy="286.152" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#027 lean-head | merge | 4.467× baseline</title>
+<circle cx="1192.296" cy="286.279" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#028 body-tiles | reject | 4.460× baseline</title>
+<line x1="1206.6" y1="282.084" x2="1215.4" y2="290.884" stroke="#75879b" stroke-width="2"/>
+<line x1="1206.6" y1="290.884" x2="1215.4" y2="282.084" stroke="#75879b" stroke-width="2"/>
 </g>
 <rect x="40" y="488" width="590" height="323" fill="#ffffff" rx="14"/>
 <text x="64" y="526" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#182a40" font-weight="650" text-anchor="start">Prefill</text>
 <text x="64" y="552" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="400" text-anchor="start">Higher is better</text>
-<text x="606" y="524" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">1.02×</text>
-<text x="606" y="550" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">1755.82 tok/s</text>
+<text x="606" y="524" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">1.16×</text>
+<text x="606" y="550" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">1996.42 tok/s</text>
 <line x1="96" y1="761.0" x2="601" y2="761.0" stroke="#e3e9f1" stroke-width="1"/>
 <text x="88" y="765.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">0×</text>
 <line x1="96" y1="699.333" x2="601" y2="699.333" stroke="#e3e9f1" stroke-width="1"/>
@@ -182,71 +318,139 @@
 <line x1="96" y1="637.667" x2="601" y2="637.667" stroke="#61748d" stroke-width="1.5" stroke-dasharray="7 5"/>
 <line x1="96.0" y1="761" x2="96.0" y2="765" stroke="#e3e9f1" stroke-width="1"/>
 <text x="96.0" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">0</text>
-<line x1="222.25" y1="761" x2="222.25" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="222.25" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">3</text>
-<line x1="348.5" y1="761" x2="348.5" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="348.5" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">6</text>
-<line x1="474.75" y1="761" x2="474.75" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="474.75" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">9</text>
+<line x1="189.519" y1="761" x2="189.519" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="189.51851851851853" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">5</text>
+<line x1="283.037" y1="761" x2="283.037" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="283.03703703703707" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">10</text>
+<line x1="376.556" y1="761" x2="376.556" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="376.55555555555554" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">15</text>
+<line x1="470.074" y1="761" x2="470.074" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="470.0740740740741" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">20</text>
+<line x1="563.593" y1="761" x2="563.593" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="563.5925925925926" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">25</text>
 <line x1="601.0" y1="761" x2="601.0" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="601.0" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">12</text>
+<text x="601.0" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">27</text>
 <text x="348.5" y="804" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#53677c" font-weight="500" text-anchor="middle">Attempt in ledger order (0 = baseline)</text>
-<path d="M 96.000 637.667 H 138.083 V 732.918 H 180.167 V 735.080 H 222.250 V 664.101 H 264.333 V 674.056 H 306.417 V 655.600 H 348.500 V 655.016 H 390.583 V 656.712 H 432.667 V 656.499 H 474.750 V 652.876 H 516.833 H 558.917 V 636.157 H 601.000 V 634.922" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<path d="M 96.000 637.667 H 114.704 V 732.918 H 133.407 V 735.080 H 152.111 V 664.101 H 170.815 V 674.056 H 189.519 V 655.600 H 208.222 V 655.016 H 226.926 V 656.712 H 245.630 V 656.499 H 264.333 V 652.876 H 283.037 H 301.741 V 636.157 H 320.444 V 634.922 H 339.148 V 635.791 H 357.852 V 616.545 H 376.556 H 395.259 V 619.671 H 413.963 V 614.305 H 432.667 H 451.370 V 613.788 H 470.074 V 617.444 H 488.778 V 622.125 H 507.481 H 526.185 V 617.055 H 544.889 V 617.433 H 563.593 V 617.447 H 582.296 V 617.645 H 601.000" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
 <circle cx="96.0" cy="637.667" r="4.5" fill="#ffffff" stroke="#61748d" stroke-width="1.8"/>
 <g>
 <title >#001 first-engine | merge | 0.228× baseline</title>
-<circle cx="138.083" cy="732.918" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="114.704" cy="732.918" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#002 one-launch | merge | 0.210× baseline</title>
-<circle cx="180.167" cy="735.08" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="133.407" cy="735.08" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#003 tensor-cores | merge | 0.786× baseline</title>
-<circle cx="222.25" cy="664.101" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="152.111" cy="664.101" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#004 ask-first | merge | 0.705× baseline</title>
-<circle cx="264.333" cy="674.056" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="170.815" cy="674.056" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#005 in-step | merge | 0.855× baseline</title>
-<circle cx="306.417" cy="655.6" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="189.519" cy="655.6" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#006 copy-guesses | merge | 0.859× baseline</title>
-<circle cx="348.5" cy="655.016" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="208.222" cy="655.016" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#007 learned-guesses | merge | 0.846× baseline</title>
-<circle cx="390.583" cy="656.712" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="226.926" cy="656.712" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#008 skip-zeros | merge | 0.847× baseline</title>
-<circle cx="432.667" cy="656.499" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="245.63" cy="656.499" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#009 even-shares | merge | 0.877× baseline</title>
-<circle cx="474.75" cy="652.876" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="264.333" cy="652.876" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#010 five-bit-head | reject | 0.873× baseline</title>
-<line x1="512.433" y1="648.988" x2="521.233" y2="657.788" stroke="#75879b" stroke-width="2"/>
-<line x1="512.433" y1="657.788" x2="521.233" y2="648.988" stroke="#75879b" stroke-width="2"/>
+<line x1="278.637" y1="648.988" x2="287.437" y2="657.788" stroke="#75879b" stroke-width="2"/>
+<line x1="278.637" y1="657.788" x2="287.437" y2="648.988" stroke="#75879b" stroke-width="2"/>
 </g>
 <g>
 <title >#011 cheap-half | merge | 1.012× baseline</title>
-<circle cx="558.917" cy="636.157" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="301.741" cy="636.157" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#012 store-less | merge | 1.022× baseline</title>
-<circle cx="601.0" cy="634.922" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="320.444" cy="634.922" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#013 no-gaps | merge | 1.015× baseline</title>
+<circle cx="339.148" cy="635.791" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#014 read-ahead | merge | 1.171× baseline</title>
+<circle cx="357.852" cy="616.545" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#015 trained-here | invalid | no measurement</title>
+<line x1="372.156" y1="756.6" x2="380.956" y2="765.4" stroke="#75879b" stroke-width="2"/>
+<line x1="372.156" y1="765.4" x2="380.956" y2="756.6" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#015 trained-here (try 2) | merge | 1.146× baseline</title>
+<circle cx="395.259" cy="619.671" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#017 lean-kernels | merge | 1.189× baseline</title>
+<circle cx="413.963" cy="614.305" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#018 drafter-with-memory | reject | 1.158× baseline</title>
+<line x1="428.267" y1="613.798" x2="437.067" y2="622.598" stroke="#75879b" stroke-width="2"/>
+<line x1="428.267" y1="622.598" x2="437.067" y2="613.798" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#019 one-line-per-weight | merge | 1.194× baseline</title>
+<circle cx="451.37" cy="613.788" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#021 two-small-gains | merge | 1.164× baseline</title>
+<circle cx="470.074" cy="617.444" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#022 all-data | merge | 1.126× baseline</title>
+<circle cx="488.778" cy="622.125" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#023 grouped-attention | reject | 1.167× baseline</title>
+<line x1="503.081" y1="612.702" x2="511.881" y2="621.502" stroke="#75879b" stroke-width="2"/>
+<line x1="503.081" y1="621.502" x2="511.881" y2="612.702" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#024 share-scratch | merge | 1.167× baseline</title>
+<circle cx="526.185" cy="617.055" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#025 conditional-seven | merge | 1.164× baseline</title>
+<circle cx="544.889" cy="617.433" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#026 draft-one-row | merge | 1.164× baseline</title>
+<circle cx="563.593" cy="617.447" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#027 lean-head | merge | 1.162× baseline</title>
+<circle cx="582.296" cy="617.645" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#028 body-tiles | reject | 1.160× baseline</title>
+<line x1="596.6" y1="613.514" x2="605.4" y2="622.314" stroke="#75879b" stroke-width="2"/>
+<line x1="596.6" y1="622.314" x2="605.4" y2="613.514" stroke="#75879b" stroke-width="2"/>
 </g>
 <rect x="650" y="488" width="590" height="323" fill="#ffffff" rx="14"/>
 <text x="674" y="526" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#182a40" font-weight="650" text-anchor="start">Peak memory</text>
 <text x="674" y="552" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="400" text-anchor="start">Lower is better</text>
-<text x="1216" y="524" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">0.61×</text>
-<text x="1216" y="550" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">3.12 GB</text>
+<text x="1216" y="524" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">0.56×</text>
+<text x="1216" y="550" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">2.87 GB</text>
 <line x1="706" y1="761.0" x2="1211" y2="761.0" stroke="#e3e9f1" stroke-width="1"/>
 <text x="698" y="765.7" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="end">0×</text>
 <line x1="706" y1="699.333" x2="1211" y2="699.333" stroke="#e3e9f1" stroke-width="1"/>
@@ -258,65 +462,133 @@
 <line x1="706" y1="637.667" x2="1211" y2="637.667" stroke="#61748d" stroke-width="1.5" stroke-dasharray="7 5"/>
 <line x1="706.0" y1="761" x2="706.0" y2="765" stroke="#e3e9f1" stroke-width="1"/>
 <text x="706.0" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">0</text>
-<line x1="832.25" y1="761" x2="832.25" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="832.25" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">3</text>
-<line x1="958.5" y1="761" x2="958.5" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="958.5" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">6</text>
-<line x1="1084.75" y1="761" x2="1084.75" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="1084.75" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">9</text>
+<line x1="799.519" y1="761" x2="799.519" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="799.5185185185185" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">5</text>
+<line x1="893.037" y1="761" x2="893.037" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="893.0370370370371" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">10</text>
+<line x1="986.556" y1="761" x2="986.556" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="986.5555555555555" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">15</text>
+<line x1="1080.074" y1="761" x2="1080.074" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="1080.0740740740741" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">20</text>
+<line x1="1173.593" y1="761" x2="1173.593" y2="765" stroke="#e3e9f1" stroke-width="1"/>
+<text x="1173.5925925925926" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">25</text>
 <line x1="1211.0" y1="761" x2="1211.0" y2="765" stroke="#e3e9f1" stroke-width="1"/>
-<text x="1211.0" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">12</text>
+<text x="1211.0" y="781" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="middle">27</text>
 <text x="958.5" y="804" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#53677c" font-weight="500" text-anchor="middle">Attempt in ledger order (0 = baseline)</text>
-<path d="M 706.000 637.667 H 748.083 V 680.342 H 790.167 V 680.374 H 832.250 V 679.969 H 874.333 V 679.970 H 916.417 V 679.969 H 958.500 V 679.970 H 1000.583 V 679.560 H 1042.667 V 679.556 H 1084.750 V 679.556 H 1126.833 H 1168.917 V 679.558 H 1211.000 V 686.076" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
+<path d="M 706.000 637.667 H 724.704 V 680.342 H 743.407 V 680.374 H 762.111 V 679.969 H 780.815 V 679.970 H 799.519 V 679.969 H 818.222 V 679.970 H 836.926 V 679.560 H 855.630 V 679.556 H 874.333 V 679.556 H 893.037 H 911.741 V 679.558 H 930.444 V 686.076 H 949.148 V 693.133 H 967.852 V 693.130 H 986.556 H 1005.259 V 692.830 H 1023.963 V 692.779 H 1042.667 H 1061.370 V 692.778 H 1080.074 V 692.834 H 1098.778 V 692.805 H 1117.481 H 1136.185 V 692.806 H 1154.889 V 691.531 H 1173.593 V 691.606 H 1192.296 V 692.014 H 1211.000" stroke="#087f8c" stroke-width="3" fill="none" stroke-linejoin="round"/>
 <circle cx="706.0" cy="637.667" r="4.5" fill="#ffffff" stroke="#61748d" stroke-width="1.8"/>
 <g>
 <title >#001 first-engine | merge | 0.654× baseline</title>
-<circle cx="748.083" cy="680.342" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="724.704" cy="680.342" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#002 one-launch | merge | 0.654× baseline</title>
-<circle cx="790.167" cy="680.374" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="743.407" cy="680.374" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#003 tensor-cores | merge | 0.657× baseline</title>
-<circle cx="832.25" cy="679.969" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="762.111" cy="679.969" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#004 ask-first | merge | 0.657× baseline</title>
-<circle cx="874.333" cy="679.97" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="780.815" cy="679.97" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#005 in-step | merge | 0.657× baseline</title>
-<circle cx="916.417" cy="679.969" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="799.519" cy="679.969" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#006 copy-guesses | merge | 0.657× baseline</title>
-<circle cx="958.5" cy="679.97" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="818.222" cy="679.97" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#007 learned-guesses | merge | 0.660× baseline</title>
-<circle cx="1000.583" cy="679.56" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="836.926" cy="679.56" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#008 skip-zeros | merge | 0.660× baseline</title>
-<circle cx="1042.667" cy="679.556" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="855.63" cy="679.556" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#009 even-shares | merge | 0.660× baseline</title>
-<circle cx="1084.75" cy="679.556" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="874.333" cy="679.556" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#010 five-bit-head | reject | 0.633× baseline</title>
-<line x1="1122.433" y1="678.51" x2="1131.233" y2="687.31" stroke="#75879b" stroke-width="2"/>
-<line x1="1122.433" y1="687.31" x2="1131.233" y2="678.51" stroke="#75879b" stroke-width="2"/>
+<line x1="888.637" y1="678.51" x2="897.437" y2="687.31" stroke="#75879b" stroke-width="2"/>
+<line x1="888.637" y1="687.31" x2="897.437" y2="678.51" stroke="#75879b" stroke-width="2"/>
 </g>
 <g>
 <title >#011 cheap-half | merge | 0.660× baseline</title>
-<circle cx="1168.917" cy="679.558" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="911.741" cy="679.558" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <g>
 <title >#012 store-less | merge | 0.607× baseline</title>
-<circle cx="1211.0" cy="686.076" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="930.444" cy="686.076" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#013 no-gaps | merge | 0.550× baseline</title>
+<circle cx="949.148" cy="693.133" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#014 read-ahead | merge | 0.550× baseline</title>
+<circle cx="967.852" cy="693.13" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#015 trained-here | invalid | no measurement</title>
+<line x1="982.156" y1="756.6" x2="990.956" y2="765.4" stroke="#75879b" stroke-width="2"/>
+<line x1="982.156" y1="765.4" x2="990.956" y2="756.6" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#015 trained-here (try 2) | merge | 0.553× baseline</title>
+<circle cx="1005.259" cy="692.83" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#017 lean-kernels | merge | 0.553× baseline</title>
+<circle cx="1023.963" cy="692.779" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#018 drafter-with-memory | reject | 0.553× baseline</title>
+<line x1="1038.267" y1="688.432" x2="1047.067" y2="697.232" stroke="#75879b" stroke-width="2"/>
+<line x1="1038.267" y1="697.232" x2="1047.067" y2="688.432" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#019 one-line-per-weight | merge | 0.553× baseline</title>
+<circle cx="1061.37" cy="692.778" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#021 two-small-gains | merge | 0.553× baseline</title>
+<circle cx="1080.074" cy="692.834" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#022 all-data | merge | 0.553× baseline</title>
+<circle cx="1098.778" cy="692.805" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#023 grouped-attention | reject | 0.553× baseline</title>
+<line x1="1113.081" y1="688.403" x2="1121.881" y2="697.203" stroke="#75879b" stroke-width="2"/>
+<line x1="1113.081" y1="697.203" x2="1121.881" y2="688.403" stroke="#75879b" stroke-width="2"/>
+</g>
+<g>
+<title >#024 share-scratch | merge | 0.553× baseline</title>
+<circle cx="1136.185" cy="692.806" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#025 conditional-seven | merge | 0.563× baseline</title>
+<circle cx="1154.889" cy="691.531" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#026 draft-one-row | merge | 0.563× baseline</title>
+<circle cx="1173.593" cy="691.606" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#027 lean-head | merge | 0.559× baseline</title>
+<circle cx="1192.296" cy="692.014" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
+</g>
+<g>
+<title >#028 body-tiles | reject | 0.559× baseline</title>
+<line x1="1206.6" y1="687.615" x2="1215.4" y2="696.415" stroke="#75879b" stroke-width="2"/>
+<line x1="1206.6" y1="696.415" x2="1215.4" y2="687.615" stroke="#75879b" stroke-width="2"/>
 </g>
 <text x="40" y="838" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="start">Corrected baseline used (second recorded row); the earlier memory reading included reclaimable file pages.</text>
 <text x="40" y="862" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="400" text-anchor="start">Four frozen speed prompts; greedy decode, 96 generated tokens per prompt. Not a general-purpose quality benchmark.</text>
