@@ -576,47 +576,58 @@ FN void kv_store(const Op &op, const Pass &p) {
     });
 }
 
-// A block per query head and token. Its warps share the past tokens; inside one, each lane holds 4 of the 128 dimensions.
-// Each warp keeps a running softmax that is rescaled when it meets a larger score. The warps are combined at the end.
-FN void attention(const Op &op, const Pass &p, float *shared) {
+// Group the query heads of each token that read the same key and value. A single token needs the
+// extra parallelism of individual heads. Each warp keeps a separate online softmax for each query.
+template <int GROUP> FN void attention(const Op &op, const Pass &p, float *shared) {
+    constexpr int groups = QHEADS / GROUP;
     float4 *part = (float4 *)shared;
     float2 *stat = (float2 *)(part + blockDim.x);
     auto half4 = [](const void *at) { const ushort4 v = *(const ushort4 *)at;
         return float4{__half2float(*(__half *)&v.x), __half2float(*(__half *)&v.y), __half2float(*(__half *)&v.z), __half2float(*(__half *)&v.w)}; };
-    for (int i = blockIdx.x; i < p.tokens * QHEADS; i += gridDim.x) {
-        const int token = i / QHEADS, head = i % QHEADS, n = p.pos + token + 1, at = (token * QHEADS + head) * 32 + lane();
-        float4 q = ((const float4 *)op.in)[at];
+    for (int i = blockIdx.x; i < p.tokens * groups; i += gridDim.x) {
+        const int token = i / groups, head = i % groups * GROUP, n = p.pos + token + 1;
+        const int at = (token * QHEADS + head) * 32 + lane();
         const float s = 1 / sqrtf(HDIM);
-        q = {q.x * s, q.y * s, q.z * s, q.w * s};
-        float4 acc = {};
-        float top = -1e30f, sum = 0;
+        float4 q[GROUP], acc[GROUP] = {};
+        float top[GROUP], sum[GROUP] = {};
+        UNROLL for (int h = 0; h < GROUP; h++) {
+            const float4 x = ((const float4 *)op.in)[at + h * 32];
+            q[h] = {x.x * s, x.y * s, x.z * s, x.w * s};
+            top[h] = -1e30f;
+        }
         for (int from = 0; from < n; from += PAST) {
             const ushort4 *block = (const ushort4 *)p.past[from / PAST] + head / (QHEADS / KVHEADS) * PAST * 32 + lane();
             const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
             for (int j = warp(); j < PAST && from + j < n; j += warps()) {
                 const float4 k = half4(kc + j * 32), v = half4(vc + j * 32);
-                const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
-                const float keep = expf(top - new_top), e = expf(score - new_top);
-                sum = sum * keep + e;
-                acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
-                top = new_top;
+                UNROLL for (int h = 0; h < GROUP; h++) {
+                    const float4 x = q[h], a = acc[h];
+                    const float score = sum_lanes(x.x * k.x + x.y * k.y + x.z * k.z + x.w * k.w);
+                    const float higher = fmaxf(top[h], score), keep = expf(top[h] - higher), e = expf(score - higher);
+                    sum[h] = sum[h] * keep + e;
+                    acc[h] = {a.x * keep + e * v.x, a.y * keep + e * v.y, a.z * keep + e * v.z, a.w * keep + e * v.w};
+                    top[h] = higher;
+                }
             }
         }
-        __syncthreads();
-        part[threadIdx.x] = acc;
-        if (lane() == 0) stat[warp()] = {top, sum};
-        __syncthreads();
-        if (warp() == 0) {
-            for (int j = 0; j < warps(); j++) top = fmaxf(top, stat[j].x);
-            float4 total = {};
-            sum = 0;
-            for (int j = 0; j < warps(); j++) {
-                const float share = expf(stat[j].x - top);
-                const float4 a = part[j * 32 + lane()];
-                total = {total.x + a.x * share, total.y + a.y * share, total.z + a.z * share, total.w + a.w * share};
-                sum += stat[j].y * share;
+        // Reuse the same scratch space for each head. All warps finish reading before the next write.
+        UNROLL for (int h = 0; h < GROUP; h++) {
+            __syncthreads();
+            part[threadIdx.x] = acc[h];
+            if (lane() == 0) stat[warp()] = {top[h], sum[h]};
+            __syncthreads();
+            if (warp() == h) {
+                float high = top[h], all = 0;
+                for (int j = 0; j < warps(); j++) high = fmaxf(high, stat[j].x);
+                float4 total = {};
+                for (int j = 0; j < warps(); j++) {
+                    const float share = expf(stat[j].x - high);
+                    const float4 a = part[j * 32 + lane()];
+                    total = {total.x + a.x * share, total.y + a.y * share, total.z + a.z * share, total.w + a.w * share};
+                    all += stat[j].y * share;
+                }
+                ((float4 *)op.out)[at + h * 32] = {total.x / all, total.y / all, total.z / all, total.w / all};
             }
-            ((float4 *)op.out)[at] = {total.x / sum, total.y / sum, total.z / sum, total.w / sum};
         }
         __syncthreads();
     }
@@ -1296,7 +1307,10 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
         case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp<NT>(op, p); break;
         case GATE: gate(op, tokens); break;
         case KV_STORE: kv_store(op, p); break;
-        case ATTENTION: if constexpr (NT == CHUNK) attention_many(op, p, shared); else attention(op, p, shared); break;
+        case ATTENTION:
+            if constexpr (NT == CHUNK) attention_many(op, p, shared);
+            else attention<NT == 1 ? 1 : QHEADS / KVHEADS>(op, p, shared);
+            break;
         case KEEP: keep(op, tokens); break;
         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
         case SHOW: if constexpr (NT == CHUNK) if (p.notes) show(op, p, shared); break;
