@@ -344,9 +344,9 @@ __global__ void unveil(int *to, const int *truth, uint32_t seed, int j) {
 __global__ void only_unknown(float *to, const float *weight, const int *seen, float more) { EACH(N) to[i] = seen[i] >= 0 ? 0 : weight[i] * more; }
 __global__ void stay(int *guess, float *sure, const int *seen, const float *before) { EACH(N) if (seen[i] >= 0) { guess[i] = seen[i]; sure[i] = before[i]; } }
 // Which words of the block are known. In training, each text position gets its own share. From the second look on: what the network is sure of.
-__global__ void uncover(int *to, const int *truth, const int *guess, const float *sure, float enough, uint32_t seed, int j) {
+__global__ void uncover(int *to, const int *truth, const int *guess, const float *sure, float enough, uint32_t seed, int j, int in_order) {      // in_order: the first so many words are known, however sure
     EACH(N) {
-        if (guess) { to[i] = sure[i] > enough ? guess[i] : -1; continue; }
+        if (guess) { to[i] = (in_order ? j < in_order : sure[i] > enough) ? guess[i] : -1; continue; }
         if (!truth) { to[i] = -1; continue; }
         auto toss = [&](uint32_t k) { uint32_t v = (uint32_t(i) * 64 + k) * 2654435761u + seed; v ^= v >> 15; v *= 0x2c1b3c6du; v ^= v >> 12; v *= 0x297a2d39u; v ^= v >> 15; return v * 0x1p-32f; };
         to[i] = toss(j + 1) < toss(0) ? truth[i] : -1;
@@ -634,6 +634,7 @@ int main(int argc, char **argv) {
     }
     const int looks = int(number("--looks", 3));
     const float enough = float(number("--enough", 0.5));
+    const bool in_order = number("--in_order", 0);      // each round reveals one more word, from left to right
     Weights *B[2 * WORDS] = {};         // [j - i + WORDS]
     if (block == 4) for (int o = 1; o < 2 * WORDS; o++) if ((o == WORDS) == among) B[o] = &weights(("B" + std::to_string(o)).c_str(), DIM, DIM, unit * 0.3f);
     Weights *F[WORDS] = {};             // F[i] leads to guess i
@@ -748,7 +749,7 @@ int main(int argc, char **argv) {
         if (among && look) copy(was_sure, sure, size_t(N) * WORDS);
         if (block == 4) for (int j = 0; j < WORDS; j++) {
             if (among && learn && !all_unknown) RUN(unveil, blocks_for(N), 256)(seen[j], word[j + 1], seed * 31, j);
-            else RUN(uncover, blocks_for(N), 256)(seen[j], learn && !all_unknown ? word[j + 1] : nullptr, look ? guess + j * N : nullptr, sure + j * N, enough, seed * 31, j);
+            else RUN(uncover, blocks_for(N), 256)(seen[j], learn && !all_unknown ? word[j + 1] : nullptr, look ? guess + j * N : nullptr, sure + j * N, enough, seed * 31, j, in_order ? look : 0);
             zero(of_word[j], wideN); ALL(look_up, wideN)(of_word[j], E.x, seen[j]);
         }
         if (look && losses && !among) for (int i = 0; i < WORDS; i++) losses[i] = before[i];         // only the last look counts, or with --among the first, when all words are unknown

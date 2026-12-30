@@ -28,7 +28,7 @@ def study(names,out,title):
     for k,(n,label) in enumerate(names):
         l=[l for l in P.lines(n) if l["what"]=="step" and l["step"]<=last][-1]; v=[100*mean([t["right"][i] if t["right"][i]<=1 else t["right"][i]/100 for t in l["tests"]]) for i in range(3)]; w=.8/len(names)
         for i,y in enumerate(v): a.bar(i-.4+w*(k+.5),y,width=w*.92,color=COLORS[k],label=label if i==0 else None); a.text(i-.4+w*(k+.5),y+1,f"{y:.0f}",ha="center",fontsize=13 if len(names)<5 else 11,color=INK); top=max(top,y)
-    a.set_xticks([0,1,2],["first guess","second guess","third guess"],color=INK); a.set_ylim(0,top*1.3); a.yaxis.set_major_formatter(lambda v,_:f"{v:.0f}%"); a.legend(loc="upper left",ncols=2,frameon=False,fontsize=13)
+    a.set_xticks([0,1,2],["first guess","second guess","third guess"],color=INK); a.set_ylim(0,top*(1.3 if len(names)<5 else 1.45)); a.yaxis.set_major_formatter(lambda v,_:f"{v:.0f}%"); a.legend(loc="upper left",ncols=2,frameon=False,fontsize=13)
     a.set_title(f"How often a guess is right, at step {last:,}\n",loc="left",fontsize=19,fontweight="bold"); a.text(0,1.025,"On unseen texts, if all guesses before it were right.",transform=a.transAxes,color=SOFT,fontsize=13)
     f.subplots_adjust(left=.08,right=.68,top=.95,bottom=.03,hspace=.36); q=a.get_position(); a.set_position([.08,q.y0,.88,q.height]); f.savefig(OUT/out,dpi=120); plt.close(f); runs=keep
 if len(sys.argv)>3: study([x.split("=") for x in sys.argv[3].split(",")],"4_diffusion.png","The study"); sys.exit()

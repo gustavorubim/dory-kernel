@@ -264,24 +264,6 @@
   }
  },
  {
-  "name": "diffusion_deep",
-  "track": "diffusion",
-  "why": "The same with four layers. They run once per round, not once per guess, so they cost less than in our design. Guides for DFlash use five.",
-  "source": "Mask-Predict, arXiv 1904.09324; number of layers as in the guide of vLLM Speculators",
-  "expect": "-4 to +1%",
-  "change": {
-   "options": {
-    "block": 4,
-    "looks": 2,
-    "layers": 4,
-    "among": 1,
-    "aux": null,
-    "untied": null,
-    "foresee": null
-   }
-  }
- },
- {
   "name": "dspark_loss",
   "track": "dspark",
   "why": "DSpark's own loss: 0.9 of the difference between our odds and the model's, and 0.1 of the usual loss. It rewards accepted words directly.",
@@ -292,6 +274,24 @@
     "block": 3,
     "tv": 0.9,
     "mix": 0,
+    "among": 1,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
+  "name": "diffusion_deep",
+  "track": "diffusion",
+  "why": "The same with four layers. They run once per round, not once per guess, so they cost less than in our design. Guides for DFlash use five.",
+  "source": "Mask-Predict, arXiv 1904.09324; number of layers as in the guide of vLLM Speculators",
+  "expect": "-4 to +1%",
+  "change": {
+   "options": {
+    "block": 4,
+    "looks": 2,
+    "layers": 4,
     "among": 1,
     "aux": null,
     "untied": null,
