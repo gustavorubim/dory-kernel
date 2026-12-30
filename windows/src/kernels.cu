@@ -1085,38 +1085,41 @@ FN void show(const Op &op, const Pass &p, float *shared) {
     enum { MOST = 6, GROUPS = WIDTH / 512 };
     const Guesser &g = *(const Guesser *)op.w;
     const float *col = g.V.col + op.rows * WIDTH;
-    float inv[MOST];
-    UNROLL for (int k = 0; k < MOST; k++) {
-        const int t = blockIdx.x + k * gridDim.x;
-        float sum = 0;
-        if (t < p.notes) UNROLL for (int j = 0; j < GROUPS; j++) { const float v = op.in[t * WIDTH + j * 512 + threadIdx.x]; sum += v * v; }
-        sum = sum_lanes(sum);
-        if (lane() == 0) shared[k * 32 + warp()] = sum;
-    }
-    __syncthreads();
-    UNROLL for (int k = 0; k < MOST; k++) inv[k] = rsqrtf(sum_lanes(lane() < warps() ? shared[k * 32 + lane()] : 0) / WIDTH + 1e-5f);
-    for (int r = warp(); r < RANK; r += warps()) {
-        float acc[MOST];
-        UNROLL for (int k = 0; k < MOST; k++) acc[k] = 0;
-        for (int j = 0; j < GROUPS; j++) {
-            const int c = j * 512 + lane() * 16;
-            const uint4 q = *(const uint4 *)(g.V.q + size_t(r) * (DEPTHS * WIDTH) + op.rows * WIDTH + c);
-            const uint32_t part[4] = {q.x, q.y, q.z, q.w};
-            UNROLL for (int i = 0; i < 4; i++) {
-                const float4 m = *(const float4 *)(col + c + i * 4), n = *(const float4 *)(op.mul + c + i * 4);
-                const float4 v = {int8_t(part[i]) * m.x * n.x, int8_t(part[i] >> 8) * m.y * n.y, int8_t(part[i] >> 16) * m.z * n.z, int8_t(part[i] >> 24) * m.w * n.w};
-                UNROLL for (int k = 0; k < MOST; k++) {
-                    const int t = min(blockIdx.x + k * gridDim.x, CHUNK - 1);
-                    const float4 x = *(const float4 *)(op.in + t * WIDTH + c + i * 4);
-                    acc[k] += v.x * x.x + v.y * x.y + v.z * x.z + v.w * x.w;
+    for (unsigned first = blockIdx.x; first < p.notes; first += MOST * gridDim.x) {
+        float inv[MOST];
+        UNROLL for (int k = 0; k < MOST; k++) {
+            const int t = first + k * gridDim.x;
+            float sum = 0;
+            if (t < p.notes) UNROLL for (int j = 0; j < GROUPS; j++) { const float v = op.in[t * WIDTH + j * 512 + threadIdx.x]; sum += v * v; }
+            sum = sum_lanes(sum);
+            if (lane() == 0) shared[k * 32 + warp()] = sum;
+        }
+        __syncthreads();
+        UNROLL for (int k = 0; k < MOST; k++) inv[k] = rsqrtf(sum_lanes(lane() < warps() ? shared[k * 32 + lane()] : 0) / WIDTH + 1e-5f);
+        for (int r = warp(); r < RANK; r += warps()) {
+            float acc[MOST];
+            UNROLL for (int k = 0; k < MOST; k++) acc[k] = 0;
+            for (int j = 0; j < GROUPS; j++) {
+                const int c = j * 512 + lane() * 16;
+                const uint4 q = *(const uint4 *)(g.V.q + size_t(r) * (DEPTHS * WIDTH) + op.rows * WIDTH + c);
+                const uint32_t part[4] = {q.x, q.y, q.z, q.w};
+                UNROLL for (int i = 0; i < 4; i++) {
+                    const float4 m = *(const float4 *)(col + c + i * 4), n = *(const float4 *)(op.mul + c + i * 4);
+                    const float4 v = {int8_t(part[i]) * m.x * n.x, int8_t(part[i] >> 8) * m.y * n.y, int8_t(part[i] >> 16) * m.z * n.z, int8_t(part[i] >> 24) * m.w * n.w};
+                    UNROLL for (int k = 0; k < MOST; k++) {
+                        const int t = min(first + k * gridDim.x, CHUNK - 1);
+                        const float4 x = *(const float4 *)(op.in + t * WIDTH + c + i * 4);
+                        acc[k] += v.x * x.x + v.y * x.y + v.z * x.z + v.w * x.w;
+                    }
                 }
             }
+            UNROLL for (int k = 0; k < MOST; k++) {
+                const int t = first + k * gridDim.x;
+                const float sum = sum_lanes(acc[k]) * inv[k] * g.V.row[r];
+                if (lane() == 0 && t < p.notes) { if (op.cols) g.early[t * RANK + r] = sum; else g.early[t * RANK + r] += sum; }
+            }
         }
-        UNROLL for (int k = 0; k < MOST; k++) {
-            const int t = blockIdx.x + k * gridDim.x;
-            const float sum = sum_lanes(acc[k]) * inv[k] * g.V.row[r];
-            if (lane() == 0 && t < p.notes) { if (op.cols) g.early[t * RANK + r] = sum; else g.early[t * RANK + r] += sum; }
-        }
+        __syncthreads();
     }
 }
 // The notes on the tokens of a prompt.

@@ -16,7 +16,7 @@ enum : int {
     KVHEADS = 8,         // attention key/value heads
     HDIM = 128,          // attention head size
     VOCAB = 131072,
-    CHUNK = 256,         // most tokens in a pass
+    CHUNK = 320,         // most tokens in a pass
     SCORED = 8,          // most tokens scored in a pass
     FEW = 8,             // maximum speculative pass, including one known token
     RING = 16,           // eight writes must leave pre-pass history intact on rejection
