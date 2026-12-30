@@ -20,3 +20,17 @@ The judge asks for 5.3%, so that luck can't pass for progress. Four ideas from W
 One number has to be measured again: how long a pass takes with 1, 2, 3 or 4 words. The engine weighs a guess against that, and 023, 024 and 025 changed it.
 
 **Prediction:** decode 1.032 x 1.030 x 1.01 = x1.07, prefill x1.01, memory 2.82 → 2.71 GB (x1.02 in the score). **Score +9%**, or +8% if I multiply the four measured scores.
+
+## While building
+
+**The passes**, in ms, timed in turns with main (on a warm Mac, so all are about 4% slower than usual):
+
+| Words in the pass | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Main | 36.9 | 39.3 | 46.4 | 48.3 |
+| This branch | 36.4 | 38.4 | 44.8 | 46.1 |
+| | x0.989 | x0.978 | x0.962 | x0.953 |
+
+Compared with a pass of one word, those of 2, 3 and 4 take 1.05, 1.23 and 1.27 times as long. The numbers in the code say 1.05, 1.23 and 1.26, so they stay as they are.
+
+The text is the same as main's for all 8 prompts of the benchmark and the holdout.

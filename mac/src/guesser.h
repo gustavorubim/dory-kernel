@@ -1,6 +1,8 @@
-// Guesses the next words from the model's hidden states h at three depths, on the CPU. A small network:
-//   a = V h + E[last word]     z = a + D relu(C norm(a))^2     odds = softmax(U norm(z))
+// Guesses the next words from the model's hidden states h at three depths. A small network:
+//   a = V h + E[last word]     b = a + O attention(Q norm(a))     z = b + D relu(C norm(b))^2     odds = softmax(U norm(z))
 // and, to guess one word further:   a = A norm(z) + E[guess].   windows/src/guesser trained its weights.
+// The attention looks at notes on earlier words: K norm(a) and X norm(a) of the time when each was the last word.
+// The GPU computes V h, because it has the hidden states. The rest runs on the CPU.
 // The engine checks every guess, so this affects speed but never the answer.
 #pragma once
 #include <arm_neon.h>
@@ -14,9 +16,17 @@
 
 struct Guesser {
     static constexpr uint WORDS = 3, BINS = 12, DEPTHS = 3;     // DEPTHS: hidden states it reads, one after the other in h
+    static constexpr uint HEADS = 8, NOTES = 508;               // of the attention, and how many words it looks back
     typedef std::vector<float> Floats;
 
-    // 8-bit numbers with a scale per row, and maybe one per column: value = q * row * col.
+    static float dot(const float *a, const float *b, size_t n) {
+        float32x4_t s[4] = {};
+        for (size_t i = 0; i < n; i += 16)
+            for (int j = 0; j < 4; j++) s[j] = vfmaq_f32(s[j], vld1q_f32(a + i + j * 4), vld1q_f32(b + i + j * 4));
+        return vaddvq_f32(vaddq_f32(vaddq_f32(s[0], s[1]), vaddq_f32(s[2], s[3])));
+    }
+
+    // 8-bit numbers with a scale per row: value = q * row. V also has one per column.
     struct Matrix {
         size_t cols;
         Floats row, col;
@@ -36,12 +46,10 @@ struct Guesser {
         }
         // y = M x, with x rounded to 8 bits too, so that one instruction multiplies and adds 16 pairs.
         void times(const float *x, float *y) const {
-            Floats scaled(x, x + cols);
-            for (size_t i = 0; i < col.size(); i++) scaled[i] *= col[i];
             float most = 1e-9f;
-            for (float v : scaled) most = std::max(most, fabsf(v));
+            for (size_t i = 0; i < cols; i++) most = std::max(most, fabsf(x[i]));
             std::vector<int8_t> in(cols);
-            for (size_t i = 0; i < cols; i++) in[i] = int8_t(lrintf(scaled[i] * (127 / most)));
+            for (size_t i = 0; i < cols; i++) in[i] = int8_t(lrintf(x[i] * (127 / most)));
             for (size_t r = 0; r < row.size(); r++) {
                 const int8_t *m = q + r * cols;
                 int32x4_t s[4] = {};
@@ -55,8 +63,8 @@ struct Guesser {
     struct { uint32_t rank, vocab, hidden; float edges[WORDS][BINS - 1], chance[WORDS][BINS]; } head;
     std::vector<uint32_t> words;    // the token of each row of E and U
     std::vector<int> row;           // and the other way round, -1 if it has none
-    Matrix V, E, U, A, C, D;        // D is stored by column
-    Floats a, z, x, inside, odds;
+    Matrix V, E, U, A, C, D, Q, K, X, O;    // D is stored by column
+    Floats a, z, inside, odds, keys, values;
 
     explicit Guesser(const unsigned char *file) {
         auto take = [&](auto &to, size_t n) { to.resize(n); memcpy(to.data(), file, n * sizeof to[0]); file += n * sizeof to[0]; };
@@ -73,31 +81,65 @@ struct Guesser {
         };
         matrix(V, r, DEPTHS * WIDTH, true); matrix(E, n, r); matrix(U, n, r); matrix(A, r, r);
         matrix(C, head.hidden, r); matrix(D, head.hidden, r);
-        a.resize(r); inside.resize(head.hidden); odds.resize(n);
+        for (Matrix *m : {&Q, &K, &X, &O}) matrix(*m, r, r);
+        a.resize(r); inside.resize(head.hidden); odds.resize(n); keys.resize(NOTES * r); values.resize(NOTES * r);
         row.assign(1 << 17, -1);
         for (uint i = 0; i < n; i++) row[words[i]] = i;
     }
 
-    // x = v / rms(v)
-    const float *norm(const Floats &v) {
-        float sum = 0;
-        for (float f : v) sum += f * f;
-        x = v;
-        for (float &f : x) f /= sqrtf(sum / v.size() + 1e-6f);
-        return x.data();
+    // v / rms(v)
+    static Floats norm(Floats v) {
+        const float by = 1 / sqrtf(dot(v.data(), v.data(), v.size()) / v.size() + 1e-6f);
+        for (float &f : v) f *= by;
+        return v;
     }
 
-    // Writes WORDS guesses and the chance that each is right, given that the ones before it are.
-    void guess(const float *hidden, int last, int *guesses, float *chances) {
-        V.times(hidden, a.data());
+    // Makes the note on a word, given V h of the states that chose it, and returns a. `at` is its place in the text.
+    Floats note(size_t at, const float *seen, int word) {
+        Floats a(seen, seen + head.rank);
+        if (row[word] >= 0) E.add_row(row[word], 1, a.data());
+        const Floats x = norm(a);
+        K.times(x.data(), &keys[at % NOTES * head.rank]);
+        X.times(x.data(), &values[at % NOTES * head.rank]);
+        return a;
+    }
+
+    // a += O attention(Q norm(a)). Half of the heads prefer recent words, each to another degree.
+    void remember(size_t at) {
+        const uint r = head.rank, each = r / HEADS;
+        Floats q(r), found(r), score(std::min<size_t>(at, NOTES));     // the first word of a text has no note
+        Q.times(norm(a).data(), q.data());
+        for (uint h = 0; h < HEADS; h++) {
+            const float slope = h < HEADS / 2 ? 0 : 1.0f / (512 >> 2 * (h - HEADS / 2));
+            for (size_t back = 0; back < score.size(); back++)
+                score[back] = dot(&q[h * each], &keys[(at - back) % NOTES * r + h * each], each) / sqrtf(each) - slope * back;
+            const float top = *std::max_element(score.begin(), score.end());
+            float sum = 0;
+            for (size_t back = 0; back < score.size(); back++) {
+                if (score[back] < top - 16) continue;
+                const float share = expf(score[back] - top), *v = &values[(at - back) % NOTES * r + h * each];
+                sum += share;
+                for (uint i = 0; i < each; i++) found[h * each + i] += share * v[i];
+            }
+            for (uint i = 0; i < each; i++) found[h * each + i] /= sum;
+        }
+        Floats more(r);
+        O.times(found.data(), more.data());
+        for (uint i = 0; i < r; i++) a[i] += more[i];
+    }
+
+    // Writes WORDS guesses of what follows `last`, and the chance that each is right, given that the ones before it are.
+    void guess(size_t at, const float *seen, int last, int *guesses, float *chances) {
+        a = note(at, seen, last);
         for (uint w = 0; w < WORDS; w++) {
-            if (row[last] >= 0) E.add_row(row[last], 1, a.data());
-            C.times(norm(a), inside.data());
+            if (w && row[last] >= 0) E.add_row(row[last], 1, a.data());
+            remember(at);
+            C.times(norm(a).data(), inside.data());
             z = a;
             for (uint i = 0; i < head.hidden; i++)
                 if (inside[i] > 0) D.add_row(i, inside[i] * inside[i], z.data());
-            norm(z);
-            U.times(x.data(), odds.data());
+            z = norm(z);
+            U.times(z.data(), odds.data());
             const size_t top = std::max_element(odds.begin(), odds.end()) - odds.begin();
             float sum = 0;
             for (float o : odds)
@@ -105,7 +147,7 @@ struct Guesser {
             const float *edge = head.edges[w];
             chances[w] = head.chance[w][std::upper_bound(edge, edge + BINS - 1, 1 / sum) - edge];
             guesses[w] = last = words[top];
-            A.times(x.data(), a.data());
+            A.times(z.data(), a.data());
         }
     }
 };

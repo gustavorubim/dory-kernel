@@ -47,6 +47,19 @@ struct BF16 {
     static uint row_scales(uint) { return 0; }
 };
 
+// The guesser's 8-bit numbers. Their scales are applied to the input and the output.
+struct INT8 {
+    enum { N = 8 };
+    struct Block { char4 bytes[2]; };
+    static Block load(device const uchar *w, device const uchar *, uint i) {
+        device const char4 *p = (device const char4 *)(w + i * 8);
+        return {{p[0], p[1]}};
+    }
+    static float4 four(Block b, uint j) { return float4(b.bytes[j]); }
+    static uint row_bytes(uint cols) { return cols; }
+    static uint row_scales(uint) { return 0; }
+};
+
 // The rough copy of the output head (Head in dory.mm): 32 weights in 20 bytes, upper four bits first, then the lowest.
 // The four weights of a group lie in four different bytes, so one shift and one mask on a uint unpack all four.
 // It is read in halves: whole blocks for 4 rows and the inputs of 4 tokens do not fit in the registers.
@@ -115,6 +128,10 @@ inline float finish(float o, uint row, uint at, device const float *mul, device 
     return o;
 }
 
+// Without this, the compiler gives up on unrolling when a kernel holds many matrices. Its arrays then live in slow
+// memory instead of registers, and it runs about three times slower.
+#define UNROLL _Pragma("clang loop unroll(full)")
+
 // One to four tokens (NT). A SIMD group works on ROWS rows together and its lanes split the columns, so the lanes
 // read neighbouring bytes and one wide memory request serves all 32. Each weight is read once for all tokens.
 template <typename F, uint NT>
@@ -146,41 +163,94 @@ kernel void matvec(MAT_ARGS, uint g [[threadgroup_position_in_grid]], uint lane 
         }
 }
 
-// One token per threadgroup row, for inputs that are mostly exact zeros. The matrix is stored by column, so columns with a zero input are
-// never read. A threadgroup owns SKIP_ROWS rows, its SIMD groups share the columns, and each lane keeps 8 rows.
-template <typename F>
-kernel void skip(MAT_ARGS,
-                 threadgroup float4 *part [[threadgroup(0)]],
-                 uint2 g [[threadgroup_position_in_grid]],
+// The next two kernels multiply up to four tokens (NT) that are mostly exact zeros. A column of weights only matters if
+// its input is not zero for at least one token. The first kernel lists those columns, with the inputs of all tokens.
+template <uint NT> struct Inputs { typedef vec<float, NT> Of; };
+template <> struct Inputs<1> { typedef float Of; };
+
+template <uint NT>
+kernel void list(device const float *x [[buffer(0)]],
+                 device uint *count [[buffer(1)]],
+                 device ushort *column [[buffer(2)]],
+                 device typename Inputs<NT>::Of *input [[buffer(3)]],
+                 constant MatArgs &a [[buffer(4)]],
+                 constant uint &tokens [[buffer(5)]],
+                 threadgroup uint *found [[threadgroup(0)]],
                  uint sg [[simdgroup_index_in_threadgroup]],
                  uint lane [[thread_index_in_simdgroup]]) {
-    const uint row = g.x * SKIP_ROWS + lane * 8;
-    x += g.y * a.in_stride;
-    float4 lo = 0, hi = 0;
-    for (uint c = sg * 16; c < a.cols; c += SKIP_GROUPS * 16) {
-        const float4x4 in = *(device const float4x4 *)(x + c);
-        uint todo = 0;      // one bit per non-zero input
-        for (uint i = 0; i < 16; i++) todo |= uint(in[i / 4][i % 4] != 0) << i;
-        if (!todo) continue;
-        float4 l = 0, h = 0;
-        for (; todo; todo &= todo - 1) {
-            const uint i = ctz(todo);
-            l += in[i / 4][i % 4] * F::four(w, a.rows, row, c + i);
-            h += in[i / 4][i % 4] * F::four(w, a.rows, row + 4, c + i);
+    enum { EACH = 12 };     // columns per thread
+    float v[EACH][NT];
+    bool live[EACH];
+    uint mine = 0, before = 0, all = 0;
+    UNROLL for (uint j = 0; j < EACH; j++) {
+        live[j] = false;
+        UNROLL for (uint t = 0; t < NT; t++) {
+            v[j][t] = t < tokens ? x[t * a.in_stride + (sg * EACH + j) * 32 + lane] : 0;
+            live[j] |= v[j][t] != 0;
         }
-        lo += l * F::scale(s, a.rows, row, c);
-        hi += h * F::scale(s, a.rows, row + 4, c);
+        mine += live[j];
     }
-    part[sg * 64 + lane * 2] = lo;
-    part[sg * 64 + lane * 2 + 1] = hi;
+    mine = simd_sum(mine);
+    if (lane == 0) found[sg] = mine;
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    if (sg >= 2) return;
-    const uint mine = sg * 32 + lane;       // 64 threads add up four rows each
-    float4 sum = 0;
-    for (uint i = 0; i < SKIP_GROUPS; i++) sum += part[i * 64 + mine];
-    for (uint i = 0; i < 4; i++) {
-        const uint r = g.x * SKIP_ROWS + mine * 4 + i, at = g.y * a.out_stride + r;
-        y[at] = finish(sum[i] * a.scale2, r, at, mul, add);
+    for (uint i = 0; i < 32; i++) { if (i < sg) before += found[i]; all += found[i]; }
+    UNROLL for (uint j = 0; j < EACH; j++) {
+        const uint at = before + simd_prefix_exclusive_sum(uint(live[j]));
+        if (live[j]) {
+            column[at] = (sg * EACH + j) * 32 + lane;
+            UNROLL for (uint t = 0; t < NT; t++) ((device float *)(input + at))[t] = v[j][t];
+        }
+        before += simd_sum(uint(live[j]));
+    }
+    if (sg == 0 && lane == 0) *count = all;
+}
+
+// The matrix is stored by column. A threadgroup takes an equal share of the listed columns, with all their rows, 8 per
+// lane. It asks for AHEAD columns at once, because it would wait for each of them. gather() adds up the shares.
+template <typename F, uint NT>
+kernel void skip(device const uchar *w [[buffer(0)]],
+                 device const uchar *s [[buffer(1)]],
+                 device const typename Inputs<NT>::Of *input [[buffer(2)]],
+                 device typename Inputs<NT>::Of *part [[buffer(3)]],
+                 constant MatArgs &a [[buffer(4)]],
+                 device const uint &count [[buffer(5)]],
+                 device const ushort *column [[buffer(6)]],
+                 uint g [[threadgroup_position_in_grid]],
+                 uint me [[thread_position_in_threadgroup]]) {
+    typedef typename Inputs<NT>::Of In;
+    enum { AHEAD = 4 };
+    const uint row = me * 8, from = count * g / SHARES, to = count * (g + 1) / SHARES;
+    In acc[8];
+    UNROLL for (uint r = 0; r < 8; r++) acc[r] = 0;
+    for (uint k = from; k < to; k += AHEAD) {
+        In in[AHEAD];
+        float4 lo[AHEAD], hi[AHEAD];
+        UNROLL for (uint j = 0; j < AHEAD; j++) {
+            const uint at = k + j, c = column[at < to ? at : k];
+            in[j] = at < to ? input[at] : In(0);
+            lo[j] = F::four(w, a.rows, row, c) * F::scale(s, a.rows, row, c);
+            hi[j] = F::four(w, a.rows, row + 4, c) * F::scale(s, a.rows, row + 4, c);
+        }
+        UNROLL for (uint j = 0; j < AHEAD; j++)
+            UNROLL for (uint r = 0; r < 4; r++) { acc[r] += lo[j][r] * in[j]; acc[r + 4] += hi[j][r] * in[j]; }
+    }
+    UNROLL for (uint r = 0; r < 8; r++) part[g * WIDTH + (me % 32) + (me / 32 * 8 + r) * 32] = acc[r];
+}
+
+template <uint NT>
+kernel void gather(device const typename Inputs<NT>::Of *part [[buffer(2)]],
+                   device float *y [[buffer(3)]],
+                   constant MatArgs &a [[buffer(4)]],
+                   device const float *mul [[buffer(5), function_constant(HAS_MUL)]],
+                   device const float *add [[buffer(6), function_constant(HAS_ADD)]],
+                   constant uint &tokens [[buffer(7)]],
+                   uint i [[thread_position_in_grid]]) {
+    typename Inputs<NT>::Of sum = 0;
+    UNROLL for (uint g = 0; g < SHARES; g++) sum += part[g * WIDTH + i];
+    const uint row = i / 256 * 256 + i % 32 * 8 + i / 32 % 8;       // the order in which skip() writes them
+    UNROLL for (uint t = 0; t < NT; t++) {
+        const uint at = t * a.out_stride + row;
+        if (t < tokens) y[at] = finish(((thread float *)&sum)[t] * a.scale2, row, at, mul, add);
     }
 }
 
@@ -210,10 +280,6 @@ struct ByColumn {
         }
     }
 };
-
-// Without this, the compiler gives up on unrolling when a kernel holds many matrices. Its arrays then live in slow
-// memory instead of registers, and it runs about three times slower.
-#define UNROLL _Pragma("clang loop unroll(full)")
 
 // Many tokens. A threadgroup owns TILE_ROWS rows and has one SIMD group per TILE_TOKENS tokens. Together they decode
 // a tile of weights into threadgroup memory, then each multiplies it by its own tokens in 8x8 blocks.
@@ -258,7 +324,6 @@ kernel void mat(MAT_ARGS,
 }
 
 typedef decltype(matvec<BF16, 1>) vec_t;
-typedef decltype(skip<NVFP4C>) skip_t;
 typedef decltype(mat<ByRow<BF16>>) mat_t;
 template [[host_name("vec1_nvfp4")]] kernel vec_t matvec<NVFP4, 1>;
 template [[host_name("vec2_nvfp4")]] kernel vec_t matvec<NVFP4, 2>;
@@ -272,11 +337,25 @@ template [[host_name("vec4_bf16")]] kernel vec_t matvec<BF16, 4>;
 template [[host_name("vec1_five")]] kernel vec_t matvec<FIVE, 1>;
 template [[host_name("vec2_five")]] kernel vec_t matvec<FIVE, 2>;
 template [[host_name("vec4_five")]] kernel vec_t matvec<FIVE, 4>;
-template [[host_name("skip_nvfp4")]] kernel skip_t skip<NVFP4C>;
-template [[host_name("skip_mxfp8")]] kernel skip_t skip<MXFP8C>;
+template [[host_name("vec1_int8")]] kernel vec_t matvec<INT8, 1>;
+template [[host_name("vec2_int8")]] kernel vec_t matvec<INT8, 2>;
+template [[host_name("vec4_int8")]] kernel vec_t matvec<INT8, 4>;
+template [[host_name("list1")]] kernel decltype(list<1>) list<1>;
+template [[host_name("list2")]] kernel decltype(list<2>) list<2>;
+template [[host_name("list4")]] kernel decltype(list<4>) list<4>;
+template [[host_name("gather1")]] kernel decltype(gather<1>) gather<1>;
+template [[host_name("gather2")]] kernel decltype(gather<2>) gather<2>;
+template [[host_name("gather4")]] kernel decltype(gather<4>) gather<4>;
+template [[host_name("skip1_nvfp4")]] kernel decltype(skip<NVFP4C, 1>) skip<NVFP4C, 1>;
+template [[host_name("skip2_nvfp4")]] kernel decltype(skip<NVFP4C, 2>) skip<NVFP4C, 2>;
+template [[host_name("skip4_nvfp4")]] kernel decltype(skip<NVFP4C, 4>) skip<NVFP4C, 4>;
+template [[host_name("skip1_mxfp8")]] kernel decltype(skip<MXFP8C, 1>) skip<MXFP8C, 1>;
+template [[host_name("skip2_mxfp8")]] kernel decltype(skip<MXFP8C, 2>) skip<MXFP8C, 2>;
+template [[host_name("skip4_mxfp8")]] kernel decltype(skip<MXFP8C, 4>) skip<MXFP8C, 4>;
 template [[host_name("mat_nvfp4")]] kernel mat_t mat<ByRow<NVFP4>>;
 template [[host_name("mat_mxfp8")]] kernel mat_t mat<ByRow<MXFP8>>;
 template [[host_name("mat_bf16")]] kernel mat_t mat<ByRow<BF16>>;
+template [[host_name("mat_int8")]] kernel mat_t mat<ByRow<INT8>>;
 template [[host_name("matc_nvfp4")]] kernel mat_t mat<ByColumn<NVFP4C>>;
 template [[host_name("matc_mxfp8")]] kernel mat_t mat<ByColumn<MXFP8C>>;
 
@@ -334,7 +413,9 @@ kernel void conv(device float *x [[buffer(0)]],
     }
 }
 
-// The recurrent state. One SIMD group per value head; each lane keeps one 64-wide row of S in registers.
+// The recurrent state. A SIMD group takes 8 rows of a value head, and four lanes share the 64 columns of a row.
+// For every token, S answers to three keys and changes after each, S += s k, and then it answers to a query. All four
+// answers are worked out before S changes, because it is known what each change adds to the later ones: s (k . next key).
 kernel void gdp(device const float *x [[buffer(0)]],
                 device const float *ga [[buffer(1)]],
                 device const float *gb [[buffer(2)]],
@@ -343,34 +424,50 @@ kernel void gdp(device const float *x [[buffer(0)]],
                 device float4 *state [[buffer(5)]],
                 device float *out [[buffer(6)]],
                 constant RunArgs &r [[buffer(7)]],
-                uint head [[threadgroup_position_in_grid]],
+                uint g [[threadgroup_position_in_grid]],
                 uint lane [[thread_index_in_simdgroup]]) {
-    state += (head * VDIM + lane) * (KDIM / 4);
-    float4 S[KDIM / 4];
-    for (uint i = 0; i < KDIM / 4; i++) S[i] = state[i];
-    const uint khead = head / (VHEADS / KHEADS);
+    enum { N = KDIM / 16, NEXT = KHEADS * KDIM / 4 };       // from a key to the next one. The query comes after the last key
+    const uint head = g / 4, at = g * 8 + lane / 4;         // the value head, and the row among those of all heads
+    state += at * KDIM / 4 + lane % 4;
+    float4 S[N];
+    UNROLL for (uint i = 0; i < N; i++) S[i] = state[i * 4];
     for (uint t = 0; t < r.tokens; t++) {
         device const float *row = x + t * CONV;
+        device const float4 *key = (device const float4 *)(row + 9216) + head / (VHEADS / KHEADS) * KDIM / 4 + lane % 4;
+        float4 a[N], b[N], c[N], q[N], own = 0;
+        float3 with_a = 0, others = 0;                      // the products of the keys with each other
+        UNROLL for (uint i = 0; i < N; i++) {
+            a[i] = key[i * 4]; b[i] = key[i * 4 + NEXT]; c[i] = key[i * 4 + 2 * NEXT]; q[i] = key[i * 4 + 3 * NEXT];
+            own += float4(dot(a[i], a[i]), dot(b[i], b[i]), dot(c[i], c[i]), dot(q[i], q[i]));
+            with_a += float3(dot(a[i], b[i]), dot(a[i], c[i]), dot(a[i], q[i]));
+            others += float3(dot(b[i], c[i]), dot(b[i], q[i]), dot(c[i], q[i]));
+        }
+        const float4 inv = rsqrt(quad_sum(own) + 1e-6f);
+        with_a = quad_sum(with_a);
+        others = quad_sum(others);
+
         const float z = ga[t * VHEADS + head] + bias[head];
         const float softplus = max(z, 0.0f) + log(1 + exp(-abs(z)));
         const float decay = exp(-rate[head] * softplus);
-        for (uint i = 0; i < KDIM / 4; i++) S[i] *= decay;
-        for (uint m = 0; m < STEPS; m++) {
-            device const float4 *k = (device const float4 *)(row + 9216 + m * 512 + khead * KDIM);
-            float kk = 1e-6f, sk = 0;
-            for (uint i = 0; i < KDIM / 4; i++) { kk += dot(k[i], k[i]); sk += dot(S[i], k[i]); }
-            const float v = row[m * WIDTH + head * VDIM + lane];
-            const float g = gb[t * STEPS * VHEADS + m * VHEADS + head];
-            const float step = (v - sk * rsqrt(kk)) * rsqrt(kk) / (1 + exp(-g));
-            for (uint i = 0; i < KDIM / 4; i++) S[i] += step * k[i];
+        float4 answer = 0;
+        UNROLL for (uint i = 0; i < N; i++) {
+            S[i] *= decay;
+            answer += float4(dot(S[i], a[i]), dot(S[i], b[i]), dot(S[i], c[i]), dot(S[i], q[i]));
         }
-        device const float4 *q = (device const float4 *)(row + 10752 + khead * KDIM);
-        float qq = 1e-6f, sq = 0;
-        for (uint i = 0; i < KDIM / 4; i++) { qq += dot(q[i], q[i]); sq += dot(S[i], q[i]); }
-        out[t * WIDTH + head * VDIM + lane] = sq * rsqrt(qq) * 0.125f;
+        answer = quad_sum(answer);
+        float3 v, gate;
+        UNROLL for (uint m = 0; m < STEPS; m++) {
+            v[m] = row[m * WIDTH + at];
+            gate[m] = inv[m] / (1 + exp(-gb[(t * STEPS + m) * VHEADS + head]));
+        }
+        const float s0 = (v.x - answer.x * inv.x) * gate.x;
+        const float s1 = (v.y - (answer.y + s0 * with_a.x) * inv.y) * gate.y;
+        const float s2 = (v.z - (answer.z + s0 * with_a.y + s1 * others.x) * inv.z) * gate.z;
+        if (lane % 4 == 0) out[t * WIDTH + at] = (answer.w + s0 * with_a.z + s1 * others.y + s2 * others.z) * inv.w * 0.125f;
+        UNROLL for (uint i = 0; i < N; i++) S[i] += s0 * a[i] + s1 * b[i] + s2 * c[i];
     }
     if (r.keep)
-        for (uint i = 0; i < KDIM / 4; i++) state[i] = S[i];
+        UNROLL for (uint i = 0; i < N; i++) state[i * 4] = S[i];
 }
 
 // o * silu(z), then an RMS norm over each of 8 groups of 384.
@@ -398,7 +495,7 @@ kernel void kv_store(device const float *kv [[buffer(0)]],
                      device half *cache [[buffer(1)]],
                      constant RunArgs &r [[buffer(2)]],
                      uint2 g [[thread_position_in_grid]]) {
-    cache[((g.x / HDIM) * r.ctx + r.pos + g.y) * HDIM + g.x % HDIM] = half(kv[g.y * KVHEADS * HDIM + g.x]);
+    cache[(r.pos + g.y) * KVHEADS * HDIM + g.x] = half(kv[g.y * KVHEADS * HDIM + g.x]);
 }
 
 // One threadgroup per query head and token. Its SIMD groups share the past tokens; inside one, each lane holds 4 of
@@ -415,18 +512,19 @@ kernel void attention(device const float4 *q [[buffer(0)]],
                       uint sg [[simdgroup_index_in_threadgroup]],
                       uint groups [[simdgroups_per_threadgroup]],
                       uint lane [[thread_index_in_simdgroup]]) {
+    enum { NEXT = KVHEADS * HDIM / 4 };     // from a token to the next one
     const uint kv = g.x / (QHEADS / KVHEADS), n = r.pos + g.y + 1, at = (g.y * QHEADS + g.x) * 32 + lane;
     const float4 mine = q[at] * rsqrt(float(HDIM));
-    kc += kv * r.ctx * 32 + lane;
-    vc += kv * r.ctx * 32 + lane;
+    kc += kv * 32 + lane;
+    vc += kv * 32 + lane;
     float4 acc = 0;
     float top = -1e30f, sum = 0;
     for (uint p = sg; p < n; p += groups) {
-        const float score = simd_sum(dot(mine, float4(kc[p * 32])));
+        const float score = simd_sum(dot(mine, float4(kc[p * NEXT])));
         const float new_top = max(top, score);
         const float keep = exp(top - new_top), e = exp(score - new_top);
         sum = sum * keep + e;
-        acc = acc * keep + e * float4(vc[p * 32]);
+        acc = acc * keep + e * float4(vc[p * NEXT]);
         top = new_top;
     }
     part[sg * 32 + lane] = acc;
@@ -453,13 +551,14 @@ kernel void add(device const float *a [[buffer(0)]],
     y[i] = a[i] + b[i];
 }
 
-// state += gate * sigmoid(W u + bias) * alpha * (x - state); gate * alpha is precomputed.
-kernel void update(device float *state [[buffer(0)]],
+// out = state + gate * sigmoid(W u + bias) * alpha * (x - state); gate * alpha is precomputed.
+kernel void update(device const float *state [[buffer(0)]],
                    device const float *x [[buffer(1)]],
                    device const float *wu [[buffer(2)]],
                    device const float *bias [[buffer(3)]],
                    device const float *gate_alpha [[buffer(4)]],
+                   device float *out [[buffer(5)]],
                    uint2 g [[thread_position_in_grid]]) {
     const uint i = g.y * WIDTH + g.x;
-    state[i] += gate_alpha[g.x] / (1 + exp(-wu[i] - bias[g.x])) * (x[i] - state[i]);
+    out[i] = state[i] + gate_alpha[g.x] / (1 + exp(-wu[i] - bias[g.x])) * (x[i] - state[i]);
 }
