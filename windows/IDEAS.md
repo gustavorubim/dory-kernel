@@ -4,6 +4,13 @@
 
 Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
+## Windows overnight inference climb · 30–31 December
+
+- 🟢 [025](experiments/025-conditional-seven.md) implemented F2 with seven_all and conditional extension. Score +4.29% on the official workload, near flat on 24 varied texts. All eight possible acceptance lengths occurred. The extra 53 MB matters.
+- ⬜ F13. Compute draft continuations only for the row that actually survives verification. Preserve prompt and accepted history, and measure synchronization against the savings. The eight-token selection kernel has a 576-byte stack per thread.
+- ⬜ F14. Price each verification length with real drafting, head and replay time. Estimate on varied generation traces. Keep holdout for reporting.
+- ⬜ A21. Inspect register spills in the eight-token body independently of drafting. Compare the two four-token groups sharing a weight with a smaller per-thread tile.
+
 ## Windows inference cycle 022–024 · 30 December
 
 The [trainer](drafter/README.md) promoted real questions, a second layer, longer training and finally `all_data`. [022](experiments/022-all-data.md) brought the two-layer winner into the engine. Keep three sequential guesses and the exact verifier as the control. The paired score bar is 3.16%. At flat decode, that takes 13.24% faster prefill or about 171 MB less memory. The predictions below are conditional estimates.
