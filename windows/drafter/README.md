@@ -48,14 +48,16 @@ Results (12,000 steps each, one run each; the score of our design is 1.947):
 
 All larger networks learn a little more, and none guesses enough more words to pay for its time. So the size is right for this large model, whose passes are short.
 
-**The final network** (`all_data`): the champion's design, trained for 15,000 steps on 20,326 texts, 4,495 of them new answers to questions of real people. Score 1.978, +1.6%, 2.32 words per pass. Most of the gain comes from the exam: +3.4% words per pass, against +0.7% on my own questions and +1.5% on invented ones. In a test copy of the engine, on questions outside the judge's:
+**The final network** (`all_data`): the champion's design, trained for 15,000 steps on 20,326 texts, 4,495 of them new answers to questions of real people. Score 1.978, +1.6%, 2.32 words per pass. Most of the gain comes from the exam: +3.4% words per pass, against +0.7% on my own questions and +1.5% on invented ones. In a test copy of the engine (the judge's questions with `engine/on_judge.py`, the others with `engine/versus.py`):
 
 | Tokens per second | llama.cpp | Engine now | With this drafter |
 |---|---|---|---|
+| the judge's 4 questions | 64 | 241 | **262** (+8.6%) |
 | 24 questions by real people | 65 | 207 | **245** (+18.4%) |
 | 24 invented by the model | 66 | 226 | **239** (+5.8%) |
 
-- All 48 texts are the same in both engines of ours. 33 of them are the same in llama.cpp.
+- All 52 texts are the same in both engines of ours. Of the 48 that aren't the judge's, 33 are the same in llama.cpp.
+- The drafter's score had promised more for the judge's questions: +13.9%, about 275 tokens per second. The gain differs a lot by text: 16% on the judge's chat question, 11% on code, 5% on maths and 2% on the long text.
 - With 4,000 more steps on seven words (`seven_all`), its score with blocks of up to seven is 3.9% higher than with three (3.4% on the texts for reports). That needs the engine's faster pass over eight words, which isn't merged. `engine/same.py` finds the same best words with it, and scores that differ by at most 0.0007.
 - A blemish of the exam: 6 of the 4,500 questions in `real0` are about the same passage as a question of the exam. Five such questions were taken out of `real1` before the model answered them.
 

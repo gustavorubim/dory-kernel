@@ -1,6 +1,16 @@
 {
- "note": "Both engines on the same questions, 96 tokens each. All 48 texts are exactly the same. Measured at 16:56 on 30 December, and the champion again at 17:07 with the same result to 0.1%. llama.cpp writes 65 tokens per second on these questions. They differ from those of the judge, so the numbers can't be compared with the bars above.",
+ "note": "Both engines on the same questions, 96 tokens each. All 52 texts are exactly the same. Measured on 30 December: the judge's questions at 17:25 (three rounds), the others at 16:56, and the champion's part of those again at 17:07 with the same result to 0.1%. llama.cpp writes 64 to 66 tokens per second on all of them. How fast we write depends on the text: words that are easy to guess, as in code, come in larger blocks.",
  "rows": [
+  {
+   "what": "4 of the judge's speed test",
+   "before": 240.8,
+   "after": 261.5,
+   "words": [
+    2.305,
+    2.535
+   ],
+   "llama": 64.2
+  },
   {
    "what": "24 by real people",
    "before": 207.2,
@@ -21,5 +31,10 @@
    ],
    "llama": 65.5
   }
- ]
+ ],
+ "judge": {
+  "run": "all_data",
+  "before": 240.8,
+  "after": 261.5
+ }
 }

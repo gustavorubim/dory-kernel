@@ -6,17 +6,17 @@ plt.rcParams.update({"font.family":"Segoe UI","font.size":14,"axes.edgecolor":LI
 t=json.load(open(C.A/"engine_test.json"))["rows"]; led={json.loads(l)["name"]:json.loads(l)["gain"] for l in open(C.A/"ledger.jsonl")}
 led.update({k:v["gain"] for k,v in json.load(open(C.A/"again.json")).items()})
 s=open(C.A/"seven_score.txt").read().split("odds2")[0]; score=lambda n: float(re.search(n+r"\s+up to 7: ([\d.]+)",s)[1]); three=float(re.search(r"seven_all\s+up to 3: ([\d.]+)",s)[1])
-f,ax=plt.subplots(2,1,figsize=(9,15),gridspec_kw={"height_ratios":[1,1.75]})
+f,ax=plt.subplots(2,1,figsize=(9,17),gridspec_kw={"height_ratios":[1.4,1.75]})
 def look(a,title,under):
     for k in ("top","right","left","bottom"): a.spines[k].set_visible(False)
     a.tick_params(length=0); a.set_title(title+"\n",loc="left",fontsize=20,fontweight="bold",x=0); a.text(0,1.02,under,transform=a.transAxes,color=SOFT,fontsize=13)
 a=ax[0]; y=0; ticks=[]
 for r in t:
-    ticks.append((y+1,r["what"].replace("24 by real people","Questions by\nreal people").replace("24 invented by the model","Questions invented\nby the model")))
+    ticks.append((y+1,r["what"].replace("4 of the judge's speed test","The judge's\nquestions").replace("24 by real people","Questions by\nreal people").replace("24 invented by the model","Questions invented\nby the model")))
     for n,(v,c,l) in enumerate(((r["llama"],GREY,"llama.cpp"),(r["before"],LIGHT,"our engine now"),(r["after"],BLUE,"with the new drafter"))):
         a.barh(y+n,v,height=.86,color=c); a.text(v+3,y+n,f"{v:.0f}",va="center",fontweight="bold",fontsize=15); a.text(v+27 if v<100 else 6,y+n,l,va="center",fontsize=12.5,color="white" if c==BLUE else INK)
     y+=3.7
-a.set_yticks([p for p,_ in ticks],[l for _,l in ticks]); a.invert_yaxis(); a.set_xticks([]); a.set_xlim(0,275); look(a,"Tokens per second, measured","The same 48 questions for all three, 96 tokens each.")
+a.set_yticks([p for p,_ in ticks],[l for _,l in ticks]); a.invert_yaxis(); a.set_xticks([]); a.set_xlim(0,292); look(a,"Tokens per second, measured","The same 52 questions for all three, 96 tokens each.")
 NAMES=[("longer","Longer training"),("seven","Blocks of seven words *"),("real_questions","Real people's questions"),("all_data","More of them"),("two_layers","A second layer"),("muon","Muon, another optimiser"),("three_layers","A third layer"),("big_hidden","Bigger hidden layer"),("wide_768","Wider network"),("dspark_deep","DSpark, 4 layers"),("diffusion_deep","Diffusion, 4 layers"),("dflash","DFlash"),("diffusion","Diffusion, 2 layers")]
 led["seven"]=score("seven_all")/three-1; merged={"longer","real_questions","all_data","two_layers"}; rows=sorted(((led[k],l,k) for k,l in NAMES),reverse=True); a=ax[1]
 for n,(v,l,k) in enumerate(rows):

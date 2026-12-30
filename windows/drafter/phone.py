@@ -46,6 +46,8 @@ for i,r in enumerate(rows,1):
     else: a.plot(i,100*(v/start-1),"o",color="#b3b7c0",ms=9,mec="white",mew=1.5,zorder=2)
 a.plot(xs,[100*(y-1) for y in ys],color=COLORS[0],lw=2.8,zorder=1); a.set_title("The climb so far\n",loc="left",fontsize=19,fontweight="bold"); a.text(0,1.02,"Gain over the starting point. Blue: merged. Grey: not good enough.",transform=a.transAxes,color=SOFT,fontsize=13); a.set_xlabel("tries"); a.yaxis.set_major_formatter(lambda v,_:f"{v:+.0f}%"); a.margins(y=.12); a.yaxis.set_major_locator(matplotlib.ticker.MultipleLocator(2)); a.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
 e,c=(json.load(open(C.A/f"runs/{n}.result.json"))["kept"] for n in ("engine",json.load(open(C.CHAMPION))["run"])); bars=[("llama.cpp",64.15,"#b3b7c0","64"),("Our engine now",241.5,COLORS[0],"242"),("With the champion",241.5*c/e,None,f"about {241.5*c/e:.0f} (estimate)")]
+real=json.load(open(C.A/"engine_test.json")).get("judge",{})
+if real.get("run")==json.load(open(C.CHAMPION))["run"]: bars[2]=("With the champion",real["after"],COLORS[0],f"{real['after']:.0f} (test copy)")
 for i,(n,v,col,t) in enumerate(bars): b.barh(-i,v,height=.62,color=col or "white",edgecolor=col or COLORS[0],ls="-" if col else "--",lw=2); b.text(v+4,-i,t,va="center",fontsize=15,fontweight="bold")
 b.set_yticks([0,-1,-2],[x[0] for x in bars],fontsize=15,color=INK); b.grid(False); b.set_xticks([]); b.spines["bottom"].set_visible(False); b.set_xlim(0,400); b.set_title("Tokens per second",loc="left",fontsize=19,fontweight="bold")
 f.subplots_adjust(left=.22,right=.96,top=.93,bottom=.03,hspace=.3); p=a.get_position(); a.set_position([.1,p.y0,.86,p.height]); f.savefig(OUT/"3_climb.png",dpi=130)
