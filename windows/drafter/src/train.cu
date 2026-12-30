@@ -14,6 +14,12 @@
 // word again, from the words that it is sure of by then, before and behind it. In training a random share is known:
 //   a = V h + E[w] + P[i] + sum of B[j - i] E[word j] over the known words j.
 //
+// --among 1 adds what the papers have: in each layer, the words of a block also look at each other, before the hidden layer:
+//   z_i += OM sum over j of softmax(QM norm(z_i) . KM norm(z_j)) XM norm(z_j)
+// With --block 1 that is DFlash, and with --block 3 DSpark. With --block 4 it is Mask-Predict: a known word stands in its own
+// place, a = V h + E[w] + P[i] + B E[word i], and only the unknown words are trained. The number of known words is 0 to the
+// size of the block - 1, all equally likely.
+//
 // Other variants: --layers more than one, --untied 1 (each guess has weights of its own), --linear 1 (a memory that fades
 // instead of attention), --foresee (a learns to be what it will be when the next word is there), --muon 1, 2 or 3 (Muon, NorMuon or SAMuon-lite
 // instead of Adam, for all matrices but the word tables),
@@ -293,6 +299,50 @@ __global__ void bracket(float *y, const float *g, int k, int many, float a, floa
 __global__ void to_unit(float *y, const float *x, const float *square, size_t n) { const float f = 1 / (sqrtf(*square) + 1e-12f); EACH(n) y[i] = f * x[i]; }
 __global__ void gather(float *m, float *g, size_t n, float shrink) { EACH(n) { m[i] = 0.95f * m[i] + shrink * g[i]; g[i] = 0; } }
 __global__ void walk(float *x, const float *y, size_t n, float rate, float size, float decay) { EACH(n) x[i] -= rate * (size * y[i] + decay * x[i]); }
+// The words of a block look at each other: a warp per head, a block per token. All arrays are [word][token][DIM].
+#define PLACE(i) ((size_t(i) * N + blockIdx.x) * DIM + warp() * HEAD + c * 32 + lane())
+__global__ void mingle(float *o, const float *q, const float *k, const float *v) {
+    float ks[WORDS][HEAD / 32], vs[WORDS][HEAD / 32];
+    UNROLL for (int j = 0; j < WORDS; j++) UNROLL for (int c = 0; c < HEAD / 32; c++) { ks[j][c] = k[PLACE(j)]; vs[j][c] = v[PLACE(j)]; }
+    UNROLL for (int i = 0; i < WORDS; i++) {
+        float p[WORDS], top = -1e30f, sum = 0;
+        UNROLL for (int j = 0; j < WORDS; j++) { p[j] = 0; UNROLL for (int c = 0; c < HEAD / 32; c++) p[j] += q[PLACE(i)] * ks[j][c]; p[j] = sum_lanes(p[j]) / sqrtf(HEAD); top = fmaxf(top, p[j]); }
+        UNROLL for (int j = 0; j < WORDS; j++) { p[j] = expf(p[j] - top); sum += p[j]; }
+        UNROLL for (int c = 0; c < HEAD / 32; c++) { float a = 0; UNROLL for (int j = 0; j < WORDS; j++) a += p[j] / sum * vs[j][c]; o[PLACE(i)] = a; }
+    }
+}
+__global__ void mingle_back(float *dq, float *dk, float *dv, const float *dO, const float *q, const float *k, const float *v) {
+    float ks[WORDS][HEAD / 32], vs[WORDS][HEAD / 32], gk[WORDS][HEAD / 32] = {}, gv[WORDS][HEAD / 32] = {};
+    UNROLL for (int j = 0; j < WORDS; j++) UNROLL for (int c = 0; c < HEAD / 32; c++) { ks[j][c] = k[PLACE(j)]; vs[j][c] = v[PLACE(j)]; }
+    UNROLL for (int i = 0; i < WORDS; i++) {
+        float p[WORDS], e[WORDS], x[HEAD / 32], d[HEAD / 32], a[HEAD / 32] = {}, top = -1e30f, sum = 0, mean = 0;
+        UNROLL for (int c = 0; c < HEAD / 32; c++) { x[c] = q[PLACE(i)]; d[c] = dO[PLACE(i)]; }
+        UNROLL for (int j = 0; j < WORDS; j++) {
+            p[j] = e[j] = 0;
+            UNROLL for (int c = 0; c < HEAD / 32; c++) { p[j] += x[c] * ks[j][c]; e[j] += d[c] * vs[j][c]; }
+            p[j] = sum_lanes(p[j]) / sqrtf(HEAD); e[j] = sum_lanes(e[j]); top = fmaxf(top, p[j]);
+        }
+        UNROLL for (int j = 0; j < WORDS; j++) { p[j] = expf(p[j] - top); sum += p[j]; }
+        UNROLL for (int j = 0; j < WORDS; j++) { p[j] /= sum; mean += p[j] * e[j]; }
+        UNROLL for (int j = 0; j < WORDS; j++) {
+            const float g = p[j] * (e[j] - mean) / sqrtf(HEAD);
+            UNROLL for (int c = 0; c < HEAD / 32; c++) { a[c] += g * ks[j][c]; gk[j][c] += g * x[c]; gv[j][c] += p[j] * d[c]; }
+        }
+        UNROLL for (int c = 0; c < HEAD / 32; c++) dq[PLACE(i)] = a[c];
+    }
+    UNROLL for (int j = 0; j < WORDS; j++) UNROLL for (int c = 0; c < HEAD / 32; c++) { dk[PLACE(j)] = gk[j][c]; dv[PLACE(j)] = gv[j][c]; }
+}
+// For Mask-Predict: which words are known, 0 to WORDS - 1 of them, all numbers equally likely.
+__global__ void unveil(int *to, const int *truth, uint32_t seed, int j) {
+    EACH(N) {
+        auto toss = [&](uint32_t k) { uint32_t v = (uint32_t(i) * 64 + k) * 2654435761u + seed; v ^= v >> 15; v *= 0x2c1b3c6du; v ^= v >> 12; v *= 0x297a2d39u; v ^= v >> 15; return v * 0x1p-32f; };
+        int before = 0;
+        for (int o = 0; o < WORDS; o++) before += toss(o + 1) < toss(j + 1) || (toss(o + 1) == toss(j + 1) && o < j);
+        to[i] = before < int(toss(0) * WORDS) ? truth[i] : -1;
+    }
+}
+__global__ void only_unknown(float *to, const float *weight, const int *seen, float more) { EACH(N) to[i] = seen[i] >= 0 ? 0 : weight[i] * more; }
+__global__ void stay(int *guess, float *sure, const int *seen, const float *before) { EACH(N) if (seen[i] >= 0) { guess[i] = seen[i]; sure[i] = before[i]; } }
 // Which words of the block are known. In training, each text position gets its own share. From the second look on: what the network is sure of.
 __global__ void uncover(int *to, const int *truth, const int *guess, const float *sure, float enough, uint32_t seed, int j) {
     EACH(N) {
@@ -561,7 +611,7 @@ int main(int argc, char **argv) {
     Weights &V = weights("V", DIM, IN, 1 / sqrtf(IN)), &E = weights("E", padded, DIM, 0, E0), &U = weights("U", padded, DIM, 0, U0);
     Weights &A = weights("A", DIM, DIM, unit), &C = weights("C", FF, DIM, unit), &D = weights("D", DIM, FF, 0);
     Weights &Q = weights("Q", DIM, DIM, unit), &K = weights("K", DIM, DIM, unit), &X = weights("X", DIM, DIM, unit), &O = weights("O", DIM, DIM, 0), &P = weights("P", WORDS, DIM, unit);
-    struct Layer { Weights *C[WORDS], *D[WORDS], *Q[WORDS], *O[WORDS], *K, *X; float *k, *v, *dk, *dv; };
+    struct Layer { Weights *C[WORDS], *D[WORDS], *Q[WORDS], *O[WORDS], *K, *X, *QM, *KM, *XM, *OM; float *k, *v, *dk, *dv, *q2, *k2, *v2, *o2; };
     auto same = [&](Weights **to, Weights *w) { for (int i = 0; i < WORDS; i++) to[i] = w; };
     std::vector<Layer> net(layers);
     Weights *step[WORDS]; same(step, &A);
@@ -577,10 +627,15 @@ int main(int argc, char **argv) {
         if (i > 1) step[i] = of("A", 0, DIM, DIM, unit);
         for (int l = 0; l < layers; l++) { net[l].C[i] = of("C", l, FF, DIM, unit); net[l].D[i] = of("D", l, DIM, FF, 0); net[l].Q[i] = of("Q", l, DIM, DIM, unit); net[l].O[i] = of("O", l, DIM, DIM, 0); }
     }
+    const bool among = number("--among", 0) && block, all_unknown = number("--unknown", 0);
+    for (int l = 0; among && l < layers; l++) {
+        auto of = [&](const char *name, float size) { return &weights((name + std::to_string(l)).c_str(), DIM, DIM, size); };
+        net[l].QM = of("QM", unit); net[l].KM = of("KM", unit); net[l].XM = of("XM", unit); net[l].OM = of("OM", 0);
+    }
     const int looks = int(number("--looks", 3));
     const float enough = float(number("--enough", 0.5));
     Weights *B[2 * WORDS] = {};         // [j - i + WORDS]
-    if (block == 4) for (int o = 1; o < 2 * WORDS; o++) if (o != WORDS) B[o] = &weights(("B" + std::to_string(o)).c_str(), DIM, DIM, unit * 0.3f);
+    if (block == 4) for (int o = 1; o < 2 * WORDS; o++) if ((o == WORDS) == among) B[o] = &weights(("B" + std::to_string(o)).c_str(), DIM, DIM, unit * 0.3f);
     Weights *F[WORDS] = {};             // F[i] leads to guess i
     const bool aux = number("--aux", 0) && !block;
     for (int i = 1; aux && i < WORDS; i++) F[i] = i == 1 || untied ? &weights(("F" + std::to_string(i)).c_str(), DIM, FF, 0) : F[1];
@@ -595,13 +650,16 @@ int main(int argc, char **argv) {
     uint16_t *h = room<uint16_t>(size_t(N) * IN), *slopes = room<uint16_t>(size_t(N) * padded);
     signed char *h8 = room<signed char>(size_t(N) * IN);
     auto wide = [&](int cols = DIM) { return room<float>(size_t(N) * cols); };
-    struct Inner { float *n1, *s1, *q, *o, *P, *n2, *s2, *u; };
+    struct Inner { float *n1, *s1, *q, *o, *P, *n2, *s2, *u, *m, *ms; };
     struct Step { std::vector<Inner> in; float *a, *z, *n3, *s3, *e; } s[WORDS];
     for (Step &x : s) {
-        for (int l = 0; l < layers; l++) x.in.push_back({wide(), wide(1), wide(), wide(), room<float>(size_t(N) * HEADS * LONGEST), wide(), wide(1), wide(FF)});
+        for (int l = 0; l < layers; l++) x.in.push_back({wide(), wide(1), wide(), wide(), room<float>(size_t(N) * HEADS * LONGEST), wide(), wide(1), wide(FF), among ? wide() : nullptr, among ? wide(1) : nullptr});
         x.a = wide(); x.z = wide(); x.n3 = wide(); x.s3 = wide(1); x.e = wide();
     }
     for (Layer &y : net) { y.k = wide(); y.v = wide(); y.dk = wide(); y.dv = wide(); }
+    if (among) for (Layer &y : net) for (float **p : {&y.q2, &y.k2, &y.v2, &y.o2}) *p = wide(WORDS * DIM);
+    float *dO2 = nullptr, *dq2 = nullptr, *dk2 = nullptr, *dv2 = nullptr, *dzs[WORDS] = {}, *weigh = wide(1), *was_sure = wide(WORDS);
+    if (among) { for (float **p : {&dO2, &dq2, &dk2, &dv2}) *p = wide(WORDS * DIM); for (float *&d : dzs) d = wide(); }
     float *scores = wide(padded), *dz = wide(), *dn = wide(), *db = wide(), *da = wide(), *du = wide(FF), *dO = wide(), *dq = wide(), *dnotes = wide(), *S = room<float>(size_t(N) * HEADS * LONGEST);
     uint16_t *head = room<uint16_t>(size_t(padded) * 3072), *last = room<uint16_t>(size_t(N) * 3072);
     { float *f = room<float>(size_t(padded) * 3072); check(cudaMemcpy(f, H0, size_t(padded) * 3072 * 4, cudaMemcpyHostToDevice)); narrower(head, f, size_t(padded) * 3072); check(cudaDeviceSynchronize()); check(cudaFree(f)); }
@@ -687,12 +745,14 @@ int main(int argc, char **argv) {
         static float *of_word[WORDS] = {}; static int *seen[WORDS] = {};       // for the diffusion model: the known words
         if (block == 4 && !seen[0]) for (int j = 0; j < WORDS; j++) { of_word[j] = wide(); seen[j] = room<int>(N); }
         for (int look = 0; look < (block == 4 && !learn ? looks : 1); look++) {
+        if (among && look) copy(was_sure, sure, size_t(N) * WORDS);
         if (block == 4) for (int j = 0; j < WORDS; j++) {
-            RUN(uncover, blocks_for(N), 256)(seen[j], learn ? word[j + 1] : nullptr, look ? guess + j * N : nullptr, sure + j * N, enough, seed * 31, j);
+            if (among && learn && !all_unknown) RUN(unveil, blocks_for(N), 256)(seen[j], word[j + 1], seed * 31, j);
+            else RUN(uncover, blocks_for(N), 256)(seen[j], learn && !all_unknown ? word[j + 1] : nullptr, look ? guess + j * N : nullptr, sure + j * N, enough, seed * 31, j);
             zero(of_word[j], wideN); ALL(look_up, wideN)(of_word[j], E.x, seen[j]);
         }
-        if (look && losses) for (int i = 0; i < WORDS; i++) losses[i] = before[i];         // only the last look counts
-        for (int i = 0; i < WORDS; i++) {
+        if (look && losses && !among) for (int i = 0; i < WORDS; i++) losses[i] = before[i];         // only the last look counts, or with --among the first, when all words are unknown
+        auto start = [&](int i) {
             Step &x = s[i];
             if (i && !block) ahead(x.a, s[i - 1].n3, *step[i]);
             if (i && aux) ahead(x.a, s[i - 1].in[layers - 1].u, *F[i], true);
@@ -701,10 +761,12 @@ int main(int argc, char **argv) {
             copy(x.z, x.a, wideN);
             if (block == 4) {
                 if (i == 0) ALL(add_row, wideN)(x.z, P.x);
-                for (int j = 0; j < WORDS; j++) if (j != i && (learn || look)) ahead(x.z, of_word[j], *B[j - i + WORDS], true);
+                if (among && (learn || look)) ahead(x.z, of_word[i], *B[WORDS], true);
+                for (int j = 0; !among && j < WORDS; j++) if (j != i && (learn || look)) ahead(x.z, of_word[j], *B[j - i + WORDS], true);
             }
-            for (int l = 0; l < layers; l++) {
-                Layer &w = net[l]; Inner &y = x.in[l];
+        };
+        auto remember = [&](int i, int l) {
+            Step &x = s[i]; Layer &w = net[l]; Inner &y = x.in[l];
                 if (attention) {
                     ROWS(norm)(y.n1, y.s1, x.z);
                     ahead(y.q, y.n1, *w.Q[i]);
@@ -714,40 +776,79 @@ int main(int argc, char **argv) {
                     RUN(attend, N * HEADS / 8, 256)(y.o, y.P, y.q, w.k, w.v, first, linear);
                     ahead(x.z, y.o, *w.O[i], true);
                 }
+        };
+        auto talk = [&](int l) {
+            Layer &w = net[l];
+            for (int i = 0; i < WORDS; i++) { Inner &y = s[i].in[l]; ROWS(norm)(y.m, y.ms, s[i].z); ahead(w.q2 + i * wideN, y.m, *w.QM); ahead(w.k2 + i * wideN, y.m, *w.KM); ahead(w.v2 + i * wideN, y.m, *w.XM); }
+            RUN(mingle, N, 256)(w.o2, w.q2, w.k2, w.v2);
+            for (int i = 0; i < WORDS; i++) ahead(s[i].z, w.o2 + i * wideN, *w.OM, true);
+        };
+        auto think = [&](int i, int l) {
+            Step &x = s[i]; Layer &w = net[l]; Inner &y = x.in[l];
                 ROWS(norm)(y.n2, y.s2, x.z);
                 ahead(y.u, y.n2, *w.C[i]);
                 ALL(relu2, size_t(N) * FF)(y.u, size_t(N) * FF);
                 if (leave) ALL(drop, size_t(N) * FF)(y.u, size_t(N) * FF, leave, seed + 1 + i + 1000 * l);
                 ahead(x.z, y.u, *w.D[i], true);
-            }
+        };
+        auto finish = [&](int i) {
+            Step &x = s[i];
             if (block == 2 && i) { zero(x.e, wideN); ALL(look_up, wideN)(x.e, E.x, word[i]); ahead(x.z, x.e, A, true); }
             ROWS(norm)(x.n3, x.s3, x.z);
             ahead(scores, x.n3, U);
             if (block == 3) { zero(x.e, wideN); ALL(look_up, wideN)(x.e, M1->x, word[i]); ahead(scores, x.e, *M2, true); }
-            RUN(judge, N, 256)(scores, learn ? slopes : nullptr, padded, word[i + 1], weight[i], loss, guess + i * N, sure + i * N, odds + size_t(i + 1) * padded, teach, learn ? tv : 0, sharp == 0);
+            const bool partly = among && block == 4 && learn && !all_unknown;
+            if (partly) RUN(only_unknown, blocks_for(N), 256)(weigh, weight[i], seen[i], 2.f * WORDS / (WORDS + 1));
+            RUN(judge, N, 256)(scores, learn ? slopes : nullptr, padded, word[i + 1], partly ? weigh : weight[i], loss, guess + i * N, sure + i * N, odds + size_t(i + 1) * padded, teach, learn ? tv : 0, sharp == 0);
+            if (among && look) RUN(stay, blocks_for(N), 256)(guess + i * N, sure + i * N, seen[i], was_sure + i * N);
             if (learn) { zero(dn3[i], wideN); back_thin(dn3[i], slopes, x.n3, U); }
             if (learn && block == 3) { zero(db, wideN); back_thin(db, slopes, x.e, *M2); ALL(look_up_back, wideN)(M1->g, db, word[i]); }
             if (losses) {
                 check(cudaMemcpy(host.data(), loss, N * 4, cudaMemcpyDeviceToHost));
-                for (float l : host) losses[i] += l / share[i];
+                if (!(among && look)) for (float l : host) losses[i] += l / share[i];
                 if (!learn) { check(cudaMemcpy(&guesses[i * N], guess + i * N, N * 4, cudaMemcpyDeviceToHost)); check(cudaMemcpy(&sures[i * N], sure + i * N, N * 4, cudaMemcpyDeviceToHost)); }
             }
+        };
+        if (among) {
+            for (int i = 0; i < WORDS; i++) start(i);
+            for (int l = 0; l < layers; l++) { for (int i = 0; i < WORDS; i++) remember(i, l); talk(l); for (int i = 0; i < WORDS; i++) think(i, l); }
+            for (int i = 0; i < WORDS; i++) finish(i);
+        }
+        else for (int i = 0; i < WORDS; i++) {
+            start(i);
+            for (int l = 0; l < layers; l++) { remember(i, l); think(i, l); }
+            finish(i);
         }
         }
         if (!learn) return;
-        for (int i = WORDS - 1; i >= 0; i--) {
+        auto unfinish = [&](int i) {
             Step &x = s[i];
             zero(dz, wideN); ROWS(norm_back)(dz, dn3[i], x.n3, x.s3);
             if (block == 2 && i) { zero(db, wideN); back(db, dz, x.e, A); ALL(look_up_back, wideN)(E.g, db, word[i]); }
-            for (int l = layers - 1; l >= 0; l--) {         // dz is the gradient of what the layer passes on
-                Layer &w = net[l]; Inner &y = x.in[l];
+        };
+        auto unthink = [&](int i, int l) {         // dz is the gradient of what the layer passes on
+            Step &x = s[i]; Layer &w = net[l]; Inner &y = x.in[l];
                 zero(du, size_t(N) * FF); back(du, dz, y.u, *w.D[i]);
                 if (aux && l == layers - 1) ALL(add, size_t(N) * FF)(du, du3[i], size_t(N) * FF);
                 if (leave) ALL(drop, size_t(N) * FF)(du, size_t(N) * FF, leave, seed + 1 + i + 1000 * l);
                 ALL(relu2_back, size_t(N) * FF)(du, y.u, size_t(N) * FF, 1 - leave);
                 zero(dn, wideN); back(dn, du, y.n2, *w.C[i]);
                 ROWS(norm_back)(dz, dn, y.n2, y.s2);
-                if (!attention) continue;
+        };
+        auto untalk = [&](int l) {
+            Layer &w = net[l];
+            zero(dO2, WORDS * wideN);
+            for (int i = 0; i < WORDS; i++) back(dO2 + i * wideN, dzs[i], w.o2 + i * wideN, *w.OM);
+            RUN(mingle_back, N, 256)(dq2, dk2, dv2, dO2, w.q2, w.k2, w.v2);
+            for (int i = 0; i < WORDS; i++) {
+                Inner &y = s[i].in[l];
+                zero(dn, wideN); back(dn, dq2 + i * wideN, y.m, *w.QM); back(dn, dk2 + i * wideN, y.m, *w.KM); back(dn, dv2 + i * wideN, y.m, *w.XM);
+                ROWS(norm_back)(dzs[i], dn, y.m, y.ms);
+            }
+        };
+        auto forget = [&](int i, int l) {
+            if (!attention) return;
+            Step &x = s[i]; Layer &w = net[l]; Inner &y = x.in[l];
                 zero(dO, wideN); back(dO, dz, y.o, *w.O[i]);
                 RUN(attend_back_q, N * HEADS / 8, 256)(dq, S, y.P, dO, w.k, w.v, first, linear);
                 RUN(attend_back_kv, N * HEADS / 8, 256)(w.dk, w.dv, S, y.P, dO, y.q, first);
@@ -755,14 +856,17 @@ int main(int argc, char **argv) {
                 if (i == 0 && block != 4) { back(dnotes, w.dk, x.in[0].n1, *w.K); back(dnotes, w.dv, x.in[0].n1, *w.X); if (l == 0) ALL(add, wideN)(dn, dnotes, wideN); }
                 if (i == 0 && block == 4) { back(dnotes, w.dk, plain, *w.K); back(dnotes, w.dv, plain, *w.X); }
                 ROWS(norm_back)(dz, dn, y.n1, y.s1);
-            }
+        };
+        auto unstart = [&](int i) {
+            Step &x = s[i];
             if (block == 4) {
-                for (int j = 0; j < WORDS; j++) if (j != i) { zero(db, wideN); back(db, dz, of_word[j], *B[j - i + WORDS]); ALL(look_up_back, wideN)(E.g, db, seen[j]); }
+                if (among) { zero(db, wideN); back(db, dz, of_word[i], *B[WORDS]); ALL(look_up_back, wideN)(E.g, db, seen[i]); }
+                else for (int j = 0; j < WORDS; j++) if (j != i) { zero(db, wideN); back(db, dz, of_word[j], *B[j - i + WORDS]); ALL(look_up_back, wideN)(E.g, db, seen[j]); }
                 if (i == 0) { RUN(add_row_back, (DIM + 255) / 256, 256)(P.g, dz); ROWS(norm_back)(dz, dnotes, plain, plain_size); }
             }
             if (block) {
                 if (i == WORDS - 1) zero(da, wideN);
-                if (i) { RUN(add_row_back, (DIM + 255) / 256, 256)(P.g + i * DIM, dz); ALL(add, wideN)(da, dz, wideN); continue; }
+                if (i) { RUN(add_row_back, (DIM + 255) / 256, 256)(P.g + i * DIM, dz); ALL(add, wideN)(da, dz, wideN); return; }
                 ALL(add, wideN)(dz, da, wideN);
             }
             ALL(look_up_back, wideN)(E.g, dz, word[i]);
@@ -772,6 +876,22 @@ int main(int argc, char **argv) {
                 if (aux) back(du3[i - 1], dz, s[i - 1].in[layers - 1].u, *F[i]);
             }
             else { if (leave_in) ALL(drop, wideN)(dz, wideN, leave_in, seed); narrower(t1, dz, wideN); mul<true, true>(V.g, t1, h, DIM, IN, N, true); }
+        };
+        if (among) {
+            float *const usual = dz;
+            for (int i = 0; i < WORDS; i++) { dz = dzs[i]; unfinish(i); }
+            for (int l = layers - 1; l >= 0; l--) {
+                for (int i = WORDS - 1; i >= 0; i--) { dz = dzs[i]; unthink(i, l); }
+                untalk(l);
+                for (int i = WORDS - 1; i >= 0; i--) { dz = dzs[i]; forget(i, l); }
+            }
+            for (int i = WORDS - 1; i >= 0; i--) { dz = dzs[i]; unstart(i); }
+            dz = usual;
+        }
+        else for (int i = WORDS - 1; i >= 0; i--) {
+            unfinish(i);
+            for (int l = layers - 1; l >= 0; l--) { unthink(i, l); forget(i, l); }
+            unstart(i);
         }
     };
     if (opt.count("--check")) {         // compares each gradient with the change of the loss

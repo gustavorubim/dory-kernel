@@ -198,6 +198,108 @@
   }
  },
  {
+  "name": "diffusion",
+  "track": "diffusion",
+  "why": "Diffusion in several rounds: it keeps the words it is sure of, and guesses the others again with their help. The second round can repair words that don't fit together. Training covers any number of known words, so I can test one, two and three rounds with the same network.",
+  "source": "Mask-Predict, arXiv 1904.09324",
+  "expect": "-6 to -2%",
+  "change": {
+   "options": {
+    "block": 4,
+    "looks": 2,
+    "among": 1,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
+  "name": "dflash",
+  "track": "diffusion",
+  "why": "Diffusion in one step: all words start out unknown and are guessed at once, while they look at each other in every layer. It is the cheapest design, 2.2% of a pass, but no guess knows the final choice for the word before it.",
+  "source": "DFlash, arXiv 2602.06036",
+  "expect": "-8 to -4%",
+  "change": {
+   "options": {
+    "block": 1,
+    "among": 1,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
+  "name": "dspark",
+  "track": "dspark",
+  "why": "One step of diffusion, and then a small table corrects each guess by the word before it. That is the cheapest way to make neighbours fit together.",
+  "source": "DSpark, arXiv 2607.05147",
+  "expect": "-4 to 0%",
+  "change": {
+   "options": {
+    "block": 3,
+    "among": 1,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
+  "name": "dspark_deep",
+  "track": "dspark",
+  "why": "DSpark with four layers.",
+  "source": "DSpark, arXiv 2607.05147; number of layers as in the guide of vLLM Speculators",
+  "expect": "-2 to +2%",
+  "change": {
+   "options": {
+    "block": 3,
+    "layers": 4,
+    "among": 1,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
+  "name": "diffusion_deep",
+  "track": "diffusion",
+  "why": "The same with four layers. They run once per round, not once per guess, so they cost less than in our design. Guides for DFlash use five.",
+  "source": "Mask-Predict, arXiv 1904.09324; number of layers as in the guide of vLLM Speculators",
+  "expect": "-4 to +1%",
+  "change": {
+   "options": {
+    "block": 4,
+    "looks": 2,
+    "layers": 4,
+    "among": 1,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
+  "name": "dspark_loss",
+  "track": "dspark",
+  "why": "DSpark's own loss: 0.9 of the difference between our odds and the model's, and 0.1 of the usual loss. It rewards accepted words directly.",
+  "source": "DSpark, arXiv 2607.05147",
+  "expect": "-4 to +0.5%",
+  "change": {
+   "options": {
+    "block": 3,
+    "tv": 0.9,
+    "mix": 0,
+    "among": 1,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
   "name": "three_layers",
   "track": "architecture",
   "why": "The second layer gave +1.4%. A third one costs 0.92% of a pass again, so it has to bring at least 1.4% more words per pass.",
@@ -229,86 +331,5 @@
    "ffx": 16
   },
   "source": "ablation of size"
- },
- {
-  "name": "dspark",
-  "track": "architecture",
-  "why": "It guesses all words at once and then corrects them with a small table of what usually follows the word before. Its layers run once instead of three times, which saves 1.2% of a pass. In experiment 018 it guessed fewer words than our design, 2.28 against 2.66.",
-  "source": "DSpark, arXiv 2607.05147",
-  "expect": "-6 to -1%",
-  "change": {
-   "options": {
-    "block": 3,
-    "aux": null,
-    "untied": null,
-    "foresee": null
-   }
-  }
- },
- {
-  "name": "dspark_loss",
-  "track": "architecture",
-  "why": "The same with DSpark's own loss: 0.9 of the difference between our odds and the model's, and 0.1 of the usual loss. It rewards accepted words directly.",
-  "source": "DSpark, arXiv 2607.05147",
-  "expect": "-6 to 0%",
-  "change": {
-   "options": {
-    "block": 3,
-    "tv": 0.9,
-    "mix": 0,
-    "aux": null,
-    "untied": null,
-    "foresee": null
-   }
-  }
- },
- {
-  "name": "dspark_deep",
-  "track": "architecture",
-  "why": "DSpark's layers are three times cheaper than ours, so it can afford four of them. Open-source guides train DFlash with five.",
-  "source": "DSpark, arXiv 2607.05147; number of layers as in the guide of vLLM Speculators for DFlash",
-  "expect": "-4 to +1%",
-  "change": {
-   "options": {
-    "block": 3,
-    "layers": 4,
-    "aux": null,
-    "untied": null,
-    "foresee": null
-   }
-  }
- },
- {
-  "name": "diffusion",
-  "track": "architecture",
-  "why": "All words start out unknown. In each round it guesses them all, and keeps the ones it is sure of, before and behind. Training covers every number of rounds, so the same network can be tested with one, two and three.",
-  "source": "Mask-Predict, arXiv 1904.09324, in a small version of our own",
-  "expect": "-8 to -2%",
-  "change": {
-   "options": {
-    "block": 4,
-    "looks": 2,
-    "aux": null,
-    "untied": null,
-    "foresee": null
-   }
-  }
- },
- {
-  "name": "diffusion_deep",
-  "track": "architecture",
-  "why": "Diffusion has to fill in words from both sides, which is harder than guessing the next one. Four layers give it more room for that.",
-  "source": "Mask-Predict, arXiv 1904.09324, in a small version of our own",
-  "expect": "-6 to 0%",
-  "change": {
-   "options": {
-    "block": 4,
-    "looks": 2,
-    "layers": 4,
-    "aux": null,
-    "untied": null,
-    "foresee": null
-   }
-  }
  }
 ]

@@ -9,6 +9,17 @@ A small network, the drafter, guesses the next words. The large model checks the
 
 - Drafters that guess all words at once (DFlash, DSpark, diffusion) run each layer once per pass, or once per round for diffusion, instead of once per guess. The score counts that since 11:58 on 30 December, before the first of them was tried. It's an estimate from the measured cost of a layer, because the engine has no kernels for them.
 
+**The diffusion study** (from 12:20 on 30 December, on the owner's request) asks whether guessing a block at once beats guessing word by word. All designs see the same hidden states, texts, steps and number of layers as the champion:
+
+| Design | How it guesses three words |
+|---|---|
+| ours | one after the other; each guess knows the one before |
+| DFlash | all at once, one step |
+| diffusion (Mask-Predict) | all at once, then again in further rounds with the sure words filled in |
+| DSpark | all at once, then a table corrects each guess by the word before |
+
+In the last three, the words of a block look at each other in every layer (`--among 1`).
+
 **Rules**
 1. Write down why it should help and how much, in `queue.json`, before it runs.
 2. One change at a time, on top of the champion.
