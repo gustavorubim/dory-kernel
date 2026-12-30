@@ -803,8 +803,8 @@ FN void update(const Op &op, int tokens) {
 FN Best better(Best a, Best b) { return b.score > a.score || (b.score == a.score && b.token < a.token) ? b : a; }
 
 // Scores every word with the rough copy of the head. Stores the highest score that each word could have, and passes on the
-// word with the highest rough score. That one will most likely win.
-template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *shared) {
+// word with the highest rough score. Halve the rows for eight tokens to keep at most 16 sums live.
+template <int NT, int WARPS, int ROWS = (NT == 8 ? 2 : ::ROWS)> FN void head(const Op &op, int tokens, float *shared) {
     enum { BLOCKS = WIDTH / 32, EACH = BLOCKS * NT / WARPS, SUMS = ROWS * NT, APART = 32 / SUMS };
     const Rough &rough = *(const Rough *)op.w;
     // The sum of x and of x * x in each block of 32 columns.
@@ -823,7 +823,7 @@ template <int NT, int WARPS> FN void head(const Op &op, int tokens, float *share
         length[t] = sqrtf(sum_lanes(s[0] + s[32] + s[64])) * 1.0001f;
     }
 
-    Best mine = {-1e30f, 0};                            // a lane has one row in four, for one token
+    Best mine = {-1e30f, 0};                            // a lane has one row for one token
     const int my_row = lane() / APART % ROWS, my_token = lane() / APART / ROWS;
     const bool speaks = lane() % APART == 0;            // the others have the same sum
     share(VOCAB / ROWS, [&](int i) {
@@ -975,13 +975,10 @@ template <int MOST> FN void normal(const float *v, float *x, float *more) {
 
 // This core's share of the rows of M x, for an x of RANK numbers per token in shared memory. Calls store(token, row, sum).
 template <int MOST, typename S> FN void multiply_rows(const Bytes8 &m, const float *x, S store) {
-    float v[MOST][16];
-    UNROLL for (int t = 0; t < MOST; t++)
-        UNROLL for (int j = 0; j < 16; j++) v[t][j] = x[t * RANK + lane() * 16 + j];
     for (int r = blockIdx.x + warp() * gridDim.x; r < RANK; r += warps() * gridDim.x) {
         const uint4 q = ((const uint4 *)(m.q + r * RANK))[lane()];
         UNROLL for (int t = 0; t < MOST; t++) {
-            const float sum = sum_lanes(times_bytes(q, v[t])) * m.row[r];
+            const float sum = sum_lanes(times_bytes(q, x + t * RANK + lane() * 16)) * m.row[r];
             if (lane() == 0) store(t, r, sum);
         }
     }
