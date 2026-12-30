@@ -27,3 +27,21 @@ The first four changes did nothing, so neither the weights nor the search was th
 3. `gather` adds up the 20 results.
 
 **Prediction**, from timing passes with a fixed number of words: x0.983 for one, x0.994 for two, x0.954 for four. With the benchmark's mix of passes that is **decode x1.03**, prefill x1, memory x1. **Score +3%**, too little alone. Windows had the same problem with its version, and judged it together with the drafter that remembers, which waits here as 022.
+
+## Result
+
+**Verdict:** reject, attempt 1 · **Score ratio x1.018**, won 5 of 5 rounds, needed x1.053 · decode 52.98 → 54.57 tok/s (x1.030), prefill 220.0 → 219.8, memory 2.822 → 2.824 GB, answers identical (KL 8e-8, all 8 texts the same)
+
+## Why
+
+Decoding gained what I predicted (x1.03). The score gained less because the judge takes the median of five rounds, and prefill and memory each cost a little in some of them.
+
+Windows got +2.7% from its version in its own test, and didn't merge it alone either. This branch stays, to be judged together with 022.
+
+**The backlog was wrong.** It said that equal shares are not needed on the Mac, because Metal gives the next threadgroup to the first core that is free. That is true, and it doesn't help when there are 12 large pieces for 10 cores.
+
+## Lesson
+
+Count the pieces and the workers. If there are only slightly more pieces than workers, most workers wait for the last few. And if four different versions of a kernel take equally long, stop changing it and look for what they have in common.
+
+**Sources:** [Windows 009](../../windows/experiments/009-even-shares.md), [Windows 020](../../windows/experiments/020-inputs-within-reach.md). Apple lists 32 KB of threadgroup memory as the most that one threadgroup can use: [Metal feature set tables](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf).
