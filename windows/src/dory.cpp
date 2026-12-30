@@ -227,11 +227,11 @@ struct Engine {
     const uint8_t *exact_head, *exact_steps;                // the output head's exact weights and scales, in a mapped file
     float *seen;                                            // the last hidden states, where the CPU can read them
     Rivals *rivals;                                         // the words that could have the highest score, where the CPU can read them
-    float *hin, *u, *x, *h, *big, *mixed, *z, *ga, *gb, *o, *adapter, *wu, *state, *rows, *logits;
+    float *hin, *u, *x, *h, *z, *ga, *gb, *o, *state, *rows, *logits;
     unsigned char *live;                                    // which outputs of the MLP's first matrix are not zero
-    float *partial;                                         // what each core adds to the MLP's result
+    float *scratch;                                         // adapter, then MLP, attention or GDP, then loop projection
     void *halves;                                           // the latest matrix input, split for the tensor cores
-    float *related;                                         // what the rows of the latest recurrent state share
+    float *aux;                                             // MLP partial sums or GDP key products and gates
     const float *split_from = nullptr;                      // and which one that is
     std::vector<Op> ops;
     Op *on_gpu;
@@ -241,16 +241,15 @@ struct Engine {
     Engine(const std::string &dir, int loops, int ctx) : w(dir, gpu), loops(loops), ctx(ctx) {
         if (ctx > BLOCKS * PAST) fail("the context can be at most " + std::to_string(BLOCKS * PAST));
         const size_t T = CHUNK;
-        for (float **p : {&hin, &u, &x, &h, &z, &o, &wu, &state}) *p = gpu.floats(T * WIDTH);
-        big = gpu.floats(T * FFN); mixed = gpu.floats(T * CONV);
-        ga = gpu.floats(T * VHEADS); gb = gpu.floats(T * STEPS * VHEADS); adapter = gpu.floats(T * 256);
+        for (float **p : {&hin, &u, &x, &h, &z, &o, &state}) *p = gpu.floats(T * WIDTH);
+        scratch = gpu.floats(T * std::max(FFN, CONV));
+        ga = gpu.floats(T * VHEADS); gb = gpu.floats(T * STEPS * VHEADS);
         halves = gpu.floats(T * FFN + T);
-        related = gpu.floats(T * (KHEADS * 12 + VHEADS * 4));
         live = (unsigned char *)gpu.take(FFN / ROWS);
         rows = gpu.floats(DEPTHS * SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
         check(cudaMallocHost(&embedded, T * WIDTH * 2));
         check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
-        partial = gpu.floats(size_t(cores) * SCORED * WIDTH);
+        aux = gpu.floats(std::max(size_t(cores) * SCORED * WIDTH, T * (KHEADS * 12 + VHEADS * 4)));
         check(cudaMallocHost(&seen, SCORED * WIDTH * 4));
         check(cudaMallocHost(&rivals, SCORED * cores * sizeof(Rivals)));
         if (profile) check(cudaMallocHost(&times, 4096 * 8));
@@ -443,18 +442,18 @@ struct Engine {
         Op &n = add(NORM, io, h);
         n.mul = gpu.upload(scale); n.add = shift;
         if (c) {
-            mat(l.ad_down, h, WIDTH, adapter, 256, ad_gate);
-            mat(l.ad_up, adapter, 256, h, WIDTH, nullptr, h);
+            mat(l.ad_down, h, WIDTH, scratch, 256, ad_gate);
+            mat(l.ad_up, scratch, 256, h, WIDTH, nullptr, h);
         }
         if (l.kind == 'M') {
-            Op &up = mat(l.up, h, WIDTH, big, FFN);
+            Op &up = mat(l.up, h, WIDTH, scratch, FFN);
             up.relu2 = true; up.live = live;
-            Op &down = mat(l.down, big, FFN, io, WIDTH, gate, io);
-            down.live = live; down.state = partial;
-            Op &sum = add(GATHER, partial, io);
+            Op &down = mat(l.down, scratch, FFN, io, WIDTH, gate, io);
+            down.live = live; down.state = aux;
+            Op &sum = add(GATHER, aux, io);
             sum.out_stride = WIDTH; sum.mul = gate; sum.add = io;
         } else if (l.kind == 'A') {
-            float *kv = big, *vv = big + CHUNK * 1024, *out = big + CHUNK * 2048;
+            float *kv = scratch, *vv = scratch + CHUNK * 1024, *out = scratch + CHUNK * 2048;
             const size_t keys = block, values = keys + PAST * KVHEADS * HDIM * 2;
             block = values + PAST * KVHEADS * HDIM * 2;
             split(h, WIDTH, WIDTH);
@@ -472,22 +471,22 @@ struct Engine {
             together([&] {
                 mat(l.a, h, WIDTH, ga, VHEADS);
                 mat(l.b, h, WIDTH, gb, STEPS * VHEADS);
-                mat(l.k, h, WIDTH, mixed + 9216, CONV);
-                mat(l.q, h, WIDTH, mixed + 10752, CONV);
-                mat(l.v, h, WIDTH, mixed, CONV);
+                mat(l.k, h, WIDTH, scratch + 9216, CONV);
+                mat(l.q, h, WIDTH, scratch + 10752, CONV);
+                mat(l.v, h, WIDTH, scratch, CONV);
                 mat(l.z, h, WIDTH, z, WIDTH);
             });
-            Op &conv = add(CONVOLVE, nullptr, mixed);
+            Op &conv = add(CONVOLVE, nullptr, scratch);
             conv.w = l.conv; conv.state = zeroed(RING * CONV);
-            Op &r = add(RELATE, mixed, related);
+            Op &r = add(RELATE, scratch, aux);
             r.in2 = ga; r.in3 = gb; r.mul = l.rate; r.add = l.bias;
-            Op &g = add(GDP, mixed, o);
-            g.halves = related;
+            Op &g = add(GDP, scratch, o);
+            g.halves = aux;
             g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(VHEADS * VDIM * KDIM);
             float *kept = gpu.floats(FEW * (CONV + VHEADS + STEPS * VHEADS));
             g.kept = kept;
             together([&] {
-                Op &keep = add(KEEP, mixed, kept);
+                Op &keep = add(KEEP, scratch, kept);
                 keep.in2 = ga; keep.in3 = gb;
                 add(GATE, z, o).mul = l.gnorm;
             });
@@ -537,9 +536,9 @@ struct Engine {
                 layer(i, x, &c);
                 mark("loop" + std::to_string(k) + "." + std::to_string(i), x);
             }
-            mat(upd, u, WIDTH, wu, WIDTH);
+            mat(upd, u, WIDTH, scratch, WIDTH);
             Op &up = add(UPDATE, x, state);
-            up.in2 = wu; up.add = upd_bias; up.mul = gpu.upload(g);
+            up.in2 = scratch; up.add = upd_bias; up.mul = gpu.upload(g);
             mark("state" + std::to_string(k), state);
         }
         const float *ones = gpu.upload(Vec(WIDTH, 1));
