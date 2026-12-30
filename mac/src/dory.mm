@@ -445,6 +445,8 @@ struct Engine {
     Head head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
+    Buf live;                            // the columns that matter in a matrix with many zero inputs: how many, which, and their inputs
+    Buf shares;                          // what each share of them adds to the result
     Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits, ones;
 
     // ----- setup -----
@@ -489,6 +491,7 @@ struct Engine {
         w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
+        live = alloc(4 + kFfn / 2 + DRAFT * kFfn); shares = alloc(SHARES * DRAFT * WIDTH);
         big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
         ga = alloc(T * VHEADS); gb = alloc(T * STEPS * VHEADS); adapter = alloc(T * 256); wu = alloc(T * WIDTH);
         ones = upload(Vec(WIDTH, 1));
@@ -660,21 +663,41 @@ struct Engine {
 
     enum { ACT = 1, MUL = 2, ADD = 4, SHIFT = 8, MIX = 16 };
 
+    // For a few tokens with many zeros: lists the columns that matter, multiplies equal shares of them, and adds those up.
+    void skip(const Mat &m, Buf in, Buf out, uint T, const MatArgs &a, const std::string &name, const std::string &wide, uint finishing, Buf mul, Buf add) {
+        const Buf column = live.at(4), input = live.at(4 + kFfn / 2);
+        [enc setComputePipelineState:pipe("list" + wide)];
+        bind(0, in); bind(1, live); bind(2, column); bind(3, input);
+        [enc setBytes:&a length:sizeof a atIndex:4];
+        [enc setBytes:&T length:4 atIndex:5];
+        [enc setThreadgroupMemoryLength:32 * 4 atIndex:0];
+        go("list", MTLSizeMake(1, 1, 1), MTLSizeMake(1024, 1, 1), true);
+        [enc setComputePipelineState:pipe(name)];
+        bind(0, m.w); bind(1, m.s); bind(2, input); bind(3, shares); bind(5, live); bind(6, column);
+        go(name, MTLSizeMake(SHARES, 1, 1), MTLSizeMake(WIDTH / 8, 1, 1), true);
+        [enc setComputePipelineState:pipe("gather" + wide, finishing)];
+        bind(2, shares); bind(3, out);
+        if (mul.b) bind(5, mul);
+        if (add.b) bind(6, add);
+        [enc setBytes:&T length:4 atIndex:7];
+        go("gather", MTLSizeMake(WIDTH, 1, 1), MTLSizeMake(32, 1, 1), false);
+    }
+
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
         static const char *formats[] = {"nvfp4", "mxfp8", "bf16", "five"};
         const bool few = T <= DRAFT;
-        std::string name = std::string(m.by_column ? (few ? "skip_" : "matc_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
-        [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
-        bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
+        const std::string wide = T == 1 ? "1" : T == 2 ? "2" : "4";    // tokens that the kernels for few tokens work on
         MatArgs a{m.rows, m.cols, in_stride, out_stride, m.scale2};
+        const std::string name = std::string(m.by_column ? (few ? "skip" : "matc") : few ? "vec" : "mat") + (few ? wide : "") + "_" + formats[m.fmt];
+        const uint finishing = (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0);
+        if (few && m.by_column) return skip(m, in, out, T, a, name, wide, finishing, mul, add);
+        [enc setComputePipelineState:pipe(name, finishing)];
+        bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
         [enc setBytes:&a length:sizeof a atIndex:4];
         if (mul.b) bind(5, mul);
         if (add.b) bind(6, add);
         std::string label = name + " " + std::to_string(m.rows) + "x" + std::to_string(m.cols);
-        if (few && m.by_column) {
-            [enc setThreadgroupMemoryLength:SKIP_ROWS * SKIP_GROUPS * 4 atIndex:0];
-            go(label, MTLSizeMake(m.rows / SKIP_ROWS, T, 1), MTLSizeMake(32 * SKIP_GROUPS, 1, 1), true);
-        } else if (few) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
+        if (few) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
         else {
             const uint groups = (T + TILE_TOKENS - 1) / TILE_TOKENS;
             [enc setThreadgroupMemoryLength:TILE_ROWS * TILE_COLS * 4 atIndex:0];
