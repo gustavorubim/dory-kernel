@@ -27,6 +27,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | 🔴 A15 | **No separate norm:** the adapter's first matrix normalizes its own input. | Tried: right, but 4.4% slower. It doubled the size of the program | |
 | 🟢 A18 | **Unpack a weight in one line, and scale it once** instead of scaling every sum. 13% fewer instructions. | 019: +1.7%, and shorter code | |
 | 🟢 A19 | **Divide a group of matrices among the cores as one list**, by bytes and arithmetic. Before, every core worked through all six matrices in front of the recurrent step. | 020: decode +0.6% on top of B5. Merged in 021 | |
+| ⬜ A20 | **Read each note of the attention once when writing.** Every query head and every word of the pass reads the keys and values again, although three heads share them. In a prompt we already read them once (C3). | Measured on 30 December after 250 to 8,000 words (`drafter/engine/long_context.py`): a pass gets 0.51 ms longer per 1,000 words, while the memory needs 0.07 and llama.cpp takes 0.07. About -0.4 ms of 9.9 after 1,000 words, -3.4 of 13.5 after 8,000 | |
 
 ## B. Read less per token
 
@@ -51,6 +52,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 | ⏸ C8 | **Share the matrices evenly over the warps** in the last round, by cutting pieces into columns. | Measured after 014: 256 tokens 3% faster, 25 tokens 22%. Too small alone | |
 | ⬜ C6 | **Fewer ordinary instructions around the tensor cores.** 371 for 4 tiles, 32 of them tensor instructions. Unpacking weights and computing addresses are most of it. | Without all else they take a third of the time | |
 | 🟢 C3 | **Attention for many tokens** that reads each key once for several of them. | 014, with C7 | 008: +6.3% |
+| ⬜ C9 | **More words at once in long prompts**, 512 instead of 256, as llama.cpp does here. | Same measurement: llama.cpp reads 2,727 words/s from a prompt of 1,000 and 3,181 from 8,000. We read 2,179 and 1,968. For 250 words we lead, 2,236 to 1,452 | |
 
 ## D. Less memory
 
