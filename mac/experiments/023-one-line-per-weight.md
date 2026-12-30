@@ -35,3 +35,19 @@ Passes that check exactly this many right words, versions in turns, median of 6:
 The 1% between the second and the last row is within the noise: reverting the new parts one by one changed nothing I could measure. So I keep the last version, because it is the shortest: one line per format, no table, 17 lines added and 27 deleted.
 
 In 002 I had tried shifts for one word, and they were no faster. That is still so. A pass of one word waits for memory, and only with four words does arithmetic become the limit.
+
+## Result
+
+**Verdict:** merge, attempt 1, as a simplification · **Score ratio x1.023**, won 4 of 5 rounds, 17 lines added and 27 deleted · decode 51.11 → 52.54 tok/s (x1.028), prefill 214.8 → 216.4, memory unchanged, answers identical (KL 8e-8)
+
+## Why
+
+Predicted x1.025 for decoding, measured x1.028. Four-word passes got 4 to 5% faster instead of 3.5%, and the others hardly at all. Windows got x1.017 from the same idea.
+
+The table looked cheap in the code: one index per weight. But each lookup is a read from memory, with its own address to work out, and a pass over four words has little time to hide it. Two shifts and a mask do four weights at once.
+
+## Lesson
+
+Know what each kernel waits for before making it faster. The same change was worth nothing in 002, where one word at a time waited for memory. It's worth 5% now that most passes check four words and wait for arithmetic. An idea that failed can be right later, when something else has moved the limit.
+
+**Sources:** [Windows 019](../../windows/experiments/019-one-line-per-weight.md). Metal's `half` keeps denormal numbers, which the values 0.5 (4 bits) and those below 2^-6 (8 bits) rely on. The judge's comparison with the golden logits confirms it.
