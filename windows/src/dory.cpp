@@ -235,7 +235,7 @@ struct Engine {
     const float *split_from = nullptr;                      // and which one that is
     std::vector<Op> ops;
     Op *on_gpu;
-    int body, early, end;                                   // body, three guesses, all guesses
+    int body, ready, early, end;                            // body, notes, three guesses, all guesses
     Pass previous{};                                        // resume drafting before starting the next pass
     std::vector<std::pair<std::string, std::pair<int, float *>>> marks;     // for tracing: a name, the next operation, a result
 
@@ -330,8 +330,17 @@ struct Engine {
         check(cudaMallocHost(&next, CHUNK * 4));
         guesser.odds = (Odds *)gpu.take(GUESSES * SCORED * cores * sizeof(Odds));
         check(cudaMallocHost(&guesser.seen, GUESSES * SCORED * cores * sizeof(Odds)));
-        guesser_on_gpu = (const Guesser *)gpu.take(sizeof guesser);
-        check(cudaMemcpy((void *)guesser_on_gpu, &guesser, sizeof guesser, cudaMemcpyHostToDevice));
+        // The head computes all possible rows. The drafter resumes from one of them.
+        // Only the inputs from the head need an offset. The rest is single-row scratch.
+        Guesser views[SCORED];
+        for (int i = 0; i < SCORED; i++) {
+            views[i] = guesser;
+            views[i].best += i * cores;
+            views[i].a += i * RANK;
+            views[i].q += i * RANK;
+        }
+        guesser_on_gpu = (const Guesser *)gpu.take(sizeof views);
+        check(cudaMemcpy((void *)guesser_on_gpu, views, sizeof views, cudaMemcpyHostToDevice));
     }
 
     void load_layers(const std::string &dir) {
@@ -577,6 +586,7 @@ struct Engine {
             op.in2 = rows; op.kept = seen; op.state = (void *)guesser.best;
             guess(1);
         });
+        ready = int(ops.size());
         constexpr int per_guess = 5 * DEEP + 1;
         for (int i = 2; i <= 3 * per_guess; i++) guess(i);
         early = int(ops.size());
@@ -669,7 +679,7 @@ struct Engine {
         print_words();
         if (choose) {
             previous = p;
-            launch(on_gpu, ops.data(), body, early, p, true, true);
+            launch(on_gpu, ops.data(), body, ready, p, true, true);
         }
     }
 
@@ -721,7 +731,7 @@ struct Engine {
             from = times[n + 1];
             label.clear();
         }
-        spent[tokens].passes++;
+        if (first == 0) spent[tokens].passes++;
     }
     void report() {
         for (auto &[tokens, all] : spent) {
@@ -792,7 +802,7 @@ struct Engine {
             p.scored = T;
             p.stored = 1;
             pass(p, true);
-            if (profile) add_times(T, 0, early);
+            if (profile) add_times(T, 0, ready);
             for (right = 0;; right++) {
                 say(best(right));
                 if constexpr (Chat) if (stopped) return; // no speculative tail is emitted
@@ -808,6 +818,14 @@ struct Engine {
     // picks the number of guesses that should gain the most time, which may be none. The model checks them all, so they
     // affect the speed but never the answer.
     void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) {
+        if (!room) return;
+        Pass chosen = previous;
+        chosen.pos += previous.score_from;
+        chosen.noted = std::max(previous.noted, chosen.pos + previous.scored - RECALL);
+        chosen.score_from = row;
+        chosen.tokens = chosen.scored = 1;
+        launch(on_gpu, ops.data(), ready, early, chosen, true, true);
+        if (profile) add_times(previous.tokens, ready, early);
         static constexpr float kPass[] = {1, 1.09f, 1.12f, 1.15f, 1.51f, 1.51f, 1.51f, 1.51f};
         static_assert(std::size(kPass) == GUESSES + 1);
         static constexpr float kPerPass = 1.4f;
@@ -815,13 +833,13 @@ struct Engine {
         float sure[GUESSES];
         int count = 3;
         for (int g = 0; g < count; g++) {
-            const Odds *o = guesser.seen + (g * SCORED + row) * cores, *top = std::max_element(o, o + cores, [](auto &a, auto &b) { return a.top < b.top; });
+            const Odds *o = guesser.seen + g * SCORED * cores, *top = std::max_element(o, o + cores, [](auto &a, auto &b) { return a.top < b.top; });
             float sum = 0;
             for (int i = 0; i < cores; i++) sum += o[i].sum * expf(o[i].top - top->top);
             words[g] = known[top->row];
             sure[g] = chance[g][std::upper_bound(edges[g], edges[g] + BINS - 1, 1 / sum) - edges[g]];
             if (g == 2 && room > 3 && sure[0] * sure[1] * sure[2] >= 0.55f) {
-                launch(on_gpu, ops.data(), early, end, previous, true, true);
+                launch(on_gpu, ops.data(), early, end, chosen, true, true);
                 if (profile) add_times(previous.tokens, early, end);
                 count = GUESSES;
             }
