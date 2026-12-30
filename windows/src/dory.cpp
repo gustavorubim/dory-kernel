@@ -284,9 +284,9 @@ struct Engine {
             check(cudaMemcpy(p, b.data(), size, cudaMemcpyHostToDevice));
             return p;
         };
-        int head[3];
+        int head[5];        // width, words, hidden layer, layers, and whether each guess has weights of its own
         take(head, sizeof head);
-        if (head[0] != RANK || head[2] != THOUGHTS) fail("unexpected guesser.bin");
+        if (head[0] != RANK || head[2] != THOUGHTS || head[3] != DEEP) fail("unexpected guesser.bin");
         const int n = guesser.vocab = head[1];
         take(edges, sizeof edges);
         take(chance, sizeof chance);
@@ -307,16 +307,25 @@ struct Engine {
         guesser.V = matrix(RANK, DEPTHS * WIDTH, true);
         guesser.E = matrix(n, RANK);
         guesser.U = matrix(n, RANK);
-        guesser.A = matrix(RANK, RANK);
-        guesser.C = matrix(THOUGHTS, RANK);
-        guesser.D = matrix(THOUGHTS, RANK);     // by column
-        for (Bytes8 *m : {&guesser.Q, &guesser.K, &guesser.X, &guesser.O}) *m = matrix(RANK, RANK);
+        const int kinds = head[4] ? int(GUESSES) : 1;
+        for (int i = 0; i + 1 < GUESSES; i++) guesser.A[i] = i < kinds ? matrix(RANK, RANK) : guesser.A[0];
+        for (int i = 0; i < GUESSES; i++)
+            for (int l = 0; l < DEEP; l++) {
+                Thinker &t = guesser.layer[i][l];
+                if (i >= kinds) { t = guesser.layer[0][l]; continue; }
+                t.Q = matrix(RANK, RANK); t.O = matrix(RANK, RANK);
+                t.C = matrix(THOUGHTS, RANK); t.D = matrix(THOUGHTS, RANK);     // D by column
+            }
+        for (Notes &m : guesser.notes) {
+            m.K = matrix(RANK, RANK); m.X = matrix(RANK, RANK);
+            m.keys = gpu.floats(NOTES * RANK); m.values = gpu.floats(NOTES * RANK);
+        }
         fclose(f);
         guesser.hidden = rows;
         guesser.best = (const Best *)gpu.take(SCORED * cores * sizeof(Best));
         guesser.a = gpu.floats(SCORED * RANK); guesser.z = gpu.floats(SCORED * RANK);
         guesser.part = gpu.floats(size_t(cores) * SCORED * RANK);
-        guesser.early = gpu.floats(CHUNK * RANK); guesser.keys = gpu.floats(NOTES * RANK); guesser.values = gpu.floats(NOTES * RANK);
+        guesser.early = gpu.floats(CHUNK * RANK);
         guesser.q = gpu.floats(SCORED * RANK); guesser.o = gpu.floats(SCORED * RANK); guesser.found = gpu.floats(size_t(cores) * SCORED * (RANK / HEADS + 2));
         check(cudaMallocHost(&next, CHUNK * 4));
         guesser.odds = (Odds *)gpu.take(GUESSES * SCORED * cores * sizeof(Odds));
@@ -568,7 +577,7 @@ struct Engine {
             op.in2 = rows; op.kept = seen; op.state = (void *)guesser.best;
             guess(1);
         });
-        for (int i = 2; i <= 6 * GUESSES; i++) guess(i);
+        for (int i = 2; i <= (5 * DEEP + 1) * GUESSES; i++) guess(i);
         end = int(ops.size());
         // For the exact scores of all words. The weights are only loaded if somebody asks for those.
         add(NORM, state, rows).mul = last_norm;
