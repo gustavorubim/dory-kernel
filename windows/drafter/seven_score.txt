@@ -1,0 +1,14 @@
+odds ours before, up to three words: 1.951
+  seven_ours    up to 3: 1.950 (-0.1%), 2.276 words per pass, long blocks in 0% of passes
+  seven_ours    up to 7: 2.028 (+4.0%), 2.498 words per pass, long blocks in 18% of passes
+  seven_dspark  up to 3: 1.899 (-2.7%), 2.204 words per pass, long blocks in 0% of passes
+  seven_dspark  up to 7: 1.946 (-0.3%), 2.336 words per pass, long blocks in 12% of passes
+  seven_all     up to 3: 1.979 (+1.4%), 2.321 words per pass, long blocks in 0% of passes
+  seven_all     up to 7: 2.056 (+5.4%), 2.522 words per pass, long blocks in 18% of passes
+odds2 ours before, up to three words: 1.902
+  seven_ours    up to 3: 1.905 (+0.2%), 2.224 words per pass, long blocks in 0% of passes
+  seven_ours    up to 7: 1.971 (+3.6%), 2.379 words per pass, long blocks in 13% of passes
+  seven_dspark  up to 3: 1.852 (-2.6%), 2.168 words per pass, long blocks in 0% of passes
+  seven_dspark  up to 7: 1.888 (-0.7%), 2.252 words per pass, long blocks in 10% of passes
+  seven_all     up to 3: 1.939 (+1.9%), 2.276 words per pass, long blocks in 0% of passes
+  seven_all     up to 7: 2.005 (+5.4%), 2.486 words per pass, long blocks in 20% of passes

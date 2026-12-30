@@ -1,9 +1,9 @@
 {
- "sets": "old,big0,big1,real0",
+ "sets": "old,big0,big1,real0,real1",
  "init": "all512",
  "options": {
   "layers": 2,
-  "steps": 12000
+  "steps": 15000
  },
- "run": "longer"
+ "run": "all_data"
 }

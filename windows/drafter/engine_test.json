@@ -1,23 +1,25 @@
 {
- "note": "Both engines on the same questions, 96 tokens each. All 48 texts are exactly the same. Measured at 11:29 on 30 December. The questions differ from those of the judge, so the numbers can't be compared with the bars above.",
+ "note": "Both engines on the same questions, 96 tokens each. All 48 texts are exactly the same. Measured at 16:56 on 30 December, and the champion again at 17:07 with the same result to 0.1%. llama.cpp writes 65 tokens per second on these questions. They differ from those of the judge, so the numbers can't be compared with the bars above.",
  "rows": [
   {
    "what": "24 by real people",
-   "before": 206.4,
-   "after": 229.8,
+   "before": 207.2,
+   "after": 245.3,
    "words": [
     1.969,
-    2.22
-   ]
+    2.363
+   ],
+   "llama": 65.3
   },
   {
-   "what": "24 of my own",
-   "before": 225.0,
-   "after": 223.7,
+   "what": "24 invented by the model",
+   "before": 225.8,
+   "after": 238.9,
    "words": [
     2.139,
-    2.149
-   ]
+    2.289
+   ],
+   "llama": 65.5
   }
  ]
 }
