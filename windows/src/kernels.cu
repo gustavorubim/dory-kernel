@@ -1233,6 +1233,7 @@ template <int NT> FN void choose(const Guesser &g, int which, int tokens, float 
 // In each layer, ask, look_back and recall are the attention, and think and conclude the hidden layer. Then choose finds the word.
 template <int NT> FN void guess(const Guesser &g, int step, const Pass &p, int tokens, float *shared) {
     if (step == 0) return read_mind<NT == 8 ? 4 : NT>(g, tokens, shared);
+    if constexpr (NT != 1) return ask<NT>(g, 0, 0, p, tokens, shared);
     enum { EACH = 5 * DEEP + 1 };
     const int which = (step - 1) / EACH, at = (step - 1) % EACH, l = at / 5;
     if (at == EACH - 1) return choose<NT>(g, which, tokens, shared);
@@ -1282,7 +1283,7 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
         case HEAD: head<NT == CHUNK ? 1 : NT, threads<NT, CHOOSE> / 32>(op, tokens, shared); break;
         case RIVALS: rivals(op, tokens, (int *)shared); break;
         default:
-            guess<NT>(*(const Guesser *)op.w, op.rows, p, tokens, shared);
+            guess<NT>(((const Guesser *)op.w)[op.rows > 1 ? p.score_from : 0], op.rows, p, tokens, shared);
         } else switch (op.kind) {
         case EMBED: share(tokens * WIDTH / 32, [&](int i) {
             const int at = i * 32 + lane();
