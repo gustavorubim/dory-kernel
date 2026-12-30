@@ -331,5 +331,18 @@
    "ffx": 16
   },
   "source": "ablation of size"
+ },
+ {
+  "track": "data",
+  "name": "all_data",
+  "why": "The final training: answers to 4,500 more questions of real people, 26% more text. 15,000 steps see each text about 4.4 times, as often as the champion did. More kinds of text should help most on the exam, where the drafter is weakest.",
+  "source": "SpecForge, arXiv 2603.18567: more data, answered by the large model",
+  "expect": "+1 to +3%",
+  "change": {
+   "sets": "old,big0,big1,real0,real1",
+   "options": {
+    "steps": 15000
+   }
+  }
  }
 ]

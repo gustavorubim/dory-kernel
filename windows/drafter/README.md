@@ -37,6 +37,17 @@ Results (12,000 steps each, one run each; the score of our design is 1.947):
 - **Blocks of seven words** (`seven.py`): both designs trained for 4,000 more steps on seven words, scored with 1.51 plain passes for a pass over five to eight words. That is the fastest unmerged version of the engine, timed in its profile; today's engine takes 4.3. Up to seven words instead of three bring our design +4.0% (+3.6% on the texts for reports) and DSpark +2.5%.
 - So guessing at once doesn't pay here. Drafting takes only 3% of a pass, so there is little time to save, and longer blocks help our design more.
 
+**The size** of our own design, 12,000 steps each, score of the champion 1.947:
+
+| | Loss on unseen texts | Words per pass | Drafting, in % of a pass | Score |
+|---|---|---|---|---|
+| **2 layers, 512 wide, hidden layer of 2,048** | 1.525 | 2.28 | 3.1 | |
+| 3 layers (two runs) | 1.481 | 2.30 | 4.0 | +0.0% |
+| 768 wide | 1.505 | 2.28 | 5.4 | -2.0% |
+| hidden layer of 8,192 | 1.486 | 2.29 | 5.6 | -1.4% |
+
+All larger networks learn a little more, and none guesses enough more words to pay for its time. So the size is right for this large model, whose passes are short.
+
 **Rules**
 1. Write down why it should help and how much, in `queue.json`, before it runs.
 2. One change at a time, on top of the champion.
