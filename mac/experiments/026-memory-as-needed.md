@@ -35,3 +35,22 @@ The first version saved 165 MB instead of the 119 I had predicted. More than pre
 A cache that grows must need more memory for longer texts, and this one didn't. macOS counts a page of memory for a program when its CPU touches it for the first time. In the first version only the GPU ever wrote to the cache, so nobody was charged for it. The memory was used all the same, and the judge would have reported 47 MB too little.
 
 Now the CPU writes zeros to new pages first. That takes less than a millisecond for 256 words, and the numbers fit: 331.3 - 212.5 = 118.8 MB.
+
+## Result
+
+**Verdict:** reject, attempt 1 · **Score ratio x1.038**, won 4 of 5 rounds, needed x1.053 · memory 2.821 → 2.703 GB, decode 52.58 → 52.33 tok/s, prefill 218.2 → 221.7, answers identical (KL 8e-8, all 8 texts the same)
+
+## Why
+
+**Memory did exactly what I predicted:** 2.703 GB. That alone is worth x1.022. The other 1.5% must be luck with the speed, because nothing in this branch makes the engine faster: decode went down by 0.5% and prefill up by 1.6%, both within what the judge measures for equal engines on a warm Mac.
+
+**The new order of the cache costs nothing.** All heads of one word now lie together, so a head's numbers for the next word are 2 KB away instead of right behind it. Attention still reads 256 bytes in one go.
+
+The branch stays, to be judged together with 022, 024 and 025.
+
+## Lessons
+
+- **On a computer with one memory, growing is free.** Windows needed a list of blocks and a kernel that walks through it. Here, the GPU just gets a longer view of the same addresses.
+- **Check a gain that is too good as carefully as one that is missing.** The 47 MB too many were not saved but not counted.
+
+**Sources:** [Windows 012](../../windows/experiments/012-store-less.md) and [013](../../windows/experiments/013-no-gaps.md). Apple's [newBufferWithBytesNoCopy](https://developer.apple.com/documentation/metal/mtldevice/makebuffer(bytesnocopy:length:options:deallocator:)) wants the address and the length to be whole pages.
