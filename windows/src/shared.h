@@ -17,18 +17,18 @@ enum : int {
     HDIM = 128,          // attention head size
     VOCAB = 131072,
     CHUNK = 256,         // most tokens in a pass
-    SCORED = 4,          // most tokens scored in a pass
-    FEW = 4,             // up to this many tokens, matrices are limited by memory, and beyond it by arithmetic
-    RING = 8,            // past convolution inputs kept
+    SCORED = 8,          // most tokens scored in a pass
+    FEW = 8,             // maximum speculative pass, including one known token
+    RING = 16,           // eight writes must leave pre-pass history intact on rejection
     PAST = 256,          // tokens in a block of the KV cache
     BLOCKS = 32,         // most blocks
     DEPTHS = 3,          // hidden states that the guesser reads
-    GUESSES = 3,         // words that it guesses
+    GUESSES = 7,         // words that it guesses
     RANK = 512,          // its width
     DEEP = 2,            // it has so many layers
     HEADS = 8,           // each with an attention of so many heads
     RECALL = 508,        // that looks back over so many words
-    NOTES = 512,         // and room for the notes on this many
+    NOTES = 520,         // and room for the notes on this many
     THOUGHTS = 2048,     // and the size of its hidden layers
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
