@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 **028** Reduce register pressure in the eight-token body. Smaller tiles lost reuse on varied prompts. Two sparse columns ahead lost 0.23% in the judge. Keep four.
+
 - 🟢 A22. [027](experiments/027-lean-head.md) simplified the projection loop and cut the eight-token head to two rows. Choice stack 544 → 112 bytes, process peak −17.1 MB. Speed flat. The body now sets the stack limit.
 
 - 🟢 [025](experiments/025-conditional-seven.md) implemented F2 with seven_all and conditional extension. Score +4.29% on the official workload, near flat on 24 varied texts. All eight possible acceptance lengths occurred. The extra 53 MB matters.
