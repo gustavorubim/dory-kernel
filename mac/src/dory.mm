@@ -423,10 +423,13 @@ struct Layer {
     Buf conv, rate, bias, gnorm;
 };
 
+constexpr size_t kPast = KVHEADS * HDIM * 2;     // bytes that attention keeps per token for its keys, and again for its values
+
 struct Step {  // one execution of a layer: the shared block has one per loop
     uint layer;
     Buf scale, shift, gate, ad_gate;     // precomputed conditioning; empty in the input block
     Buf hist, state, kc, vc;
+    uint8_t *keys = nullptr, *values = nullptr;     // the addresses behind kc and vc
     Buf mixed, ga, gb;                   // the state's inputs while guesses are being checked
 };
 
@@ -436,7 +439,7 @@ struct Engine {
     id<MTLLibrary> lib;
     std::map<std::string, id<MTLComputePipelineState>> pipes;
     Weights w;
-    uint loops, ctx, pos = 0;
+    uint loops, ctx, pos = 0, room = 0;  // room: past tokens that attention has memory for
     Guesser guesser{kGuesser};
     std::vector<Layer> layers;
     std::vector<Step> steps;
@@ -445,7 +448,7 @@ struct Engine {
     Head head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
-    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits, ones;
+    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, loop_state, rows, logits, ones;
 
     // ----- setup -----
 
@@ -453,6 +456,11 @@ struct Engine {
         id<MTLBuffer> b = [dev newBufferWithLength:floats * 4 options:MTLResourceStorageModeShared];
         if (!b) fail("out of GPU memory");
         return {b, 0};
+    }
+    static uint8_t *reserve(size_t len) {
+        void *p = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (p == MAP_FAILED) fail("cannot reserve addresses");
+        return (uint8_t *)p;
     }
     Buf upload(const Vec &v) {
         Buf b = alloc(v.size());
@@ -489,8 +497,10 @@ struct Engine {
         w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
-        big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
-        ga = alloc(T * VHEADS); gb = alloc(T * STEPS * VHEADS); adapter = alloc(T * 256); wu = alloc(T * WIDTH);
+        big = alloc(T * kFfn); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
+        mixed = big; ga = big.at(T * CONV); gb = ga.at(T * VHEADS);      // never needed at the same time as the MLP's `big`
+        static_assert(CONV + VHEADS + STEPS * VHEADS <= kFfn);
+        adapter = alloc(T * 256); wu = alloc(T * WIDTH); loop_state = alloc(T * WIDTH);
         ones = upload(Vec(WIDTH, 1));
         rows = alloc(Guesser::DEPTHS * kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
     }
@@ -574,8 +584,8 @@ struct Engine {
             state_bufs.push_back(s.hist);
             state_bufs.push_back(s.state);
         } else if (l.kind == 'A') {
-            s.kc = alloc(size_t(ctx) * KVHEADS * HDIM / 2);  // half precision
-            s.vc = alloc(size_t(ctx) * KVHEADS * HDIM / 2);
+            s.keys = reserve(ctx * kPast);
+            s.values = reserve(ctx * kPast);
         }
         steps.push_back(s);
     }
@@ -692,8 +702,22 @@ struct Engine {
         go("norm", MTLSizeMake(T, 1, 1), MTLSizeMake(NORM_THREADS, 1, 1), true);
     }
 
+    // Attention remembers every token. Its memory grows with the text: the addresses are reserved for all of it, and the
+    // GPU gets a longer view of them when it needs one. Nothing is copied, and pages that nobody wrote to take no memory.
+    // The CPU writes to new pages first: macOS doesn't count a page as ours if only the GPU has ever touched it.
+    void grow() {
+        const size_t page = getpagesize(), old = room * kPast;
+        room = std::min(room + kChunk, ctx);
+        const size_t len = (room * kPast + page - 1) / page * page;
+        for (Step &s : steps)
+            if (s.keys) {
+                memset(s.keys + old, 0, len - old); memset(s.values + old, 0, len - old);
+                s.kc = {w.share(s.keys, len), 0}; s.vc = {w.share(s.values, len), 0};
+            }
+    }
+
     void args(uint i, uint T) {
-        RunArgs r{T, pos, ctx, !checking};
+        RunArgs r{T, pos, !checking};
         [enc setBytes:&r length:sizeof r atIndex:i];
     }
 
@@ -790,6 +814,7 @@ struct Engine {
     void forward(const int *ids, uint T, bool check = false, bool score_all = false, const Watch &watch = nullptr,
                  const std::function<void()> &meanwhile = nullptr) {
         if (pos + T > ctx) fail("context is full");
+        while (pos + T > room) grow();
         embed(ids, T);
         if (watch) watch("embed", hin);
         auto see = [&](const std::string &n, Buf b) {
@@ -813,19 +838,16 @@ struct Engine {
         Buf state = hin, in = u, cur = x;
         for (uint k = 0; k < loops; k++) {
             sum(state, hin, in, T);
-            if (k == 0) sum(in, zero(), cur, T);
+            if (k == 0) sum(state, hin, cur, T);
             else norm(in, cur, seam_scale.at(k * WIDTH), T, seam_shift.at(k * WIDTH), hin, seam_mix.at(k * WIDTH));
             for (uint i = 0; i < kLoop; i++, n++) {
                 layer(steps[n], cur, T);
                 see("loop" + std::to_string(k) + "." + std::to_string(kInput + i), cur);
             }
             mat(upd, in, WIDTH, wu, WIDTH, T);
-            if (k == 0) {  // keep the input block's result, the loops still need it
-                sum(hin, zero(), loop_state(), T);
-                state = loop_state();
-            }
             [enc setComputePipelineState:pipe("update")];
             bind(0, state); bind(1, cur); bind(2, wu); bind(3, upd_bias); bind(4, gate_alpha[k]);
+            bind(5, state = loop_state);         // not in place: the loops still need the input block's result
             go("update", MTLSizeMake(WIDTH, T, 1), MTLSizeMake(32, 1, 1), false);
             see("state" + std::to_string(k), state);
             if (k == loops - 1) keep(state, 1);
@@ -841,9 +863,6 @@ struct Engine {
         pos += T;
     }
 
-    Buf zero_buf, state_buf;
-    Buf zero() { return zero_buf.b ? zero_buf : zero_buf = alloc(kChunk * WIDTH); }
-    Buf loop_state() { return state_buf.b ? state_buf : state_buf = alloc(kChunk * WIDTH); }
 
     // Scores up to kLogitRows hidden states that the caller has copied into `rows`.
     void score(uint n, bool exact = false) {
@@ -864,7 +883,7 @@ struct Engine {
         }
         return v;
     }
-    void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
+    void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state.at(from * WIDTH).f(), WIDTH * 4); }
 
     void reset() {
         pos = confirmed = 0;

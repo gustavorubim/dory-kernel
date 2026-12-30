@@ -398,7 +398,7 @@ kernel void kv_store(device const float *kv [[buffer(0)]],
                      device half *cache [[buffer(1)]],
                      constant RunArgs &r [[buffer(2)]],
                      uint2 g [[thread_position_in_grid]]) {
-    cache[((g.x / HDIM) * r.ctx + r.pos + g.y) * HDIM + g.x % HDIM] = half(kv[g.y * KVHEADS * HDIM + g.x]);
+    cache[(r.pos + g.y) * KVHEADS * HDIM + g.x] = half(kv[g.y * KVHEADS * HDIM + g.x]);
 }
 
 // One threadgroup per query head and token. Its SIMD groups share the past tokens; inside one, each lane holds 4 of
@@ -415,18 +415,19 @@ kernel void attention(device const float4 *q [[buffer(0)]],
                       uint sg [[simdgroup_index_in_threadgroup]],
                       uint groups [[simdgroups_per_threadgroup]],
                       uint lane [[thread_index_in_simdgroup]]) {
+    enum { NEXT = KVHEADS * HDIM / 4 };     // from a token to the next one
     const uint kv = g.x / (QHEADS / KVHEADS), n = r.pos + g.y + 1, at = (g.y * QHEADS + g.x) * 32 + lane;
     const float4 mine = q[at] * rsqrt(float(HDIM));
-    kc += kv * r.ctx * 32 + lane;
-    vc += kv * r.ctx * 32 + lane;
+    kc += kv * 32 + lane;
+    vc += kv * 32 + lane;
     float4 acc = 0;
     float top = -1e30f, sum = 0;
     for (uint p = sg; p < n; p += groups) {
-        const float score = simd_sum(dot(mine, float4(kc[p * 32])));
+        const float score = simd_sum(dot(mine, float4(kc[p * NEXT])));
         const float new_top = max(top, score);
         const float keep = exp(top - new_top), e = exp(score - new_top);
         sum = sum * keep + e;
-        acc = acc * keep + e * float4(vc[p * 32]);
+        acc = acc * keep + e * float4(vc[p * NEXT]);
         top = new_top;
     }
     part[sg * 32 + lane] = acc;
@@ -453,13 +454,14 @@ kernel void add(device const float *a [[buffer(0)]],
     y[i] = a[i] + b[i];
 }
 
-// state += gate * sigmoid(W u + bias) * alpha * (x - state); gate * alpha is precomputed.
-kernel void update(device float *state [[buffer(0)]],
+// out = state + gate * sigmoid(W u + bias) * alpha * (x - state); gate * alpha is precomputed.
+kernel void update(device const float *state [[buffer(0)]],
                    device const float *x [[buffer(1)]],
                    device const float *wu [[buffer(2)]],
                    device const float *bias [[buffer(3)]],
                    device const float *gate_alpha [[buffer(4)]],
+                   device float *out [[buffer(5)]],
                    uint2 g [[thread_position_in_grid]]) {
     const uint i = g.y * WIDTH + g.x;
-    state[i] += gate_alpha[g.x] / (1 + exp(-wu[i] - bias[g.x])) * (x[i] - state[i]);
+    out[i] = state[i] + gate_alpha[g.x] / (1 + exp(-wu[i] - bias[g.x])) * (x[i] - state[i]);
 }

@@ -39,6 +39,5 @@ struct MatArgs {
 struct RunArgs {
     uint tokens;         // tokens in this chunk
     uint pos;            // position of the first one
-    uint ctx;            // KV cache length
     uint keep;           // save the recurrent state? Not while checking guesses
 };

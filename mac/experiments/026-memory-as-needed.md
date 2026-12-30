@@ -21,3 +21,17 @@
 3. **No array of zeros** (3.1 MB). It was only there to copy numbers by adding zero to them.
 
 **Prediction:** -103.8 -12.0 -3.1 = -119 MB, so 2.822 → 2.703 GB. Speed unchanged: attention reads 256 bytes at a time per head, as before, only from places that lie further apart. **Score +2.2%.** Too small alone.
+
+## While building: a win that wasn't one
+
+The first version saved 165 MB instead of the 119 I had predicted. More than predicted is a reason to look, not to celebrate. I counted again after texts of different lengths:
+
+| The engine's own memory, MB | 25 words | 1,120 words | 3,000 words |
+|---|---|---|---|
+| Main | 330.9 | 331.3 | 338.7 |
+| First version | 165.3 | 166.1 | 171.0 |
+| **Final version** | **174.3** | **212.5** | **278.5** |
+
+A cache that grows must need more memory for longer texts, and this one didn't. macOS counts a page of memory for a program when its CPU touches it for the first time. In the first version only the GPU ever wrote to the cache, so nobody was charged for it. The memory was used all the same, and the judge would have reported 47 MB too little.
+
+Now the CPU writes zeros to new pages first. That takes less than a millisecond for 256 words, and the numbers fit: 331.3 - 212.5 = 118.8 MB.
