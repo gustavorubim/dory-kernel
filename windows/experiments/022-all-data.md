@@ -13,3 +13,21 @@ The extra layer lets a second question depend on the first answer from the notes
 The study saw +18.4% on 24 real questions and +5.8% on 24 invented ones. The speed set is small. Check the official holdout separately after the decision.
 
 **Sources.** [Trainer results](../drafter/README.md), [paired timings](../drafter/engine_test.json), [export format](../drafter/export.py), [engine adaptation](../drafter/engine/make_deep.py), [previous engine](021-two-small-gains.md).
+
+## Result
+
+**Merge.** Attempt 1, commit `7a80b49`, score 5.453. All five paired rounds won. Median score ratio **1.0841** against 1.03158 required. KL 8.25e-8, top-1 agreement 100%, worst token gap zero.
+
+| Metric | 021 in the same run | 022 |
+|---|---:|---:|
+| Decode, tok/s | 232.90 | 252.51 |
+| Prefill, tok/s | 1,936.68 | 1,934.03 |
+| Memory, GB | 2.8360 | 2.8371 |
+
+## Why
+
+The predicted relative gain in decode held (+8.4% versus +8.6%). Both engines ran about 3% slower than in the earlier study. The extra work to build notes barely changed prefill (−0.14%). The external memory difference was 1.1 MB. File size and allocated bytes do not directly measure the peak counted by the judge.
+
+## Lesson
+
+The paired comparison matters. Comparing 252.5 to yesterday's 241.5 would suggest a gain of only 4.6%. The same-session baseline tells us what we gained from changing the drafter. The earlier study points to more tokens per pass paying for slightly more time per pass.
