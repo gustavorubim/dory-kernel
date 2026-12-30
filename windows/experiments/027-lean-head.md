@@ -22,18 +22,20 @@
 
 ## Why
 
-The eight-token kernel had two independent sources of register pressure. Here is the stack per thread from cuobjdump, and a single run over 24 varied prompts (all 895 passes, equal generations).
+The eight-token kernel had two independent sources of register pressure. Here is the stack per thread from cuobjdump, and timings over 24 varied prompts (all 895 passes, equal generations). The control is the mean of two rebuilt runs. Other rows are individual exploratory measurements.
 
 | Rows per head tile | Projection input | Stack bytes | Decode tok/s |
 |---:|---|---:|---:|
-| 4 | Eight private vectors | 544 | 239.56 |
+| 4 | Eight private vectors | 544 | 245.64 |
 | 2 | Eight private vectors | 400 | 245.63 |
 | 4 | Four private vectors | 528 | 245.66 |
 | 2 | Four private vectors | 112 | 245.09 |
 | 1 | Four private vectors | 96 | 240.66 |
 | 2 | Direct shared reads | 112 | 245.47 |
 
-The final version reads inputs directly from shared memory in the existing projection loop for all pass widths. This also removed the private copy and shortened the source. Only the eight-token head changes its tile. Its separate lab control got 240.14 tok/s. The judge measured essentially equal decode, so the lab speed difference did not transfer. The expected memory saving of about 22 MB was close to the measured 17.1 MB. The eight-token body now sets the stack maximum at 312 bytes.
+The final version reads inputs directly from shared memory in the existing projection loop for all pass widths. This also removed the private copy and shortened the source. Only the eight-token head changes its tile. The expected memory saving of about 22 MB was close to the measured 17.1 MB. The eight-token body now sets the stack maximum at 312 bytes.
+
+**Correction during 028.** The initial 239.56 and 240.14 tok/s controls were the 025 executable left on disk from judging 026. Rebuilding both revisions and alternating them gave 245.69 and 245.59 for 026, 245.91 and 245.26 for 027. All generations agreed. This confirms the negligible speed difference seen by the judge, which rebuilt both engines independently.
 
 ## Lesson
 
