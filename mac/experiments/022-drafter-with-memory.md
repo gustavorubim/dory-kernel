@@ -33,3 +33,19 @@
 | Varied (20) | 2.13 | 2.23 | x1.028 |
 
 The same pattern as on Windows, down to the code prompt that gets slower.
+
+## Result
+
+**Verdict:** reject, attempt 1 · **Score ratio x1.027**, won 4 of 5 rounds, needed x1.053 · decode 51.56 → 53.21 tok/s (x1.032), prefill 221.9 → 220.4, memory 2.821 → 2.830 GB, answers identical (KL 8e-8)
+
+## Why
+
+Predicted x1.015 for decoding, counted x1.016, measured x1.032. The rest is probably noise: one of five rounds went to the engine without notes. Windows measured x1.021 for the same step.
+
+Both machines agree on what this drafter does. It finds words that the text mentioned before, which helps in maths and in long texts, and it hurts a little in code.
+
+## Lesson
+
+A real gain can be too small to prove with four prompts. The bar is there so that noise doesn't get merged, and it can't tell a true 2% from a lucky one. The Windows climb solved that by judging two small gains together. The same can be done here when a second one is ready, so the branch stays.
+
+**Sources:** [Windows 018](../../windows/experiments/018-drafter-with-memory.md), which compares it with [DFlash](https://arxiv.org/abs/2602.06036), [DFlash 2](https://inco.ai/blog/dflash2/) and [DSpark](https://arxiv.org/abs/2607.05147).
