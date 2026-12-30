@@ -225,7 +225,7 @@ template <int NT> FN int list_columns(const Op &op, int tokens, float *shared) {
 }
 
 template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, int n) {
-    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, AHEAD = NT == 1 ? 2 : NT == 4 ? 6 : 4, FOURS = (NT + 3) / 4 };
+    enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, AHEAD = NT == 4 ? 6 : 2, FOURS = (NT + 3) / 4 };
     const uint16_t *list = (const uint16_t *)((const int *)shared + 32);
     const float *near = shared + NEAR;
     // SPAN warps cover all rows, 8 per lane. With 1024 threads there are two such sets, which share the columns.
