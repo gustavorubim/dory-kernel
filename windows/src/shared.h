@@ -25,10 +25,11 @@ enum : int {
     DEPTHS = 3,          // hidden states that the guesser reads
     GUESSES = 3,         // words that it guesses
     RANK = 512,          // its width
-    HEADS = 8,           // it has an attention layer with so many heads
+    DEEP = 2,            // it has so many layers
+    HEADS = 8,           // each with an attention of so many heads
     RECALL = 508,        // that looks back over so many words
     NOTES = 512,         // and room for the notes on this many
-    THOUGHTS = 2048,     // and the size of its hidden layer
+    THOUGHTS = 2048,     // and the size of its hidden layers
     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
 };
 
@@ -88,20 +89,25 @@ struct Rivals { int count; float bar; Best word[15]; };
 
 // A small network that guesses the next words from the model's hidden states h. windows/src/guesser trained it.
 //   a = V h + E[last word]     b = a + O attention(Q norm(a))     z = b + D relu(C norm(b))^2     odds = softmax(U norm(z))
+// With more layers, the next one starts from z instead of a.
 // and, to guess one word further:   a = A norm(z) + E[guess].
-// The attention looks at notes on earlier words: K norm(a) and X norm(a) of the time when each was the last word.
+// The attention looks at notes on earlier words: K norm(a) and X norm(a) of the time when each was the last word. Every
+// layer has its own K and X, but they all read the same a, so that a prompt's notes can be made at once.
 // Its matrices hold 8-bit numbers with a scale per row. V also has one per column. D is stored by column.
 struct Bytes8 { const signed char *q; const float *row, *col; };
 struct Odds { float top, sum; int row; };   // the best score, the sum of exp(score - top), and where the best one is
+struct Thinker { Bytes8 Q, O, C, D; };      // a layer, for one of the guesses
+struct Notes { Bytes8 K, X; float *keys, *values; };     // [position % NOTES][RANK]
 struct Guesser {
     int vocab;              // it only knows the words that the model tends to use
     const int *row_of;      // the row of each token in E and U, or -1
-    Bytes8 V, E, U, A, C, D, Q, K, X, O;
+    Bytes8 V, E, U, A[GUESSES];     // A[i] leads from guess i to the next one
+    Thinker layer[GUESSES][DEEP];   // may be the same for all guesses
+    Notes notes[DEEP];
     const float *hidden;    // [depth][token][WIDTH]
     const Best *best;       // [token][core]: the words that the model just chose
     float *a;               // [token][RANK]: V h, or A norm(z)
     float *early;           // [token][RANK]: V h for the tokens of a prompt
-    float *keys, *values;   // [position % NOTES][RANK]: the notes
     float *q, *o;           // [token][RANK]: Q norm(a), and what the attention adds to a
     float *found;           // [core][token][2 + RANK / HEADS]: the best score, the sum of exp(score - best), and the sum of the values times that
     float *part;            // [core][token][RANK]: what each core adds to z
