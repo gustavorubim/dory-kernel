@@ -877,10 +877,8 @@ struct Engine {
 
     // ----- commands -----
 
-    // With `states`, also writes the hidden states behind each word to a file, which train_guesser.py learns from.
     template<bool Chat = false>
-    void generate(const std::vector<int> &prompt, uint n, const char *states, const std::vector<int> &stop_ids = {}) {
-        FILE *f = states ? fopen(states, "wb") : nullptr;
+    void generate(const std::vector<int> &prompt, uint n, const std::vector<int> &stop_ids = {}) {
         std::chrono::steady_clock::time_point start;
         if constexpr (Chat) start = std::chrono::steady_clock::now();
         reset();
@@ -906,7 +904,6 @@ struct Engine {
         emit(text.back());
         if constexpr (Chat) if (stopped) return;
         Vec behind = depths(0);     // the hidden states that chose the latest token
-        if (f) fwrite(behind.data(), 4, behind.size(), f);
         // If the rough scores leave a small doubt about the latest token, the next pass starts with the likely one, and
         // the exact rows are read while the GPU is busy. If another token wins, that pass is thrown away.
         Head::Doubt doubt;
@@ -934,7 +931,6 @@ struct Engine {
                 if (!open) emit(text.back());
                 if constexpr (Chat) if (stopped) return;
                 behind = depths(right);
-                if (f) fwrite(behind.data(), 4, behind.size(), f);
                 said++;
             } while (++right < T && !open && ids[right] == text.back());
             if (check) {
@@ -942,7 +938,6 @@ struct Engine {
                 confirmed = right;
             }
         }
-        if (f) fclose(f);
     }
 
     static void say(int token) {
@@ -955,7 +950,7 @@ struct Engine {
     // returns the number of guesses that should gain the most time, which may be none.
     std::vector<int> draft(const std::vector<int> &text, const Vec &hidden, uint n) {
         static constexpr float kPass[] = {35, 36.9, 43.1, 44.1};    // ms with 0 to 3 guesses, measured on an M4
-        static constexpr float kPerMs = 1 / 22.0f;                  // tokens a millisecond is worth, about the engine's speed
+        static constexpr float kPerMs = 1 / 18.0f;                  // tokens a millisecond is worth, about the engine's speed
         int words[Guesser::WORDS];
         float chance[Guesser::WORDS];
         guesser.guess(hidden.data(), text.back(), words, chance);
@@ -1056,7 +1051,7 @@ int main(int argc, char **argv) {
                 }
                 std::vector<int> prompt = ints(r[@"prompt"]);
                 if (prompt.empty()) fail("empty prompt");
-                if ([op isEqualToString:@"generate"]) engine.generate(prompt, [r[@"n"] unsignedIntValue], [r[@"states"] UTF8String]);
+                if ([op isEqualToString:@"generate"]) engine.generate(prompt, [r[@"n"] unsignedIntValue]);
                 else if (chat && [op isEqualToString:@"chat_generate"]) {
                     NSNumber *n = r[@"n"];
                     if (![n isKindOfClass:[NSNumber class]]) fail("invalid chat n");
@@ -1071,7 +1066,7 @@ int main(int argc, char **argv) {
                         if (!std::isfinite(token) || std::floor(token) != token || token < 0 || token >= kVocab)
                             fail("invalid stop token");
                     }
-                    engine.generate<true>(prompt, uint(count), nullptr, ints(stop));
+                    engine.generate<true>(prompt, uint(count), ints(stop));
                 }
                 else if ([op isEqualToString:@"logits"]) {
                     std::vector<int> p = ints(r[@"positions"]);
