@@ -37,3 +37,23 @@ The varied prompts gain nothing because the old guesser was trained on prompts o
 On the CPU a guess of three words takes 0.80 ms instead of 0.58. That is twice as long as the best case, because the CPU has just been waiting for the GPU and runs slowly at first.
 
 The Mac's own trainer is gone, since it can't make this network. The new one is in `windows/src/guesser/`.
+
+## Result
+
+**Verdict:** merge, attempt 1 · **Score ratio x1.088**, won 5 of 5 rounds · decode 48.14 → 52.69 tok/s (x1.095), prefill 217.8 → 222.0, memory 2.834 → 2.821 GB, answers identical (KL 8e-8)
+
+The Mac was warmer and busier than in the morning, so both engines were about 7% slower than the 51.7 tok/s that 018 recorded. The judge runs them in turns, so the ratio holds, but the score in the ledger (4.94) looks like a smaller step up from 018 (4.92) than it was.
+
+## Why
+
+Predicted x1.07 for decoding, counted x1.089, measured x1.095. The one thing I got wrong was memory: it went down by 13 MB instead of up. The new matrices are used where they lie in the program file. The old code copied them first, so they were in memory twice.
+
+Per prompt (pass counts): chat x1.05, code x1.08, maths x1.17, long x1.07. On the holdout x1.13, x1.34, x1.04 and x1.16. So this gain is not one lucky prompt, unlike in 018.
+
+On Windows the same network gave x1.079. A pass with three guesses costs 1.15 times a plain one there and 1.26 times here, so I expected less on the Mac. But the Mac also started from fewer words per pass on most prompts.
+
+## Lesson
+
+A drafter is data, not a kernel. The state it reads comes out of the same model on any machine, so what one machine learned works on the other without a change. Only the few loops that multiply its matrices had to be written again.
+
+**Sources:** [Windows 015](../../windows/experiments/015-trained-here.md), and the weights from its commit 2234b92.
