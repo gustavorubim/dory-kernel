@@ -34,3 +34,26 @@ One number has to be measured again: how long a pass takes with 1, 2, 3 or 4 wor
 Compared with a pass of one word, those of 2, 3 and 4 take 1.05, 1.23 and 1.27 times as long. The numbers in the code say 1.05, 1.23 and 1.26, so they stay as they are.
 
 The text is the same as main's for all 8 prompts of the benchmark and the holdout.
+
+## Result
+
+**Verdict:** merge, attempt 1 · **Score ratio x1.072**, won 5 of 5 rounds, needed x1.053 · decode 52.89 → 55.21 tok/s (x1.044), prefill 218.0 → 219.3, memory 2.822 → 2.707 GB, answers identical (KL 8e-8, all 8 texts the same)
+
+## Why
+
+**Was the prediction right?** It was a little too high: +7.2% instead of +8 to 9%.
+
+| | Predicted | Measured |
+|---|---|---|
+| Decode | x1.07 | x1.044 |
+| Prefill | x1.01 | x1.006 |
+| Memory | 2.71 GB | 2.707 GB |
+
+Memory is right to the last digit, as it was for Windows. Decode gained less than its parts promised. Two of the parts had been measured with some luck: 022 with x1.032 for a guesser that saves 1.6% of the passes in the benchmark by my own count, and 025, which gave between nothing and 1.5%. Counting passes and timing them gives 1.016 for the guesser, times about 1.03 for the faster passes: x1.046. That is what the judge found. I should have predicted from those numbers instead of from single judged runs.
+
+**On other text the new guesser does better:** 2.8% fewer passes on 20 varied prompts, 0.5% more on the holdout.
+
+## Lessons
+
+- **Small gains are real if you can explain them.** Each of the four was below the bar, and their sum passed with 5 of 5 rounds. Windows found the same in its 012 and 021.
+- **A single judged run is not a good source for the next prediction.** Its error is as large as the gains that are left. Counting what the engine does, and timing that, was closer.
