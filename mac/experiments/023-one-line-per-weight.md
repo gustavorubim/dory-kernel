@@ -20,3 +20,18 @@ So for four words about 4.6 of 44 ms go into arithmetic that the memory doesn't 
 **The idea:** today every weight is looked up in a table of 16 numbers, which is a read from memory for each of them. But the four bits of a weight (sign, two of exponent, one of mantissa) are laid out like the top of a half-precision number, only with a narrower exponent. If they are put in the right place of a half, the hardware reads the correct value divided by 2^14, including 0 and 0.5, which are "denormal" in both formats. Getting them there takes a shift up, so that the sign is the top bit, a shift down by 3, which copies the sign into the gap, and one mask. The same for all four weights of a group.
 
 **Prediction:** if this removes a third of the excess, a pass of four words takes 1.5 ms less (3.5%), one of two words perhaps 1% less, and one of one word nothing. Two thirds of the passes check four words. **Decode x1.025, prefill x1.01, score +2.7%.** Too little for the bar of +5.3%, unless the code also gets shorter.
+
+## Measured before judging
+
+Passes that check exactly this many right words, versions in turns, median of 6:
+
+| | 1 word | 2 words | 4 words |
+|---|---|---|---|
+| Main | 36.0 ms | 38.6 ms | 47.0 ms |
+| 4-bit weights with shifts, in the row kernels | x0.996 | x0.995 | **x0.948** |
+| The same, and scaling each block's sum instead of each weight | x0.996 | x0.998 | x0.948 |
+| Shifts everywhere (4 and 8 bits, by row and by column) | x1.002 | x0.992 | x0.959 |
+
+The 1% between the second and the last row is within the noise: reverting the new parts one by one changed nothing I could measure. So I keep the last version, because it is the shortest: one line per format, no table, 17 lines added and 27 deleted.
+
+In 002 I had tried shifts for one word, and they were no faster. That is still so. A pass of one word waits for memory, and only with four words does arithmetic become the limit.
