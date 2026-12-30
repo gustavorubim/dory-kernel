@@ -334,7 +334,9 @@ kernel void conv(device float *x [[buffer(0)]],
     }
 }
 
-// The recurrent state. One SIMD group per value head; each lane keeps one 64-wide row of S in registers.
+// The recurrent state. A SIMD group takes 8 rows of a value head, and four lanes share the 64 columns of a row.
+// For every token, S answers to three keys and changes after each, S += s k, and then it answers to a query. All four
+// answers are worked out before S changes, because it is known what each change adds to the later ones: s (k . next key).
 kernel void gdp(device const float *x [[buffer(0)]],
                 device const float *ga [[buffer(1)]],
                 device const float *gb [[buffer(2)]],
@@ -343,34 +345,50 @@ kernel void gdp(device const float *x [[buffer(0)]],
                 device float4 *state [[buffer(5)]],
                 device float *out [[buffer(6)]],
                 constant RunArgs &r [[buffer(7)]],
-                uint head [[threadgroup_position_in_grid]],
+                uint g [[threadgroup_position_in_grid]],
                 uint lane [[thread_index_in_simdgroup]]) {
-    state += (head * VDIM + lane) * (KDIM / 4);
-    float4 S[KDIM / 4];
-    for (uint i = 0; i < KDIM / 4; i++) S[i] = state[i];
-    const uint khead = head / (VHEADS / KHEADS);
+    enum { N = KDIM / 16, NEXT = KHEADS * KDIM / 4 };       // from a key to the next one. The query comes after the last key
+    const uint head = g / 4, at = g * 8 + lane / 4;         // the value head, and the row among those of all heads
+    state += at * KDIM / 4 + lane % 4;
+    float4 S[N];
+    UNROLL for (uint i = 0; i < N; i++) S[i] = state[i * 4];
     for (uint t = 0; t < r.tokens; t++) {
         device const float *row = x + t * CONV;
+        device const float4 *key = (device const float4 *)(row + 9216) + head / (VHEADS / KHEADS) * KDIM / 4 + lane % 4;
+        float4 a[N], b[N], c[N], q[N], own = 0;
+        float3 with_a = 0, others = 0;                      // the products of the keys with each other
+        UNROLL for (uint i = 0; i < N; i++) {
+            a[i] = key[i * 4]; b[i] = key[i * 4 + NEXT]; c[i] = key[i * 4 + 2 * NEXT]; q[i] = key[i * 4 + 3 * NEXT];
+            own += float4(dot(a[i], a[i]), dot(b[i], b[i]), dot(c[i], c[i]), dot(q[i], q[i]));
+            with_a += float3(dot(a[i], b[i]), dot(a[i], c[i]), dot(a[i], q[i]));
+            others += float3(dot(b[i], c[i]), dot(b[i], q[i]), dot(c[i], q[i]));
+        }
+        const float4 inv = rsqrt(quad_sum(own) + 1e-6f);
+        with_a = quad_sum(with_a);
+        others = quad_sum(others);
+
         const float z = ga[t * VHEADS + head] + bias[head];
         const float softplus = max(z, 0.0f) + log(1 + exp(-abs(z)));
         const float decay = exp(-rate[head] * softplus);
-        for (uint i = 0; i < KDIM / 4; i++) S[i] *= decay;
-        for (uint m = 0; m < STEPS; m++) {
-            device const float4 *k = (device const float4 *)(row + 9216 + m * 512 + khead * KDIM);
-            float kk = 1e-6f, sk = 0;
-            for (uint i = 0; i < KDIM / 4; i++) { kk += dot(k[i], k[i]); sk += dot(S[i], k[i]); }
-            const float v = row[m * WIDTH + head * VDIM + lane];
-            const float g = gb[t * STEPS * VHEADS + m * VHEADS + head];
-            const float step = (v - sk * rsqrt(kk)) * rsqrt(kk) / (1 + exp(-g));
-            for (uint i = 0; i < KDIM / 4; i++) S[i] += step * k[i];
+        float4 answer = 0;
+        UNROLL for (uint i = 0; i < N; i++) {
+            S[i] *= decay;
+            answer += float4(dot(S[i], a[i]), dot(S[i], b[i]), dot(S[i], c[i]), dot(S[i], q[i]));
         }
-        device const float4 *q = (device const float4 *)(row + 10752 + khead * KDIM);
-        float qq = 1e-6f, sq = 0;
-        for (uint i = 0; i < KDIM / 4; i++) { qq += dot(q[i], q[i]); sq += dot(S[i], q[i]); }
-        out[t * WIDTH + head * VDIM + lane] = sq * rsqrt(qq) * 0.125f;
+        answer = quad_sum(answer);
+        float3 v, gate;
+        UNROLL for (uint m = 0; m < STEPS; m++) {
+            v[m] = row[m * WIDTH + at];
+            gate[m] = inv[m] / (1 + exp(-gb[(t * STEPS + m) * VHEADS + head]));
+        }
+        const float s0 = (v.x - answer.x * inv.x) * gate.x;
+        const float s1 = (v.y - (answer.y + s0 * with_a.x) * inv.y) * gate.y;
+        const float s2 = (v.z - (answer.z + s0 * with_a.y + s1 * others.x) * inv.z) * gate.z;
+        if (lane % 4 == 0) out[t * WIDTH + at] = (answer.w + s0 * with_a.z + s1 * others.y + s2 * others.z) * inv.w * 0.125f;
+        UNROLL for (uint i = 0; i < N; i++) S[i] += s0 * a[i] + s1 * b[i] + s2 * c[i];
     }
     if (r.keep)
-        for (uint i = 0; i < KDIM / 4; i++) state[i] = S[i];
+        UNROLL for (uint i = 0; i < N; i++) state[i * 4] = S[i];
 }
 
 // o * silu(z), then an RMS norm over each of 8 groups of 384.

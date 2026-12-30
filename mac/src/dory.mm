@@ -705,7 +705,7 @@ struct Engine {
     void update_state(const Layer &l, const Step &s, Buf mixed, Buf ga, Buf gb, uint T) {
         [enc setComputePipelineState:pipe("gdp")];
         bind(0, mixed); bind(1, ga); bind(2, gb); bind(3, l.rate); bind(4, l.bias); bind(5, s.state); bind(6, o); args(7, T);
-        go("gdp", MTLSizeMake(VHEADS, 1, 1), MTLSizeMake(32, 1, 1), true);
+        go("gdp", MTLSizeMake(VHEADS * VDIM / 8, 1, 1), MTLSizeMake(32, 1, 1), true);
     }
 
     void replay_confirmed() {

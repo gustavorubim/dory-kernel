@@ -27,3 +27,21 @@ So I leave attention alone: even if it took no time at all, the score would gain
 | Changes of S | 3 | 3, together |
 
 **Prediction:** 8 walks instead of 12, so a third less arithmetic, and about 25% less time for this kernel. Prefill x1.02, decode x1.02. **Score +2.3%.** Too small alone, like 022 and 024.
+
+## While building
+
+(The state is updated 34 times per pass, not 36: that is how many layers have one.)
+
+**The step alone**, in µs per layer:
+
+| | 1 word | 4 words | 256 words |
+|---|---|---|---|
+| Main | 32 | 63 | 2,694 |
+| One round, as predicted above | 29 | 57 | 2,392 |
+| **One round, and 8 rows per SIMD group instead of 32** | **26** | **42** | **1,272** |
+
+One round alone gave 11% in prompts instead of the 25% I expected. So arithmetic was not all of it.
+
+**The second change** wasn't in my prediction. Each lane kept a whole row of the state, 64 numbers, and each of the 32 lanes read all 64 numbers of all four keys: the same numbers 32 times. Now four lanes share a row, so each holds 16 numbers and reads a quarter of every key, and they add up their parts. There are 4 times as many SIMD groups, which also divide better among 10 cores than 96 did.
+
+**New prediction, before judging:** the state's 8.3% of a prompt shrinks by 53%: prefill x1.046. A pass of four words saves 34 x 21 µs = 0.7 of 44 ms, and one of one word 0.2 of 35 ms: decode x1.01, or a little more with the replays. **Score +2%.**
