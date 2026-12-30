@@ -1,0 +1,8 @@
+{
+ "sets": "old,big0,big1,real0",
+ "init": "all512",
+ "options": {
+  "layers": 2
+ },
+ "run": "two_layers"
+}

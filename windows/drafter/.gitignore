@@ -1,0 +1,6 @@
+bin/
+lab/
+*.init
+*.log
+*.net
+*.odds*

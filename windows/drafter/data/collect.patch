@@ -1,0 +1,467 @@
+diff --git a/windows/src/dory.cpp b/windows/src/dory.cpp
+index 6c3379c..1fbd3af 100644
+--- a/windows/src/dory.cpp
++++ b/windows/src/dory.cpp
+@@ -13,6 +13,7 @@
+ #include <functional>
+ #include <iostream>
+ #include <map>
++#include <random>
+ #include <string>
+ #include <utility>
+ #include <vector>
+@@ -250,7 +251,7 @@ struct Engine {
+         rows = gpu.floats(DEPTHS * SCORED * WIDTH); logits = gpu.floats(size_t(SCORED) * VOCAB);
+         check(cudaMallocHost(&embedded, T * WIDTH * 2));
+         check(cudaDeviceGetAttribute(&cores, cudaDevAttrMultiProcessorCount, 0));
+-        partial = gpu.floats(size_t(cores) * SCORED * WIDTH);
++        partial = gpu.floats(size_t(cores) * std::max<int>(SCORED * WIDTH, PARTS * 16 * 32));
+         check(cudaMallocHost(&seen, SCORED * WIDTH * 4));
+         check(cudaMallocHost(&rivals, SCORED * cores * sizeof(Rivals)));
+         if (profile) check(cudaMallocHost(&times, 4096 * 8));
+@@ -385,6 +386,7 @@ struct Engine {
+         if (tensor) split(in, in_stride, m.cols);
+         Op &op = add(MAT, in, out);
+         op.halves = tensor ? halves : nullptr;
++        op.state = partial;
+         op.format = m.format; op.turned = m.turned; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.top = m.top; op.w = m.w; op.s = m.s;
+         op.in_stride = in_stride; op.out_stride = out_stride; op.mul = mul; op.add = plus;
+         return op;
+@@ -455,12 +457,12 @@ struct Engine {
+                 mat(l.z, h, WIDTH, z, WIDTH);
+             });
+             Op &conv = add(CONVOLVE, nullptr, mixed);
+-            conv.w = l.conv; conv.state = zeroed(RING * CONV);
++            conv.w = l.conv; conv.state = zeroed(size_t(TEXTS) * RING * CONV);
+             Op &r = add(RELATE, mixed, related);
+             r.in2 = ga; r.in3 = gb; r.mul = l.rate; r.add = l.bias;
+             Op &g = add(GDP, mixed, o);
+             g.halves = related;
+-            g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(VHEADS * VDIM * KDIM);
++            g.in2 = ga; g.in3 = gb; g.mul = l.rate; g.add = l.bias; g.state = zeroed(size_t(TEXTS) * VHEADS * VDIM * KDIM);
+             float *kept = gpu.floats(FEW * (CONV + VHEADS + STEPS * VHEADS));
+             g.kept = kept;
+             together([&] {
+@@ -488,7 +490,9 @@ struct Engine {
+ 
+     void mark(const std::string &name, float *result) { marks.push_back({name, {int(ops.size()), result}}); }
+ 
++    float *shown;
+     void record() {
++        shown = gpu.floats(2 * TEXTS * WIDTH);
+         const std::string seam = "model.loop_seam.";
+         add(EMBED, (const float *)embedded, hin);
+         mark("embed", hin);
+@@ -521,8 +525,8 @@ struct Engine {
+         }
+         const float *ones = gpu.upload(Vec(WIDTH, 1));
+         auto show = [&](int depth) {        // to the guesser
+-            Op &op = add(NORM, state, rows + depth * SCORED * WIDTH);
+-            op.mul = ones; op.scoring = true;
++            Op &op = add(NORM, state, shown + (depth - 1) * TEXTS * WIDTH);
++            op.mul = ones;
+         };
+         show(1);
+         for (int i = kInput + kLoop; i < kLayers; i++) {
+@@ -576,6 +580,20 @@ struct Engine {
+ 
+     // The word with the highest exact score. The GPU lists all words that could reach a certain bar. If the winner of the
+     // list does, no other word can beat it. If it doesn't, or the list was too long, look at all words.
++    // A word at random by its odds, leaving out the unlikely ones. Without `end`, the text goes on.
++    int draw(int scored, bool end) {
++        static std::mt19937_64 dice(std::random_device{}());
++        static Vec most(VOCAB);
++        check(cudaMemcpy(most.data(), logits + size_t(scored) * VOCAB, VOCAB * 4, cudaMemcpyDeviceToHost));
++        if (!end) most[11] = -1e9f;
++        const float top = *std::max_element(most.begin(), most.end());
++        std::vector<std::pair<double, int>> sums;
++        double sum = 0;
++        for (int t = 0; t < VOCAB; t++) if (most[t] > top - 6) sums.push_back({sum += exp(double(most[t] - top) / 0.75), t});
++        const double at = std::uniform_real_distribution<>(0, sum)(dice);
++        for (auto [upto, t] : sums) if (upto >= at) return t;
++        return sums.back().second;
++    }
+     int best(int scored) const {
+         const Rivals *r = rivals + scored * cores;
+         const float *x = seen + scored * WIDTH;
+@@ -706,6 +724,121 @@ struct Engine {
+         }
+     }
+ 
++    // Answers many prompts at once and writes the tokens and hidden states of each text:
++    // OUT.tokens: per text, int32 length, prompt length, tokens. OUT.states: per token, 3 x WIDTH signed bytes in units of OUT.scale.
++    void answer_all(const std::string &in, const std::string &out, int longest, double seconds, const std::string &scales, int depths) {
++        std::vector<std::vector<int>> prompts;
++        FILE *f = fopen(in.c_str(), "rb");
++        for (int n; fread(&n, 4, 1, f) == 1;) { prompts.emplace_back(n); fread(prompts.back().data(), 4, n, f); }
++        fclose(f);
++        FILE *ft = create(out + ".tokens"), *fs = create(out + ".states4");
++        struct Text { std::vector<int> ids; int prompt = 0, at = 0; std::vector<signed char> h; bool on = false; int most = 0; bool invents = false; int cap = 0; };
++        const std::vector<int> start{10,3263,1010}, tail{11,1010,10,1503,19464,1010,12,1010};
++        std::vector<Text> texts(TEXTS);
++        size_t next = 0, words_made = 0, kept = 0;
++        char *cache;
++        check(cudaMalloc(&cache, block * TEXTS * EACH_TEXT));
++        check(cudaMemset(cache, 0, block * TEXTS * EACH_TEXT));
++        for (auto [p, size] : states) check(cudaMemset(p, 0, size));
++        std::vector<float> h(size_t(DEPTHS) * TEXTS * WIDTH), scale(DEPTHS * WIDTH), square(DEPTHS * WIDTH);
++        int steps = 0;
++        if (!scales.empty()) {      // from an earlier run
++            FILE *fc = fopen(scales.c_str(), "rb");
++            if (!fc || fread(scale.data(), 4, scale.size(), fc) != scale.size()) fail("no scales");
++            fclose(fc);
++            steps = 40;
++        }
++        const auto begun = std::chrono::steady_clock::now();
++        auto spent = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count(); };
++        double took[3] = {};
++        took[0] -= spent();
++        for (;; steps++) {
++            const bool late = spent() > seconds;
++            Pass p{TEXTS};
++            p.past[0] = cache; p.block = block;
++            bool any = false;
++            for (int t = 0; t < TEXTS; t++) {
++                Text &x = texts[t];
++                if (!x.on && next < prompts.size() && !late) {
++                    x = Text{prompts[next], int(prompts[next].size()), 0, {}, true, next % 3 ? 170 : longest};
++                    if (x.ids == start) { x.invents = true; x.prompt = 1 << 20; x.cap = 40 + int(next * 7919 % 9) * 25; }      // the model writes the question too
++                    next++;
++                    for (auto [q, size] : states) check(cudaMemsetAsync((char *)q + size / TEXTS * t, 0, size / TEXTS));
++                }
++                any |= x.on;
++                p.where[t] = short(x.on ? x.at : 0);
++                memcpy(embedded + size_t(t) * WIDTH, words + size_t(x.on ? x.ids[x.at] : 0) * WIDTH, WIDTH * 2);
++            }
++            if (!any) break;
++            took[0] += spent(); took[1] -= spent();
++            launch(on_gpu, ops.data(), 0, body, p, true);
++            took[1] += spent(); took[2] -= spent();
++            check(cudaMemcpy(h.data() + TEXTS * WIDTH, shown, 2 * TEXTS * WIDTH * 4, cudaMemcpyDeviceToHost));
++            for (int g = 0; g < TEXTS; g += SCORED) {
++                Pass q{SCORED};
++                q.score_from = g; q.scored = SCORED;
++                launch(on_gpu, ops.data(), body, end, q, true, true);
++                memcpy(h.data() + g * WIDTH, seen, SCORED * WIDTH * 4);
++                for (int i = 0; i < SCORED; i++) {
++                    Text &x = texts[g + i];
++                    if (x.on && x.at + 1 == int(x.ids.size())) {
++                        x.ids.push_back(x.invents ? draw(i, x.ids.size() > 8) : best(i));
++                        words_made++;
++                        if (x.invents && (x.ids.back() == 11 || int(x.ids.size()) > x.cap)) {
++                            if (x.ids.back() == 11) x.ids.pop_back();
++                            x.ids.insert(x.ids.end(), tail.begin(), tail.end());
++                            x.prompt = int(x.ids.size());
++                            x.invents = false;
++                        }
++                    }
++                }
++            }
++            took[2] += spent(); took[0] -= spent();
++            if (steps < 40) {       // the usual size of each number
++                for (int d = 0; d < DEPTHS; d++) for (int t = 0; t < TEXTS; t++) for (int c = 0; c < WIDTH; c++) { const float v = h[(size_t(d) * TEXTS + t) * WIDTH + c]; square[d * WIDTH + c] += v * v; }
++                if (steps == 39) {
++                    for (int c = 0; c < DEPTHS * WIDTH; c++) scale[c] = (sqrtf(square[c] / (40 * TEXTS)) + 1e-6f) / 16;
++                    FILE *fc = create(out + ".scale"); fwrite(scale.data(), 4, scale.size(), fc); fclose(fc);
++                    for (Text &x : texts) if (x.on) { x = Text{prompts[&x - texts.data()], int(prompts[&x - texts.data()].size()), 0, {}, true, x.most}; }     // start these again
++                    for (auto [q, size] : states) check(cudaMemset(q, 0, size));
++                    next = TEXTS;
++                }
++                else for (Text &x : texts) if (x.on) x.at++;
++                continue;
++            }
++            for (int t = 0; t < TEXTS; t++) {
++                Text &x = texts[t];
++                if (!x.on) continue;
++                const size_t from = x.h.size();
++                x.h.resize(from + DEPTHS * WIDTH);
++                for (int d = 0; d < DEPTHS; d++) {
++                    const float *v = &h[(size_t(d) * TEXTS + t) * WIDTH], *s = &scale[d * WIDTH];
++                    signed char *to = &x.h[from + d * WIDTH];
++                    for (int c = 0; c < WIDTH; c++) to[c] = (signed char)(std::max(-127.f, std::min(127.f, v[c] / s[c])) + 128.5f - 128);
++                }
++                x.at++;
++                if (x.at - x.prompt >= x.most || x.at >= PAST * EACH_TEXT || (x.at >= x.prompt && x.ids[x.at] == 11)) {
++                    const int head[2] = {x.at + 1, x.prompt};
++                    fwrite(head, 4, 2, ft); fwrite(x.ids.data(), 4, x.at + 1, ft);
++                    // Two numbers in a byte: 15 levels, 7/16 of the usual size apart.
++                    std::vector<uint8_t> packed(x.h.size() / 2);
++                    auto level = [](int q) { return std::max(-7, std::min(7, (q + (q < 0 ? -3 : 3)) / 7)) + 8; };
++                    for (size_t i = 0; i < packed.size(); i++) packed[i] = uint8_t(level(x.h[i * 2]) | level(x.h[i * 2 + 1]) << 4);
++                    fwrite(packed.data(), 1, packed.size(), fs);
++                    kept += x.at;
++                    x.on = false;
++                }
++            }
++            if (steps % 200 == 0) {
++                fprintf(stderr, "%5.0f s, step %d, prompt %zu of %zu, %zu words made, %.0f a second, %zu kept\n", spent(), steps, next, prompts.size(), words_made, words_made / spent(), kept);
++                fprintf(stderr, "        model %.1f ms, words %.1f ms, the rest %.1f ms\n", took[1] / (steps + 1) * 1e3, took[2] / (steps + 1) * 1e3, (spent() + took[0]) / (steps + 1) * 1e3);
++                fflush(ft); fflush(fs);
++            }
++        }
++        fclose(ft); fclose(fs);
++        fprintf(stderr, "%zu words made in %.0f s, %zu kept\n", words_made, spent(), kept);
++    }
++
+     // Chat is opt-in; the fixed-count benchmark instantiation has no timers or stop checks.
+     template<bool Chat = false>
+     void generate(const std::vector<int> &prompt, int n, const std::vector<int> &stop_ids = {}) {
+@@ -848,6 +981,7 @@ int main(int argc, char **argv) {
+     check(cudaSetDeviceFlags(cudaDeviceScheduleSpin));
+     check(cudaDeviceSetLimit(cudaLimitStackSize, 0));   // CUDA would reserve 1 KB for each of 94,208 threads. It adds what a kernel needs
+     Engine engine(opt["--model"], std::stoi(opt["--loops"]), std::stoi(opt["--ctx"]));
++    if (opt.count("--prompts")) { engine.answer_all(opt["--prompts"], opt["--out"], std::stoi(opt["--longest"]), std::stod(opt["--seconds"]), opt["--scale"], opt.count("--depths") ? std::stoi(opt["--depths"]) : 7); return 0; }
+     const bool chat = opt["--chat"] == "1";
+     puts(chat ? "{\"ready\": true, \"chat_v1\": true}" : "{\"ready\": true}");
+     fflush(stdout);
+diff --git a/windows/src/kernels.cu b/windows/src/kernels.cu
+index e399018..3b9e12f 100644
+--- a/windows/src/kernels.cu
++++ b/windows/src/kernels.cu
+@@ -375,27 +375,52 @@ struct Mxfp8Turned : Mxfp8Tile {
+     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Mxfp8>(op, row, b); }
+ };
+ 
+-// A warp takes 16 rows and 8 * GROUPS tokens. It asks for BATCH tiles before it computes, because it would otherwise spend
+-// most of its time waiting for memory. The warps of a block take different rows and the same tokens, so that one read of
+-// the inputs from the L2 cache serves them all. They only find it in the L1 cache if they come by soon enough, so they
+-// wait for each other every STEP tiles. Otherwise they drift apart, and a large matrix can take 1.5 times as long.
++// A piece of work is 16 rows and 8 * GROUPS tokens, and a warp takes one. It asks for BATCH tiles before it computes, because
++// it would otherwise spend most of its time waiting for memory. The warps of a block take different rows and the same tokens,
++// so that one read of the inputs from the L2 cache serves them all. They only find it in the L1 cache if they come by soon
++// enough, so they wait for each other every STEP tiles. Otherwise they drift apart, and a large matrix can take 1.5 times as
++// long.
++// The pieces that are left for the last round are cut into parts, each with some of the columns, so that no warp is idle.
+ // It is compiled as a function of its own. Inside the big kernel, any change elsewhere could make it a third slower.
+ template <typename F> __device__ __noinline__ void tiles(const Op &op, int tokens) {
+     enum { GROUPS = 4, BATCH = 4, STEP = 128 };
+-    const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
++    const int i = lane() / 4, j = lane() % 4;
+     const Halves *x = (const Halves *)op.halves;
+     const float *undo = (const float *)(x + size_t(CHUNK / 8) * (op.cols / 16) * 32);
+-    const int strips = op.rows / 16, all = strips * parts;
+-    const int end = all * (blockIdx.x + 1) / gridDim.x;
+-    for (int from = all * blockIdx.x / gridDim.x; from < end; from += warps()) {
+-        const int n = from + warp();
+-        const bool idle = n >= end;
+-        const int row = n % strips * 16 + i, group = n / strips * GROUPS;
++    const int strips = op.rows / 16, all = strips * ((tokens + 8 * GROUPS - 1) / (8 * GROUPS)), batches = op.cols / 16 / BATCH;
++    const int first = all * blockIdx.x / gridDim.x, count = all * (blockIdx.x + 1) / gridDim.x - first;
++    const int whole = count / warps(), left = count % warps();
++    int cuts = 1, rounds = left > 0;
++    for (int c = 2; c <= 8 && c <= batches; c++) {
++        const int r = (left * c + warps() - 1) / warps();
++        if (r <= PARTS / 16 && r * cuts < rounds * c) { cuts = c; rounds = r; }
++    }
++#ifdef NOCUT
++    cuts = 1; rounds = left > 0;
++#endif
++    float4 *parts = (float4 *)op.state + blockIdx.x * PARTS * GROUPS * 32;
++
++    auto store = [&](const float4 &sum, int piece, int g) {
++        const int row = piece % strips * 16 + i, group = piece / strips * GROUPS + g;
++        UNROLL for (int k = 0; k < 4; k++) {
++            const int token = group * 8 + j * 2 + k % 2, r = row + k / 2 * 8;
++            if (token >= tokens) continue;
++            const float o = (k == 0 ? sum.x : k == 1 ? sum.y : k == 2 ? sum.z : sum.w) * F::post(op) * undo[token];
++            finish(op, o, r, token * op.out_stride + r);
++        }
++    };
++    for (int round = 0; round < whole + rounds; round++) {
++        const bool full = round < whole || cuts == 1;       // nothing is cut
++        const int part = (round - whole) * warps() + warp();
++        const int nth = full ? round * warps() + warp() : whole * warps() + part / cuts, piece = first + nth;
++        const int from = full ? 0 : batches * (part % cuts) / cuts, to = full ? batches : batches * (part % cuts + 1) / cuts;
++        if (!full && part >= left * cuts) break;
++        const int row = piece % strips * 16 + i, group = piece / strips * GROUPS;
+         float4 acc[GROUPS];
+         UNROLL for (int g = 0; g < GROUPS; g++) acc[g] = {0, 0, 0, 0};
+-        for (int b = 0; b < op.cols / 16; b += BATCH) {
+-            if (b % STEP == 0) __syncthreads();
+-            if (idle) continue;
++        for (int b = from * BATCH; b < to * BATCH; b += BATCH) {
++            if (full && b % STEP == 0) __syncthreads();
++            if (nth >= count) continue;
+             uint4 q[BATCH];
+             uint2 s[BATCH];
+             Halves h[BATCH][GROUPS];
+@@ -418,14 +443,19 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
+                 acc[g] = {acc[g].x + a.x * (1 / LOST), acc[g].y + a.y * (1 / LOST), acc[g].z + b.x * (1 / LOST), acc[g].w + b.y * (1 / LOST)};
+             }
+         }
+-        UNROLL for (int g = 0; g < GROUPS; g++)
+-            UNROLL for (int k = 0; k < 4; k++) {
+-                const int token = (group + g) * 8 + j * 2 + k % 2, r = row + k / 2 * 8;
+-                if (token >= tokens || idle) continue;
+-                const float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * F::post(op) * undo[token];
+-                finish(op, o, r, token * op.out_stride + r);
+-            }
++        if (nth >= count) break;
++        if (full) UNROLL for (int g = 0; g < GROUPS; g++) store(acc[g], piece, g);
++        else UNROLL for (int g = 0; g < GROUPS; g++) parts[(part * GROUPS + g) * 32 + lane()] = acc[g];
+     }
++    if (cuts == 1) return;
++    __syncthreads();
++    for (int n = warp(); n < left * GROUPS; n += warps()) {
++        float4 sum = {0, 0, 0, 0}, v[8];
++        UNROLL for (int c = 0; c < 8; c++) v[c] = c < cuts ? parts[((n / GROUPS * cuts + c) * GROUPS + n % GROUPS) * 32 + lane()] : float4{0, 0, 0, 0};
++        UNROLL for (int c = 0; c < 8; c++) sum = {sum.x + v[c].x, sum.y + v[c].y, sum.z + v[c].z, sum.w + v[c].w};
++        store(sum, first + whole * warps() + n / GROUPS, n % GROUPS);
++    }
++    __syncthreads();        // the next matrix uses the same memory for its parts
+ }
+ 
+ // ---------- the small kernels ----------
+@@ -974,6 +1004,109 @@ template <int NT> FN void guess(const Guesser &g, int which, int tokens, float *
+     __syncthreads();
+ }
+ 
++// ---------- a batch: every token belongs to another text ----------
++FN void convolve_batch(const Op &op, const Pass &p) {
++    share(p.tokens * CONV / 32, [&](int i) {
++        const int t = i / (CONV / 32), c = i % (CONV / 32) * 32 + lane(), pos = p.where[t];
++        float *x = (float *)op.out + t * CONV + c, *hist = (float *)op.state + size_t(t) * RING * CONV + c;
++        const float a = hist[(pos + RING - 3) % RING * CONV], b = hist[(pos + RING - 2) % RING * CONV], d = hist[(pos + RING - 1) % RING * CONV];
++        const float4 k = ((const float4 *)op.w)[c];
++        const float now = *x, y = k.x * a + k.y * b + k.z * d + k.w * now;
++        *x = y * sigmoid(y);
++        hist[pos % RING * CONV] = now;
++    });
++}
++FN void kv_store_batch(const Op &op, const Pass &p) {
++    share(p.tokens * KVHEADS * HDIM / 32, [&](int i) {
++        const int c = i % (KVHEADS * HDIM / 32) * 32 + lane(), t = i / (KVHEADS * HDIM / 32), at = p.where[t];
++        ((__half *)(p.past[0] + (t * EACH_TEXT + at / PAST) * p.block + op.keys))[(c / HDIM * PAST + at % PAST) * HDIM + c % HDIM] = __float2half(op.in[t * KVHEADS * HDIM + c]);
++    });
++}
++
++FN void gdp_batch(const Op &op, const Pass &p) {
++    enum { PER_HEAD = VDIM / 4 };
++    share(p.tokens * VHEADS * PER_HEAD, [&](int i) {
++        const int text = i / (VHEADS * PER_HEAD); i %= VHEADS * PER_HEAD;
++        const int head = i / PER_HEAD, row = i % PER_HEAD * 4 + lane() / 8, part = lane() % 8, khead = head / (VHEADS / KHEADS);
++        float *state = (float *)op.state + size_t(text) * VHEADS * VDIM * KDIM + (head * VDIM + row) * KDIM + part * 8;
++        const float bias = op.add[head], rate = op.mul[head];
++        float S[8];
++        UNROLL for (int j = 0; j < 8; j++) S[j] = state[j];
++        // Takes in token t of x, and returns what the state then answers to its query.
++        auto step = [&](const float *x, const float *decays, const float *opens, int t) {
++            x += t * CONV;
++            const float *key = x + 9216 + khead * KDIM + part * 8;
++            float k[STEPS + 1][8], v[STEPS], open[STEPS];       // the last key is the query
++            UNROLL for (int m = 0; m <= STEPS; m++)
++                UNROLL for (int j = 0; j < 8; j++) k[m][j] = key[m * KHEADS * KDIM + j];
++            UNROLL for (int m = 0; m < STEPS; m++) { v[m] = x[m * WIDTH + head * VDIM + row]; open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
++            const float z = decays[t * VHEADS + head] + bias;
++            const float decay = expf(-rate * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
++            UNROLL for (int j = 0; j < 8; j++) S[j] *= decay;
++            // Returns S . k / |k|, and leaves 1 / |k| in inv.
++            float inv;
++            auto along = [&](const float *k) {
++                float kk = 0, sk = 0;
++                UNROLL for (int j = 0; j < 8; j++) { kk += k[j] * k[j]; sk += S[j] * k[j]; }
++                inv = rsqrtf(sum_lanes(kk, 8) + 1e-6f);
++                return sum_lanes(sk, 8) * inv;
++            };
++            UNROLL for (int m = 0; m < STEPS; m++) {
++                const float have = along(k[m]), step = (v[m] - have) * inv * sigmoid(open[m]);
++                UNROLL for (int j = 0; j < 8; j++) S[j] += step * k[m][j];
++            }
++            return along(k[STEPS]) * 0.125f;
++        };
++        const float o = step(op.in, op.in2, op.in3, text);
++        if (part == 0) ((float *)op.out)[text * WIDTH + head * VDIM + row] = o;
++        UNROLL for (int j = 0; j < 8; j++) state[j] = S[j];
++    });
++}
++
++FN void attention_batch(const Op &op, const Pass &p, float *shared) {
++    float4 *part = (float4 *)shared;
++    float2 *stat = (float2 *)(part + blockDim.x);
++    auto half4 = [](const void *at) { const ushort4 v = *(const ushort4 *)at;
++        return float4{__half2float(*(__half *)&v.x), __half2float(*(__half *)&v.y), __half2float(*(__half *)&v.z), __half2float(*(__half *)&v.w)}; };
++    for (int i = blockIdx.x; i < p.tokens * QHEADS; i += gridDim.x) {
++        const int token = i / QHEADS, head = i % QHEADS, n = p.where[token] + 1, at = (token * QHEADS + head) * 32 + lane();
++        float4 q = ((const float4 *)op.in)[at];
++        const float s = 1 / sqrtf(HDIM);
++        q = {q.x * s, q.y * s, q.z * s, q.w * s};
++        float4 acc = {};
++        float top = -1e30f, sum = 0;
++        for (int from = 0; from < n; from += PAST) {
++            const ushort4 *block = (const ushort4 *)(p.past[0] + (token * EACH_TEXT + from / PAST) * p.block) + head / (QHEADS / KVHEADS) * PAST * 32 + lane();
++            const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
++            for (int j = warp(); j < PAST && from + j < n; j += warps()) {
++                const float4 k = half4(kc + j * 32), v = half4(vc + j * 32);
++                const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
++                const float keep = expf(top - new_top), e = expf(score - new_top);
++                sum = sum * keep + e;
++                acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
++                top = new_top;
++            }
++        }
++        __syncthreads();
++        part[threadIdx.x] = acc;
++        if (lane() == 0) stat[warp()] = {top, sum};
++        __syncthreads();
++        if (warp() == 0) {
++            for (int j = 0; j < warps(); j++) top = fmaxf(top, stat[j].x);
++            float4 total = {};
++            sum = 0;
++            for (int j = 0; j < warps(); j++) {
++                const float share = expf(stat[j].x - top);
++                const float4 a = part[j * 32 + lane()];
++                total = {total.x + a.x * share, total.y + a.y * share, total.z + a.z * share, total.w + a.w * share};
++                sum += stat[j].y * share;
++            }
++            ((float4 *)op.out)[at] = {total.x / sum, total.y / sum, total.z / sum, total.w / sum};
++        }
++        __syncthreads();
++    }
++}
++
+ // ---------- running a list of operations ----------
+ // One launch works through the whole list, because launching is slow on Windows. A block stays on every core, and after
+ // an operation that others depend on, the blocks wait for each other. All of them must be on the GPU at once, so there
+@@ -1039,12 +1172,12 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT>, 1)
+             const int at = i * 32 + lane();
+             ((float *)op.out)[at] = op.in[at] + (op.in2 ? op.in2[at] : 0); }); break;
+         case UPDATE: update(op, tokens); break;
+-        case CONVOLVE: convolve<NT == CHUNK ? 16 : 1>(op, p); break;
+-        case RELATE: if constexpr (NT == CHUNK) relate(op, p); break;
+-        case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp(op, p); break;
++        case CONVOLVE: if constexpr (NT == CHUNK) convolve_batch(op, p); else convolve<1>(op, p); break;
++        case RELATE: break;
++        case GDP: if constexpr (NT == CHUNK) gdp_batch(op, p); else gdp(op, p); break;
+         case GATE: gate(op, tokens); break;
+-        case KV_STORE: kv_store(op, p); break;
+-        case ATTENTION: if constexpr (NT == CHUNK) attention_many(op, p, shared); else attention(op, p, shared); break;
++        case KV_STORE: if constexpr (NT == CHUNK) kv_store_batch(op, p); else kv_store(op, p); break;
++        case ATTENTION: if constexpr (NT == CHUNK) attention_batch(op, p, shared); else attention(op, p, shared); break;
+         case KEEP: keep(op, tokens); break;
+         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
+         }
+diff --git a/windows/src/shared.h b/windows/src/shared.h
+index d963c80..848921c 100644
+--- a/windows/src/shared.h
++++ b/windows/src/shared.h
+@@ -22,9 +22,11 @@ enum : int {
+     RING = 8,            // past convolution inputs kept
+     PAST = 256,          // tokens in a block of the KV cache
+     BLOCKS = 32,         // most blocks
++    PARTS = 64,          // most parts of a matrix that a core leaves in memory, each 16 rows x 32 tokens
+     DEPTHS = 3,          // hidden states that the guesser reads
+     GUESSES = 3,         // words that it guesses
+     RANK = 256,          // its width
++    TEXTS = 64, EACH_TEXT = 2,
+     ROWS = 4,            // matrix rows a warp (32 threads that run together) works on
+ };
+ 
+@@ -65,6 +67,8 @@ struct Pass {
+     // known to be right. The next pass starts by replaying the guesses that were right too, from their kept inputs.
+     int replayed, stored;   // the number of tokens to replay, and after how many tokens to store the state
+     char *past[BLOCKS];     // the KV cache: a block for every PAST tokens, holding [layer][keys, values][head][token][HDIM]
++    short where[TEXTS];     // batch: the position in each text
++    size_t block;
+     long long *times;       // when profiling: a core's clock at the start and after each operation
+ };
+ 

@@ -1,0 +1,265 @@
+[
+ {
+  "track": "data",
+  "name": "real_questions",
+  "why": "Adds answers to 4,500 questions of real people. The exam has other questions of the same kind.",
+  "expect": "+1 to +3%",
+  "change": {
+   "sets": "old,big0,big1,real0"
+  },
+  "source": "SpecForge, arXiv 2603.18567: more data, answered by the large model"
+ },
+ {
+  "track": "data",
+  "name": "more_words",
+  "why": "3.7% of the model's words in the varied texts are not in the list of 18,072. About 27,000 words leave 1.2%.",
+  "expect": "+2 to +4%",
+  "change": {
+   "init": "words2"
+  },
+  "source": "SpecVocab, arXiv 2602.13836"
+ },
+ {
+  "track": "optimiser",
+  "name": "adam_double",
+  "why": "A step twice as large may learn faster, or shake too much.",
+  "expect": "-1 to +1%",
+  "change": {
+   "options": {
+    "rate": 0.002
+   }
+  },
+  "source": "Adam, arXiv 1412.6980: its step size"
+ },
+ {
+  "track": "optimiser",
+  "name": "muon",
+  "why": "Turns each update so that rare directions learn as fast as common ones. The word tables, two thirds of all weights, stay on Adam.",
+  "expect": "+1 to +2%",
+  "change": {
+   "options": {
+    "muon": 1,
+    "muon_rate": 2
+   }
+  },
+  "source": "Muon, Jordan et al. 2024"
+ },
+ {
+  "track": "optimiser",
+  "name": "normuon",
+  "why": "Muon, and then every neuron moves by the same amount. Its authors report 22% fewer steps than Adam.",
+  "expect": "+1 to +3%",
+  "change": {
+   "options": {
+    "muon": 2,
+    "muon_rate": 2
+   }
+  },
+  "source": "NorMuon, arXiv 2510.05491"
+ },
+ {
+  "track": "optimiser",
+  "name": "adam_half",
+  "why": "Twice the step size cost 4.8%, so today's may already be too large.",
+  "expect": "+1 to +3%",
+  "change": {
+   "options": {
+    "rate": 0.0005
+   }
+  },
+  "source": "Adam, arXiv 1412.6980: its step size"
+ },
+ {
+  "track": "optimiser",
+  "name": "adam_quarter",
+  "why": "To find where smaller steps stop helping.",
+  "expect": "-2 to +1%",
+  "change": {
+   "options": {
+    "rate": 0.00025
+   }
+  },
+  "source": "Adam, arXiv 1412.6980: its step size"
+ },
+ {
+  "track": "optimiser",
+  "name": "normuon_large",
+  "why": "NorMuon with twice that step size.",
+  "expect": "-1 to +1%",
+  "change": {
+   "options": {
+    "muon": 2,
+    "muon_step": 0.004
+   }
+  },
+  "source": "NorMuon, arXiv 2510.05491: its step size"
+ },
+ {
+  "track": "architecture",
+  "name": "two_outputs",
+  "why": "The hidden layer gets a second output for the next guess, as in HCSpec, which gained 6% there.",
+  "expect": "+1 to +4%",
+  "change": {
+   "options": {
+    "aux": 1
+   }
+  },
+  "source": "HCSpec, ACL 2026"
+ },
+ {
+  "track": "architecture",
+  "name": "two_layers",
+  "why": "A second layer can combine what the first one found.",
+  "expect": "+2 to +4%",
+  "change": {
+   "options": {
+    "layers": 2
+   }
+  },
+  "source": "HCSpec, ACL 2026: number of layers"
+ },
+ {
+  "track": "architecture",
+  "name": "three_brains",
+  "why": "Weights of its own for each guess: the first starts from the model's state, the others from a guess.",
+  "expect": "0 to +2%",
+  "change": {
+   "options": {
+    "untied": 1
+   }
+  },
+  "source": "Medusa, arXiv 2401.10774: a head for each guess"
+ },
+ {
+  "track": "efficiency",
+  "name": "adam_short",
+  "why": "A control: what does Adam lose with a quarter fewer steps?",
+  "expect": "-2 to -1%",
+  "probe": true,
+  "change": {
+   "options": {
+    "steps": 4500
+   }
+  },
+  "source": "ablation of training length"
+ },
+ {
+  "track": "efficiency",
+  "name": "muon_short",
+  "why": "Muon reached Adam's final loss after 4,430 of 6,000 steps. Made for 4,500 steps from the start, it should end about there.",
+  "expect": "-0.5 to +0.3%, 20% less time",
+  "change": {
+   "options": {
+    "muon": 1,
+    "muon_step": 0.002,
+    "steps": 4500
+   }
+  },
+  "source": "Muon, Jordan et al. 2024"
+ },
+ {
+  "track": "efficiency",
+  "name": "normuon_short",
+  "why": "The same for NorMuon, which reached Adam's loss after 4,920 steps.",
+  "expect": "a loss slightly above Muon's",
+  "change": {
+   "options": {
+    "muon": 2,
+    "muon_step": 0.002,
+    "steps": 4500
+   }
+  },
+  "source": "NorMuon, arXiv 2510.05491"
+ },
+ {
+  "name": "muon_even",
+  "track": "efficiency",
+  "why": "Muon at 4,500 steps got to almost the same loss as Adam at 6,000, but its network scored 1.0% lower. A Muon step costs 14% more time, so 5,200 steps take as long as Adam's 6,000.",
+  "source": "Muon, Jordan et al. 2024",
+  "expect": "-0.2 to +0.5%, 13% fewer steps",
+  "change": {
+   "options": {
+    "muon": 1,
+    "muon_step": 0.002,
+    "steps": 5200
+   }
+  }
+ },
+ {
+  "name": "longer",
+  "track": "length",
+  "why": "At 6,000 steps the network has seen each text only about twice, and the last quarter of the steps (4,500 to 6,000) still gave +2.9%. The step size shrinks to zero over the run, so a flat end of the curve doesn't mean that it has finished learning. Only a longer run can show that.",
+  "source": "cosine schedule: SGDR, arXiv 1608.03983",
+  "expect": "+1 to +3%",
+  "change": {
+   "options": {
+    "steps": 12000
+   }
+  }
+ },
+ {
+  "name": "three_layers",
+  "track": "architecture",
+  "why": "The second layer gave +1.4%. A third one costs 0.92% of a pass again, so it has to bring at least 1.4% more words per pass.",
+  "source": "HCSpec, ACL 2026: number of layers",
+  "expect": "-0.5 to +1%",
+  "change": {
+   "options": {
+    "layers": 3
+   }
+  }
+ },
+ {
+  "track": "size",
+  "name": "wide_768",
+  "why": "768 numbers wide instead of 512. Costs 1% more time per pass.",
+  "expect": "0 to +2%",
+  "change": {
+   "dim": 768,
+   "init": "@768"
+  },
+  "source": "ablation of size"
+ },
+ {
+  "track": "size",
+  "name": "big_hidden",
+  "why": "A hidden layer of 8,192 instead of 2,048.",
+  "expect": "0 to +2%",
+  "change": {
+   "ffx": 16
+  },
+  "source": "ablation of size"
+ },
+ {
+  "track": "architecture",
+  "name": "dspark",
+  "why": "DSpark instead of our design: guesses in parallel, with a small table that links neighbours.",
+  "expect": "-4 to 0%",
+  "change": {
+   "options": {
+    "block": 3,
+    "layers": 2,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  },
+  "source": "DSpark"
+ },
+ {
+  "track": "architecture",
+  "name": "diffusion",
+  "why": "All words at once, refined in three rounds.",
+  "expect": "-8 to -2%",
+  "change": {
+   "options": {
+    "block": 4,
+    "layers": 2,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  },
+  "source": "Mask-Predict, arXiv 1904.09324, in a small version of our own"
+ }
+]

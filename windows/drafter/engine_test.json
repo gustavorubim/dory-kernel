@@ -1,0 +1,23 @@
+{
+ "note": "Both engines on the same questions, 96 tokens each. All 48 texts are exactly the same. Measured at 11:29 on 30 December. The questions differ from those of the judge, so the numbers can't be compared with the bars above.",
+ "rows": [
+  {
+   "what": "24 by real people",
+   "before": 206.4,
+   "after": 229.8,
+   "words": [
+    1.969,
+    2.22
+   ]
+  },
+  {
+   "what": "24 of my own",
+   "before": 225.0,
+   "after": 223.7,
+   "words": [
+    2.139,
+    2.149
+   ]
+  }
+ ]
+}

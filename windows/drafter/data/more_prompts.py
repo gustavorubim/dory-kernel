@@ -1,0 +1,58 @@
+"""more_prompts.py SEED COUNT OUT: a second set of prompts, with other topics and tasks. None from the benchmark or from the first set."""
+import random, ast, glob, os, re, json, html, sys, importlib, pydoc, numpy as np
+from tokenizers import Tokenizer
+import pathlib; R=str(next(p for p in pathlib.Path(__file__).resolve().parents if (p/"mac").is_dir())); seed,count,out=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3]; random.seed(seed)
+g={}; src=open(R+"/build/make_prompts.py",encoding="utf-8").read(); src=src[:src.index("new=[f.format(t)")].replace("random.seed(7)",f"random.seed({seed})"); exec(src,g)
+math,code,text,bug,funcs,paras,LANG,CODE=[g[k] for k in "math code text bug funcs paras LANG CODE".split()]
+C=random.choice; r=random.randint
+T2="""bridges|the periodic table|beekeeping|satellites|the Ottoman Empire|black holes|cheese making|public speaking|the human heart|typography|wind turbines|tides|mortgages|the Renaissance|bicycles|penguins|antibiotics|soil|opera|marathon training|the Internet|rainforests|maps|insulin|board games|the Industrial Revolution|concrete|bats|poetry|coral reefs|refrigerators|elections|gravity|perfume|railways|whales|yoga|the moon landing|paper|deserts|encryption|violins|ancient Greece|fermentation|traffic jams|memory|glass|hurricanes|tax returns|wolves|the Olympics|ceramics|supply chains|dreams|lighthouses|DNA|kites|the Great Wall of China|compost|film editing|batteries|stoicism|spices|airships|dinosaurs|unions|knitting|the Black Death|semiconductors|salt|libraries|camels|democracy|tunnels|allergies|pianos|mushrooms|the Vikings|recycling|gears|rivers|cryptography|nutrition labels|fireworks|museums|snow|the nervous system|tea ceremonies|copyright|horses|clouds|the Big Bang|gardening in small spaces|noise cancelling headphones|weather forecasts|3D printing|language learning|databases|operating systems|neural networks|compilers|garbage collection|version control|web browsers|unit testing|recursion|hash tables|virtual memory|public key cryptography|load balancing|regular expressions|floating point numbers|graph algorithms|dynamic programming|the TCP handshake|DNS|containers|caching""".split("|")
+F2="""How does {} work?|Why do {} matter?|Compare {} with something similar and list the differences in a table.|Write a quiz with five questions and answers about {}.|What are common myths about {}?|Write a dialogue between two friends about {}.|Give a step by step introduction to {}.|What would the world look like without {}?|Write an opening paragraph for an essay on {}.|Summarise the most important facts about {} in bullet points.|What are the open questions about {}?|Write a haiku and a limerick about {}.|Who are the most important people in the history of {}?|What does a beginner get wrong about {}?|Draft a lesson plan about {} for a class of 12 year olds.|What are the economics of {}?|Write a short news article about {}.|Explain {} with an analogy.|List ten terms that everyone interested in {} should know, with definitions.|What are the risks of {}, and how can they be reduced?|How has {} changed over the last hundred years?|Give me a reading list about {}, with one sentence for each book.|Debate {}: give the best argument for each side.|Describe {} in exactly three sentences.""".split("|")
+names="Maya Tom Aisha Jonas Priya Leo Sofia Omar Hana Felix Nadia Igor Lucy Ben Carla".split()
+def story():
+    a,b=random.sample(names,2); x,y,z=r(2,40),r(2,25),r(2,12)
+    return C([f"{a} has {x+y} apples and gives {y} to {b}. {b} then eats {min(y,z)} of them. How many does each have?",f"{a} reads {x} pages a day. A book has {x*z+y} pages. On which day does {a} finish it?",f"{a} and {b} share {x*z} euros in the ratio {z}:{y}. How much does each get?",
+    f"A tank holds {x*10} litres. It fills at {z} litres a minute and leaks {max(1,z//3)} litre a minute. When is it full?",f"{a} walks {z} km north, then {y} km east. How far is {a} from the start?",f"A recipe for {z} people needs {x*10} g of flour. How much is needed for {y} people?",
+    f"{a} buys {z} pens for {x/10:.2f} euros each and {y} notebooks for {(x+7)/4:.2f} euros each. What does it cost in total?",f"A car uses {z} litres per 100 km. Petrol costs 1.{r(40,99)} euros a litre. What does a trip of {x*20} km cost?",f"The average of {z} numbers is {x}. One more number, {x+y}, is added. What is the new average?",
+    f"{a} saves {x} euros in the first week and {z} euros more each week than in the week before. How much has {a} saved after {y} weeks?",f"{a} is {x+18} and {b} is {y+18}. How many years ago was {a} twice as old as {b}, if ever?",f"In a class of {x+y} pupils, {x} play football and {y} play chess. {min(x,y)//2} do both. How many do neither?"])
+def algebra():
+    a,b,c,d=[r(-9,9) or 2 for _ in range(4)]
+    return C([f"Solve the system {a}x + {b}y = {c} and {d}x - {b}y = {a}.",f"Factor x^2 + {a+b}x + {a*b}.",f"Expand ({a}x + {b})({c}x + {d}).",f"Find the inverse of the matrix [[{a}, {b}], [{c}, {d+a*7}]].",f"For which x is |{abs(a)}x - {abs(b)}| < {abs(c)+5}?",f"What is the limit of ({abs(a)}n^2 + {b}n) / ({abs(c)}n^2 + {d}) as n goes to infinity?",
+    f"Find the maximum of f(x) = -{abs(a)}x^2 + {b}x + {c}.",f"Compute the sum of the geometric series with first term {a}, ratio 1/{abs(b)+1}, and infinitely many terms.",f"Show that x^3 + {abs(a)}x + {b} has exactly one real root.",f"Write the complex number {a} + {b}i in polar form.",f"Differentiate sin({abs(a)}x) * e^({b}x).",f"Integrate x * e^({abs(a)}x) dx.",
+    f"What is log base {abs(a)+1} of {(abs(a)+1)**r(2,5)}?",f"How many zeros does {r(20,300)}! end with?",f"Find the equation of the line through ({a}, {b}) and ({c+10}, {d}).",f"Prove by induction that the sum of 1/(k(k+1)) for k = 1 to n is n/(n+1).",f"What is the probability of at least one six in {abs(a)+2} throws of a die?",f"Find the eigenvalues of [[{a}, {b}], [{b}, {d}]]."])
+def data():
+    k=r(3,7); rows=[(C(names),r(18,70),C("Lisbon Oslo Kyoto Lima Cairo Turin Dakar Perth".split()),r(10,999)) for _ in range(k)]
+    f=C([lambda: "name,age,city,score\n"+"\n".join(",".join(map(str,x)) for x in rows),lambda: json.dumps([dict(zip(["name","age","city","score"],x)) for x in rows],indent=r(0,1)*2 or None),lambda: "\n".join("%s is %d years old, lives in %s and scored %d."%x for x in rows)])()
+    return C(["Convert this to JSON:","Turn this into a Markdown table:","Who has the highest score, and what is the average age?","Write Python code that parses this and prints the oldest person:","Sort this by age:","Write an SQL statement that creates a table for this data and inserts it:","Write this as YAML:","Describe this data in words:"])+"\n\n"+f
+def write():
+    a,b=random.sample(names,2)
+    return C([f"Write a polite email to {a} to move our meeting from {r(9,16)}:00 to {C(['Tuesday','Thursday','next week'])}.",f"Write a birthday message for {a}, who likes {C(T2)}.",f"Write a cover letter for a job as a {C(['nurse','data analyst','carpenter','teacher','translator','barista','civil engineer','photographer'])}.",f"Write a product description for a {C(['backpack','desk lamp','coffee grinder','raincoat','pair of headphones','garden chair'])}.",
+    f"Write a scene in which {a} and {b} get lost in a {C(['forest','museum','desert','big city','cave'])}.",f"Write a complaint about a delayed {C(['parcel','flight','refund','repair'])}, friendly but firm.",f"Translate into {C(['French','Spanish','German','Italian','Portuguese','Dutch'])}: \"{C(['Where is the nearest pharmacy?','The meeting has been moved to Friday.','I would like to return this jacket.','We are looking for a quiet place to eat.'])}\" Then explain the grammar.",
+    f"Make a weekly plan for someone who wants to learn {C(['the guitar','Spanish','to swim','to draw','to code','to cook'])} with {r(15,90)} minutes a day.",f"Suggest {r(5,10)} names for a {C(['cat','bakery','band','podcast','boat','start-up'])} and explain each.",f"Write a poem about {C(T2)} in the style of a {C(['sea shanty','nursery rhyme','sonnet','rap'])}.",f"Give me a recipe with {', '.join(random.sample('chickpeas tomatoes rice eggs potatoes spinach lentils carrots mushrooms cheese noodles tofu salmon beans'.split(),3))}."])
+DO="""implements a queue with two stacks|parses a CSV file without a library|finds all anagrams in a list of words|computes a running median|implements an LRU cache|draws a progress bar in the terminal|solves a sudoku|finds the shortest path in a grid|converts Roman numerals to integers|merges overlapping intervals|checks whether brackets are balanced|finds the k largest elements|implements binary search|evaluates an arithmetic expression|compresses a string with run-length encoding|simulates the game of life|rotates a matrix in place|generates all permutations|computes the edit distance of two strings|reads a config file and validates it|retries a network request with exponential backoff|formats a number of bytes for humans|removes duplicates but keeps the order|finds cycles in a linked list|implements a trie|counts islands in a grid|multiplies two matrices|computes prime factors|implements a simple tokenizer|schedules tasks by priority|downloads several pages at the same time|watches a folder for changes""".split("|")
+AS="""Write a {l} program that {t}.|Write a {l} function that {t}, then test it with three examples.|Implement a class in {l} that {t}.|Explain how to write code that {t}, then show it in {l}.|Write the shortest readable {l} code that {t}.|What is the best data structure for code that {t}? Show it in {l}.""".split("|")
+def task(): return C(AS).format(l=C(LANG+["Python"]*8+["SQL","JavaScript","C++"]),t=C(DO))
+docs=[]
+for m in "json re os collections itertools functools pathlib datetime random statistics heapq bisect string textwrap argparse csv logging subprocess threading asyncio socket struct zlib hashlib urllib.parse math decimal fractions typing dataclasses enum contextlib shutil tempfile glob sqlite3 unittest pickle copy queue sched time calendar".split():
+    M=importlib.import_module(m)
+    for n in dir(M):
+        d=getattr(getattr(M,n),"__doc__",None)
+        if not n.startswith("_") and isinstance(d,str) and 60<len(d)<700: docs.append((m+"."+n,d.strip()))
+def doc(): n,d=C(docs); return C([f"Show two examples of how to use {n} in Python.",f"Explain this documentation of {n}:\n\n{d}",f"When would I use {n}, and what are the alternatives?",f"Write a small program that uses {n}.",f"Rewrite this documentation so that a beginner understands it:\n\n{d}"])
+kinds=[(lambda: C(F2).format(C(T2)),24),(math,8),(story,10),(algebra,10),(data,8),(write,9),(task,12),(code,10),(doc,6),(text,8)]
+P=[]; seen=set()
+while len(P)<count*1.1:
+    q=random.choices([k for k,_ in kinds],[w for _,w in kinds])[0]()
+    if q not in seen: seen.add(q); P.append(q)
+tok=Tokenizer.from_file(R+"/models/Dory2.0-4B-NVFP4/tokenizer.json")
+E=lambda q: tok.encode(f"<|im_start|>user\n{q}<|im_end|>\n<|im_start|>assistant\n<think>\n",add_special_tokens=False).ids
+said=set()
+for f in (R+"/bench/prompts.json",R+"/windows/bench/prompts.json"):
+    if os.path.exists(f): B=json.load(open(f)); said|={tuple(q["ids"]) for k in B if isinstance(B[k],list) for q in B[k] if isinstance(q,dict)}
+a=np.fromfile(R+"/build/batch/prompts.bin","<i4"); at=0
+while at<len(a): said.add(tuple(a[at+1:at+1+a[at]].tolist())); at+=1+a[at]
+done=0
+with open(out,"wb") as f:
+    for q in P:
+        e=E(q)
+        if tuple(e) not in said and len(e)<330 and done<count: f.write(np.array([len(e)]+e,"<i4").tobytes()); done+=1
+print(done,"prompts;",len(docs),"docs"); random.seed(1); print("\n---\n".join(random.sample(P,6))[:1500])

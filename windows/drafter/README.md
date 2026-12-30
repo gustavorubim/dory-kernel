@@ -1,0 +1,36 @@
+# The drafter's hill climb
+
+A small network, the drafter, guesses the next words. The large model checks them all in one pass, so its text never changes. This climb looks for the best drafter; the engine's own climb then plugs in the champion.
+
+**Score** = words in the time of one plain pass × (memory of today's engine / memory with this drafter)^0.5.
+- The words are counted by following whole passes through texts that the drafter never learned from. A pass that checks 0, 1, 2 or 3 guesses takes 1, 1.09, 1.12 or 1.15 plain passes, as measured in the engine, plus the drafter's own time. That was measured in the engine's profile at 11:35 on 30 December: a layer takes 0.92% of a plain pass for its three guesses, and everything else 1.23%. Before, the score only counted the bytes, which made layers look too cheap. All earlier tries were scored again (`climb.py again`), and no verdict changed. The ledger keeps the old numbers.
+- Three kinds of texts count the same: answers to my own questions, to questions that the model invented, and to an **exam** of 440 questions by real people. No text of the exam is ever learned from.
+- Half of the test texts decide. The other half is only looked at for reports, because a climb slowly fits itself to the texts that decide.
+
+**Rules**
+1. Write down why it should help and how much, in `queue.json`, before it runs.
+2. One change at a time, on top of the champion.
+3. It is merged if the gain is at least 0.5% and at least 1.65 standard deviations of luck. Luck is measured in two ways: other random numbers in training (`climb.py noise`) and other test texts (drawn 500 times).
+4. An optimiser has another goal: the same loss with fewer steps. It is merged if it reaches the champion's loss on unseen texts with at least 10% fewer steps and no more minutes, while the score stays (at most 0.25% lower, in two runs each). Loss is only compared between runs with the same data and network. (Added at 10:40 on 30 December, on the owner's request, after 7 tries. It holds from then on, and earlier verdicts stay.)
+5. A close call runs once more for both sides with other random numbers.
+6. Nothing in `ledger.jsonl` is ever changed or deleted.
+7. No question shares 12 tokens in a row with the benchmark.
+8. Only methods that are published, and ablations of their sizes and settings. Each try names its source.
+9. All code is our own: the matrix product, the gradients and the optimisers.
+
+**Files**: `src/train.cu` trains, `climb.py` judges, `report.py` draws the page, `pipeline.py` builds and collects, `queue.json` holds the tries.
+
+## How to run it
+
+The page is [climb.html](climb.html), the results are in `ledger.jsonl`, and the training curves of every run are in `runs/`. To draw the page again: `uv run --with numpy python report.py climb.html`.
+
+Texts, hidden states and trained weights are too large for git (about 100 GB), so they are made again in `build/`:
+
+1. **Questions.** `data/more_prompts.py` makes simple questions of our own. `data/make_real.py` takes questions by real people from four public sets (OpenAssistant 2, Dolly, GSM8K and MBPP). Only their questions are used. It also sets 440 of them apart as the exam.
+2. **Answers.** `data/collect.sh` lets the large model answer them, 64 at a time, and keeps its hidden states. That needs a copy of the engine as of experiment 014 (commit 4dd2e65) with `data/collect.patch` applied.
+3. **Contamination.** `clean.py` checks that no question shares 12 tokens in a row with the benchmark.
+4. **Words.** `pipeline.py words` lists the words that the model uses, and shrinks its own embedding as a starting point.
+5. **The climb.** `climb.py run queue.json` trains and judges the tries that have no result yet.
+6. **Into the engine.** `export.py` writes the network as 8-bit numbers. `engine/make_deep.py` changes the engine for a network of several layers, `engine/same.py` checks that its scores stay the same, and `engine/versus.py` compares two engines on speed, words per pass and text.
+
+`publish.sh` copies all of this here from `build/train/arena`, where the climb runs.
