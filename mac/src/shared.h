@@ -20,8 +20,7 @@ enum : uint {
     NORM_THREADS = 1024, // 32 SIMD groups of 32, so one partial sum per lane
     DRAFT = 4,           // most tokens in a pass that checks guesses
     RING = 8,            // past convolution inputs kept: the 3 it needs, plus room for DRAFT unconfirmed ones
-    SKIP_ROWS = 256,     // the zero-skipping kernel: rows per threadgroup, and SIMD groups sharing the columns
-    SKIP_GROUPS = 32,
+    SHARES = 20,         // threadgroups that divide the columns when zeros are skipped: the same work for each of the 10 cores
     TILE_ROWS = 32,      // the prompt kernel's tile of weights
     TILE_COLS = 64,
     TILE_TOKENS = 32,    // tokens per SIMD group in that kernel
@@ -39,6 +38,5 @@ struct MatArgs {
 struct RunArgs {
     uint tokens;         // tokens in this chunk
     uint pos;            // position of the first one
-    uint ctx;            // KV cache length
     uint keep;           // save the recurrent state? Not while checking guesses
 };

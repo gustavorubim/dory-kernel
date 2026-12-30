@@ -50,7 +50,7 @@ struct Buf {
     float *f() const { return (float *)((char *)b.contents + off); }
 };
 
-enum Format { NVFP4, MXFP8, BF16, FIVE };
+enum Format { NVFP4, MXFP8, BF16, FIVE, INT8 };
 
 struct Mat {
     Format fmt = BF16;
@@ -423,10 +423,13 @@ struct Layer {
     Buf conv, rate, bias, gnorm;
 };
 
+constexpr size_t kPast = KVHEADS * HDIM * 2;     // bytes that attention keeps per token for its keys, and again for its values
+
 struct Step {  // one execution of a layer: the shared block has one per loop
     uint layer;
     Buf scale, shift, gate, ad_gate;     // precomputed conditioning; empty in the input block
     Buf hist, state, kc, vc;
+    uint8_t *keys = nullptr, *values = nullptr;     // the addresses behind kc and vc
     Buf mixed, ga, gb;                   // the state's inputs while guesses are being checked
 };
 
@@ -436,7 +439,7 @@ struct Engine {
     id<MTLLibrary> lib;
     std::map<std::string, id<MTLComputePipelineState>> pipes;
     Weights w;
-    uint loops, ctx, pos = 0;
+    uint loops, ctx, pos = 0, room = 0;  // room: past tokens that attention has memory for
     Guesser guesser{kGuesser};
     std::vector<Layer> layers;
     std::vector<Step> steps;
@@ -445,7 +448,12 @@ struct Engine {
     Head head;
     Buf upd_bias, final_norm, seam_scale, seam_shift, seam_mix;
     std::vector<Buf> gate_alpha;
-    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, rows, logits, ones;
+    Buf live;                            // the columns that matter in a matrix with many zero inputs: how many, which, and their inputs
+    Buf shares;                          // what each share of them adds to the result
+    Buf hin, u, x, h, big, mixed, z, ga, gb, o, adapter, wu, loop_state, rows, logits;
+    Mat eye[Guesser::DEPTHS];            // the guesser's matrix V: the part for each hidden state that it reads,
+    Buf eye_in[Guesser::DEPTHS], eye_out; // the scales of its columns and rows,
+    Buf seen;                            // and V h for each token of the pass
 
     // ----- setup -----
 
@@ -453,6 +461,11 @@ struct Engine {
         id<MTLBuffer> b = [dev newBufferWithLength:floats * 4 options:MTLResourceStorageModeShared];
         if (!b) fail("out of GPU memory");
         return {b, 0};
+    }
+    static uint8_t *reserve(size_t len) {
+        void *p = mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (p == MAP_FAILED) fail("cannot reserve addresses");
+        return (uint8_t *)p;
     }
     Buf upload(const Vec &v) {
         Buf b = alloc(v.size());
@@ -489,10 +502,28 @@ struct Engine {
         w.drop_unused();
         const size_t T = kChunk;
         hin = alloc(T * WIDTH); u = alloc(T * WIDTH); x = alloc(T * WIDTH); h = alloc(T * WIDTH);
-        big = alloc(T * kFfn); mixed = alloc(T * CONV); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
-        ga = alloc(T * VHEADS); gb = alloc(T * STEPS * VHEADS); adapter = alloc(T * 256); wu = alloc(T * WIDTH);
-        ones = upload(Vec(WIDTH, 1));
-        rows = alloc(Guesser::DEPTHS * kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
+        live = alloc(4 + kFfn / 2 + DRAFT * kFfn); shares = alloc(SHARES * DRAFT * WIDTH);
+        big = alloc(T * kFfn); z = alloc(T * WIDTH); o = alloc(T * WIDTH);
+        mixed = big; ga = big.at(T * CONV); gb = ga.at(T * VHEADS);      // never needed at the same time as the MLP's `big`
+        static_assert(CONV + VHEADS + STEPS * VHEADS <= kFfn);
+        adapter = alloc(T * 256); wu = alloc(T * WIDTH); loop_state = alloc(T * WIDTH);
+        rows = alloc(kLogitRows * WIDTH); logits = alloc(kLogitRows * size_t(kVocab));
+        open_eyes();
+    }
+
+    void open_eyes() {
+        const uint rank = guesser.head.rank;
+        const Guesser::Matrix &V = guesser.V;
+        seen = alloc(kChunk * size_t(rank));
+        eye_out = upload(V.row);
+        for (uint d = 0; d < Guesser::DEPTHS; d++) {
+            Vec scale(V.col.begin() + d * WIDTH, V.col.begin() + (d + 1) * WIDTH);
+            if (d == 0) for (uint i = 0; i < WIDTH; i++) scale[i] *= final_norm.f()[i];
+            eye_in[d] = upload(scale);
+            Buf w = alloc(size_t(rank) * WIDTH / 4);
+            for (uint r = 0; r < rank; r++) memcpy((int8_t *)w.f() + r * WIDTH, V.q + r * V.cols + d * WIDTH, WIDTH);
+            eye[d] = Mat{INT8, rank, WIDTH, false, w, w};
+        }
     }
 
     void load_layers(const std::string &dir) {
@@ -574,8 +605,8 @@ struct Engine {
             state_bufs.push_back(s.hist);
             state_bufs.push_back(s.state);
         } else if (l.kind == 'A') {
-            s.kc = alloc(size_t(ctx) * KVHEADS * HDIM / 2);  // half precision
-            s.vc = alloc(size_t(ctx) * KVHEADS * HDIM / 2);
+            s.keys = reserve(ctx * kPast);
+            s.values = reserve(ctx * kPast);
         }
         steps.push_back(s);
     }
@@ -660,21 +691,41 @@ struct Engine {
 
     enum { ACT = 1, MUL = 2, ADD = 4, SHIFT = 8, MIX = 16 };
 
+    // For a few tokens with many zeros: lists the columns that matter, multiplies equal shares of them, and adds those up.
+    void skip(const Mat &m, Buf in, Buf out, uint T, const MatArgs &a, const std::string &name, const std::string &wide, uint finishing, Buf mul, Buf add) {
+        const Buf column = live.at(4), input = live.at(4 + kFfn / 2);
+        [enc setComputePipelineState:pipe("list" + wide)];
+        bind(0, in); bind(1, live); bind(2, column); bind(3, input);
+        [enc setBytes:&a length:sizeof a atIndex:4];
+        [enc setBytes:&T length:4 atIndex:5];
+        [enc setThreadgroupMemoryLength:32 * 4 atIndex:0];
+        go("list", MTLSizeMake(1, 1, 1), MTLSizeMake(1024, 1, 1), true);
+        [enc setComputePipelineState:pipe(name)];
+        bind(0, m.w); bind(1, m.s); bind(2, input); bind(3, shares); bind(5, live); bind(6, column);
+        go(name, MTLSizeMake(SHARES, 1, 1), MTLSizeMake(WIDTH / 8, 1, 1), true);
+        [enc setComputePipelineState:pipe("gather" + wide, finishing)];
+        bind(2, shares); bind(3, out);
+        if (mul.b) bind(5, mul);
+        if (add.b) bind(6, add);
+        [enc setBytes:&T length:4 atIndex:7];
+        go("gather", MTLSizeMake(WIDTH, 1, 1), MTLSizeMake(32, 1, 1), false);
+    }
+
     void mat(const Mat &m, Buf in, uint in_stride, Buf out, uint out_stride, uint T, bool act = false, Buf mul = {}, Buf add = {}) {
-        static const char *formats[] = {"nvfp4", "mxfp8", "bf16", "five"};
+        static const char *formats[] = {"nvfp4", "mxfp8", "bf16", "five", "int8"};
         const bool few = T <= DRAFT;
-        std::string name = std::string(m.by_column ? (few ? "skip_" : "matc_") : !few ? "mat_" : T == 1 ? "vec1_" : T == 2 ? "vec2_" : "vec4_") + formats[m.fmt];
-        [enc setComputePipelineState:pipe(name, (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0))];
-        bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
+        const std::string wide = T == 1 ? "1" : T == 2 ? "2" : "4";    // tokens that the kernels for few tokens work on
         MatArgs a{m.rows, m.cols, in_stride, out_stride, m.scale2};
+        const std::string name = std::string(m.by_column ? (few ? "skip" : "matc") : few ? "vec" : "mat") + (few ? wide : "") + "_" + formats[m.fmt];
+        const uint finishing = (act ? ACT : 0) | (mul.b ? MUL : 0) | (add.b ? ADD : 0);
+        if (few && m.by_column) return skip(m, in, out, T, a, name, wide, finishing, mul, add);
+        [enc setComputePipelineState:pipe(name, finishing)];
+        bind(0, m.w); bind(1, m.s); bind(2, in); bind(3, out);
         [enc setBytes:&a length:sizeof a atIndex:4];
         if (mul.b) bind(5, mul);
         if (add.b) bind(6, add);
         std::string label = name + " " + std::to_string(m.rows) + "x" + std::to_string(m.cols);
-        if (few && m.by_column) {
-            [enc setThreadgroupMemoryLength:SKIP_ROWS * SKIP_GROUPS * 4 atIndex:0];
-            go(label, MTLSizeMake(m.rows / SKIP_ROWS, T, 1), MTLSizeMake(32 * SKIP_GROUPS, 1, 1), true);
-        } else if (few) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
+        if (few) go(label, MTLSizeMake(m.rows / ROWS, 1, 1), MTLSizeMake(32, 1, 1), true);
         else {
             const uint groups = (T + TILE_TOKENS - 1) / TILE_TOKENS;
             [enc setThreadgroupMemoryLength:TILE_ROWS * TILE_COLS * 4 atIndex:0];
@@ -692,8 +743,22 @@ struct Engine {
         go("norm", MTLSizeMake(T, 1, 1), MTLSizeMake(NORM_THREADS, 1, 1), true);
     }
 
+    // Attention remembers every token. Its memory grows with the text: the addresses are reserved for all of it, and the
+    // GPU gets a longer view of them when it needs one. Nothing is copied, and pages that nobody wrote to take no memory.
+    // The CPU writes to new pages first: macOS doesn't count a page as ours if only the GPU has ever touched it.
+    void grow() {
+        const size_t page = getpagesize(), old = room * kPast;
+        room = std::min(room + kChunk, ctx);
+        const size_t len = (room * kPast + page - 1) / page * page;
+        for (Step &s : steps)
+            if (s.keys) {
+                memset(s.keys + old, 0, len - old); memset(s.values + old, 0, len - old);
+                s.kc = {w.share(s.keys, len), 0}; s.vc = {w.share(s.values, len), 0};
+            }
+    }
+
     void args(uint i, uint T) {
-        RunArgs r{T, pos, ctx, !checking};
+        RunArgs r{T, pos, !checking};
         [enc setBytes:&r length:sizeof r atIndex:i];
     }
 
@@ -705,7 +770,7 @@ struct Engine {
     void update_state(const Layer &l, const Step &s, Buf mixed, Buf ga, Buf gb, uint T) {
         [enc setComputePipelineState:pipe("gdp")];
         bind(0, mixed); bind(1, ga); bind(2, gb); bind(3, l.rate); bind(4, l.bias); bind(5, s.state); bind(6, o); args(7, T);
-        go("gdp", MTLSizeMake(VHEADS, 1, 1), MTLSizeMake(32, 1, 1), true);
+        go("gdp", MTLSizeMake(VHEADS * VDIM / 8, 1, 1), MTLSizeMake(32, 1, 1), true);
     }
 
     void replay_confirmed() {
@@ -790,6 +855,7 @@ struct Engine {
     void forward(const int *ids, uint T, bool check = false, bool score_all = false, const Watch &watch = nullptr,
                  const std::function<void()> &meanwhile = nullptr) {
         if (pos + T > ctx) fail("context is full");
+        while (pos + T > room) grow();
         embed(ids, T);
         if (watch) watch("embed", hin);
         auto see = [&](const std::string &n, Buf b) {
@@ -799,10 +865,10 @@ struct Engine {
         checking = false;
         replay_confirmed();
         checking = check;
-        // The guesser also reads states from inside the model: of every token if they are all scored, else of the last.
-        auto keep = [&](Buf state, uint depth) {
-            const uint from = score_all ? 0 : T - 1;
-            norm(state.at(from * WIDTH), rows.at(depth * kLogitRows * WIDTH), ones, T - from);
+        // The guesser reads three states: 0 is the final one, 1 comes after the last loop, and 2 after layer kPeek.
+        auto show = [&](Buf state, uint depth) {
+            norm(state, h, eye_in[depth], T);
+            mat(eye[depth], h, WIDTH, seen, guesser.head.rank, T, false, eye_out, depth == 1 ? Buf{} : seen);
         };
         uint n = 0;
         for (; n < kInput; n++) {
@@ -813,37 +879,32 @@ struct Engine {
         Buf state = hin, in = u, cur = x;
         for (uint k = 0; k < loops; k++) {
             sum(state, hin, in, T);
-            if (k == 0) sum(in, zero(), cur, T);
+            if (k == 0) sum(state, hin, cur, T);
             else norm(in, cur, seam_scale.at(k * WIDTH), T, seam_shift.at(k * WIDTH), hin, seam_mix.at(k * WIDTH));
             for (uint i = 0; i < kLoop; i++, n++) {
                 layer(steps[n], cur, T);
                 see("loop" + std::to_string(k) + "." + std::to_string(kInput + i), cur);
             }
             mat(upd, in, WIDTH, wu, WIDTH, T);
-            if (k == 0) {  // keep the input block's result, the loops still need it
-                sum(hin, zero(), loop_state(), T);
-                state = loop_state();
-            }
             [enc setComputePipelineState:pipe("update")];
             bind(0, state); bind(1, cur); bind(2, wu); bind(3, upd_bias); bind(4, gate_alpha[k]);
+            bind(5, state = loop_state);         // not in place: the loops still need the input block's result
             go("update", MTLSizeMake(WIDTH, T, 1), MTLSizeMake(32, 1, 1), false);
             see("state" + std::to_string(k), state);
-            if (k == loops - 1) keep(state, 1);
+            if (k == loops - 1) show(state, 1);
         }
         for (; n < steps.size(); n++) {
             layer(steps[n], state, T);
             see("out" + std::to_string(steps[n].layer), state);
-            if (steps[n].layer == kPeek) keep(state, 2);
+            if (steps[n].layer == kPeek) show(state, 2);
         }
+        show(state, 0);
         if (score_all) queue_head(state, T);
         end(meanwhile);
         checking = false;
         pos += T;
     }
 
-    Buf zero_buf, state_buf;
-    Buf zero() { return zero_buf.b ? zero_buf : zero_buf = alloc(kChunk * WIDTH); }
-    Buf loop_state() { return state_buf.b ? state_buf : state_buf = alloc(kChunk * WIDTH); }
 
     // Scores up to kLogitRows hidden states that the caller has copied into `rows`.
     void score(uint n, bool exact = false) {
@@ -855,16 +916,12 @@ struct Engine {
         norm(from, rows, final_norm, n);
         mat(exact ? w.mat("lm_head") : head.rough, rows, WIDTH, logits, kVocab, n);
     }
-    // The states behind the word that was chosen from this row, one depth after the other.
-    Vec depths(uint row) const {
-        Vec v;
-        for (uint d = 0; d < Guesser::DEPTHS; d++) {
-            const float *x = rows.at((d * kLogitRows + row) * WIDTH).f();
-            v.insert(v.end(), x, x + WIDTH);
-        }
-        return v;
+    // What the guesser saw of the states that chose a word from this row.
+    Vec sight(uint row) const {
+        const float *x = seen.at(row * guesser.head.rank).f();
+        return Vec(x, x + guesser.head.rank);
     }
-    void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state().at(from * WIDTH).f(), WIDTH * 4); }
+    void take_row(uint from, uint to) { memcpy(rows.at(to * WIDTH).f(), loop_state.at(from * WIDTH).f(), WIDTH * 4); }
 
     void reset() {
         pos = confirmed = 0;
@@ -886,6 +943,12 @@ struct Engine {
             T = std::min<uint>(kChunk, prompt.size() - at);
             forward(&prompt[at], T);
             if (at + T == prompt.size()) take_row(T - 1, 0);
+            // The guesser makes a note on every word, except those that it will have forgotten by the end of the prompt.
+            const size_t from = std::max<size_t>(at + 1, prompt.size() > Guesser::NOTES ? prompt.size() - Guesser::NOTES : 0);
+            const size_t to = std::min<size_t>(at + T + 1, prompt.size());
+            if (from < to) dispatch_apply(to - from, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^(size_t i) {
+                guesser.note(from + i, seen.at((from + i - 1 - at) * guesser.head.rank).f(), prompt[from + i]);
+            });
         }
         if (profile) times.clear();
         score(1);
@@ -903,7 +966,7 @@ struct Engine {
         text.push_back(head.settle(contenders(0)));
         emit(text.back());
         if constexpr (Chat) if (stopped) return;
-        Vec behind = depths(0);     // the hidden states that chose the latest token
+        Vec behind = sight(prompt.size() - 1 - (prompt.size() - 1) / kChunk * kChunk);   // what the guesser saw when the latest token was chosen
         // If the rough scores leave a small doubt about the latest token, the next pass starts with the likely one, and
         // the exact rows are read while the GPU is busy. If another token wins, that pass is thrown away.
         Head::Doubt doubt;
@@ -930,7 +993,8 @@ struct Engine {
                 text.push_back(open ? doubt.likely : head.settle(doubt));
                 if (!open) emit(text.back());
                 if constexpr (Chat) if (stopped) return;
-                behind = depths(right);
+                if (right) guesser.note(text.size() - 2, behind.data(), ids[right]);
+                behind = sight(right);
                 said++;
             } while (++right < T && !open && ids[right] == text.back());
             if (check) {
@@ -953,7 +1017,7 @@ struct Engine {
         static constexpr float kPerMs = 1 / 18.0f;                  // tokens a millisecond is worth, about the engine's speed
         int words[Guesser::WORDS];
         float chance[Guesser::WORDS];
-        guesser.guess(hidden.data(), text.back(), words, chance);
+        guesser.guess(text.size() - 1, hidden.data(), text.back(), words, chance);
         std::vector<int> best;
         float most = 1 - kPerMs * kPass[0];
         auto consider = [&](const int *guess, uint count, auto chance_of) {
