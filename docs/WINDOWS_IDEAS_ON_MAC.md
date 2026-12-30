@@ -17,7 +17,18 @@ One run of each engine after 027, side by side (`bench/run.py holdout`):
 | Memory | 5.39 GB | **2.71** | half |
 | Score, benchmark and holdout | 1 | 5.45 and 4.16 | |
 
-The holdout prompts were never used for tuning. Before this review, writing them ran at 37.8 tok/s.
+The holdout prompts were never used for tuning.
+
+**Don't compare these with the numbers from the morning.** The Mac itself was about 5% slower in the evening: the engine from the morning (after 018) reached 51.7 tok/s and read prompts at 237 tok/s then, and 49.1 and 225 now. So here are both engines at 21:05, taking turns on every prompt (medians of 3 rounds, 2 for the holdout):
+
+| tok/s | Morning engine (018) | Now (027) | |
+|---|---|---|---|
+| Writing, benchmark | 49.1 | **57.3** | x1.17 |
+| Writing, holdout | 35.8 | **42.8** | x1.20 |
+| Reading prompts, benchmark | 225.0 | 226.4 | x1.01 |
+| Reading prompts, holdout | 214.6 | 215.0 | x1.00 |
+
+Nothing in this review made reading prompts faster. By prompt, writing now runs at 42 (chat), 82 (code), 57 (maths) and 61 (long text).
 
 ## Idea by idea
 
