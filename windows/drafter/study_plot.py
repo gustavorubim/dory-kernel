@@ -3,7 +3,7 @@ and estimated for the rest: today's speed times the drafter's words in the time 
 import json, matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt, pipeline as P, climb as C, long_blocks as L
 INK,SOFT="#1f2430","#6b7280"; plt.rcParams.update({"font.family":"Segoe UI","font.size":14,"text.color":INK})
-NOW,LLAMA=241.5,64.15; today=json.load(open(C.A/"runs/prior.result.json"))["kept"] if (C.A/"runs/prior.result.json").exists() else 1.6985
+NOW,LLAMA=241.5,64.15; today=json.load(open(C.A/"runs/engine.result.json"))["kept"]        # the drafter in the engine. "prior" is the same design from the old trainer with the same number of steps
 def speed(n): r=json.load(open(C.A/f"runs/{n}.result.json")); return NOW*r["kept"]/C.share(r["mb"]*1e6)/today
 rows=[("llama.cpp",LLAMA,"#9ca3af"),("Our engine today",NOW,"#6b7280")]+[(l,speed(n),c) for n,l,c in (("diffusion","Diffusion, 2 layers","#f47230"),("dflash","DFlash","#00b894"),("dspark_loss","DSpark, its own loss","#c9a24a"),("diffusion_deep","Diffusion, 4 layers","#e24d8b"),("dspark","DSpark","#f2a600"),("dspark_deep","DSpark, 4 layers","#8a63d2"),("longer","Ours","#257de0"))]
 base=L.run("longer","odds2",1.51,.0308,0,only=3)[0]; ours=speed("longer")
