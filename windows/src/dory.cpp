@@ -235,7 +235,8 @@ struct Engine {
     const float *split_from = nullptr;                      // and which one that is
     std::vector<Op> ops;
     Op *on_gpu;
-    int body, end;                                          // operations before the output head, and with it
+    int body, early, end;                                   // body, three guesses, all guesses
+    Pass previous{};                                        // resume drafting before starting the next pass
     std::vector<std::pair<std::string, std::pair<int, float *>>> marks;     // for tracing: a name, the next operation, a result
 
     Engine(const std::string &dir, int loops, int ctx) : w(dir, gpu), loops(loops), ctx(ctx) {
@@ -576,7 +577,10 @@ struct Engine {
             op.in2 = rows; op.kept = seen; op.state = (void *)guesser.best;
             guess(1);
         });
-        for (int i = 2; i <= (5 * DEEP + 1) * GUESSES; i++) guess(i);
+        constexpr int per_guess = 5 * DEEP + 1;
+        for (int i = 2; i <= 3 * per_guess; i++) guess(i);
+        early = int(ops.size());
+        for (int i = 3 * per_guess + 1; i <= GUESSES * per_guess; i++) guess(i);
         end = int(ops.size());
         // For the exact scores of all words. The weights are only loaded if somebody asks for those.
         add(NORM, state, rows).mul = last_norm;
@@ -663,7 +667,10 @@ struct Engine {
     void pass(const Pass &p, bool choose) {
         launch(on_gpu, ops.data(), 0, body, p, !choose);
         print_words();
-        if (choose) launch(on_gpu, ops.data(), body, end, p, true, true);
+        if (choose) {
+            previous = p;
+            launch(on_gpu, ops.data(), body, early, p, true, true);
+        }
     }
 
     int replay = 0;         // how many right guesses the recurrent state still has to take in
@@ -785,7 +792,7 @@ struct Engine {
             p.scored = T;
             p.stored = 1;
             pass(p, true);
-            if (profile) add_times(T, 0, end);
+            if (profile) add_times(T, 0, early);
             for (right = 0;; right++) {
                 say(best(right));
                 if constexpr (Chat) if (stopped) return; // no speculative tail is emitted
@@ -800,17 +807,24 @@ struct Engine {
     // earlier place where the last 3 tokens occurred, or the last 2. A pass takes longer if it checks guesses, so this
     // picks the number of guesses that should gain the most time, which may be none. The model checks them all, so they
     // affect the speed but never the answer.
-    void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) const {
-        static constexpr float kPass[] = {1, 1.09f, 1.12f, 1.15f};     // the time of a pass with 0 to 3 guesses, measured on an RTX 4070
-        static constexpr float kPerPass = 1.6f;                     // tokens that a plain pass's time is worth: about our speed
+    void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) {
+        static constexpr float kPass[] = {1, 1.09f, 1.12f, 1.15f, 1.51f, 1.51f, 1.51f, 1.51f};
+        static_assert(std::size(kPass) == GUESSES + 1);
+        static constexpr float kPerPass = 1.4f;
         int words[GUESSES];
         float sure[GUESSES];
-        for (int g = 0; g < GUESSES; g++) {
+        int count = 3;
+        for (int g = 0; g < count; g++) {
             const Odds *o = guesser.seen + (g * SCORED + row) * cores, *top = std::max_element(o, o + cores, [](auto &a, auto &b) { return a.top < b.top; });
             float sum = 0;
             for (int i = 0; i < cores; i++) sum += o[i].sum * expf(o[i].top - top->top);
             words[g] = known[top->row];
             sure[g] = chance[g][std::upper_bound(edges[g], edges[g] + BINS - 1, 1 / sum) - edges[g]];
+            if (g == 2 && room > 3 && sure[0] * sure[1] * sure[2] >= 0.55f) {
+                launch(on_gpu, ops.data(), early, end, previous, true, true);
+                if (profile) add_times(previous.tokens, early, end);
+                count = GUESSES;
+            }
         }
         std::vector<int> pick;
         float most = 1 - kPerPass * kPass[0];
@@ -824,7 +838,7 @@ struct Engine {
                 }
             }
         };
-        consider(words, GUESSES, [&](int i) { return sure[i]; });
+        consider(words, count, [&](int i) { return sure[i]; });
         [&] {
             for (size_t len = 3; len >= 2; len--)
                 for (size_t at = text.size() - 1; at >= len; at--) {    // `at` is where the copy would start
