@@ -6,6 +6,9 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 C9. [030](experiments/030-chunk-size.md) compared ten sizes. 320 gained +0.62% score in a noisy session with +19 MB. 448 was fastest on independent prompts. Keep 256.
+- ⬜ C10. Balance the final two chunks to avoid an extra nearly empty pass at boundaries. Stay inside the current scratch allocation.
+
 - 🟢 C6. [029](experiments/029-tile-offsets.md) shared prefill offsets and narrowed the element index. Up to 39 fewer instructions in a tile loop, +0.22% official prefill. A simplification.
 
 - 🔴 **028** Reduce register pressure in the eight-token body. Smaller tiles lost reuse on varied prompts. Two sparse columns ahead lost 0.23% in the judge. Keep four.
@@ -90,7 +93,7 @@ Revisit the block prices only if measured costs change. In 015 price tuning alon
 | ⏸ C8 | **Share the matrices evenly over the warps** in the last round, by cutting pieces into columns. | Measured after 014: 256 tokens 3% faster, 25 tokens 22%. Too small alone | |
 | 🟢 C6 | **Fewer ordinary instructions around the tensor cores.** 371 for 4 tiles, 32 of them tensor instructions. Unpacking weights and computing addresses are most of it. | Without all else they take a third of the time | |
 | 🟢 C3 | **Attention for many tokens** that reads each key once for several of them. | 014, with C7 | 008: +6.3% |
-| ⬜ C9 | **More words at once in long prompts**, 512 instead of 256, as llama.cpp does here. | Same measurement: llama.cpp reads 2,727 words/s from a prompt of 1,000 and 3,181 from 8,000. We read 2,179 and 1,968. For 250 words we lead, 2,236 to 1,452 | |
+| 🔴 C9 | **More words at once in long prompts**, 512 instead of 256, as llama.cpp does here. | Same measurement: llama.cpp reads 2,727 words/s from a prompt of 1,000 and 3,181 from 8,000. We read 2,179 and 1,968. For 250 words we lead, 2,236 to 1,452 | |
 
 ## D. Less memory
 
