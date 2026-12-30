@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🟢 C6. [029](experiments/029-tile-offsets.md) shared prefill offsets and narrowed the element index. Up to 39 fewer instructions in a tile loop, +0.22% official prefill. A simplification.
+
 - 🔴 **028** Reduce register pressure in the eight-token body. Smaller tiles lost reuse on varied prompts. Two sparse columns ahead lost 0.23% in the judge. Keep four.
 
 - 🟢 A22. [027](experiments/027-lean-head.md) simplified the projection loop and cut the eight-token head to two rows. Choice stack 544 → 112 bytes, process peak −17.1 MB. Speed flat. The body now sets the stack limit.
@@ -13,7 +15,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 - 🟢 [025](experiments/025-conditional-seven.md) implemented F2 with seven_all and conditional extension. Score +4.29% on the official workload, near flat on 24 varied texts. All eight possible acceptance lengths occurred. The extra 53 MB matters.
 - 🟢 F13. [026](experiments/026-draft-one-row.md) finished drafting only on the accepted row. Score +3.36%, 5/5 rounds, same estimated pass count on 24 varied prompts. The stack fell only from 576 to 544 bytes per thread.
 - ⬜ F14. Price each verification length with real drafting, head and replay time. Estimate on varied generation traces. Keep holdout for reporting.
-- ⬜ A21. Inspect register spills in the eight-token body independently of drafting. Compare the two four-token groups sharing a weight with a smaller per-thread tile.
+- 🔴 A21. [028](experiments/028-body-tiles.md) tested smaller tiles independently of drafting.
 
 ## Windows inference cycle 022–024 · 30 December
 
@@ -32,7 +34,7 @@ The [trainer](drafter/README.md) promoted real questions, a second layer, longer
 
    These are modeled gains in tokens per unit time. At 1.51×, a 16 MiB memory increase alone would consume the margin above the bar. Measure extension overhead, copies, head and replay before judging. Target 1.40× and keep the current three-guess path as control.
 3. **F2 · Eight-token verification if the cost works.** The local a1 body profile is 30.89 million cycles against 20.51 for one token and 89.02 for the old eight-token path. Time the head and drafter too. Preserve the fast 1–4 paths. Before allowing seven guesses, protect the convolution history on rejection. Eight writes into eight slots overwrite two inputs needed if the first guess fails. Reserve at least ten or stage writes. Audit note history, GDP replay, export width and decision tables. Compare sequential generations after each possible rejection, including ring wrap. Isolated logits cannot cover this.
-4. **C6 · Reduce prefill tile address work.** In 011, 80 of 371 instructions calculated addresses. Hoist row offsets or advance pointers across a tile group, preserve both input halves. With 70% of prefill in matrices, a 10% cut in matrix time gives 7.5% faster prefill and +1.8% score. Check the instruction count and whole prompt time.
+4. **C6 (completed in 029) · Reduce prefill tile address work.** In 011, 80 of 371 instructions calculated addresses. Hoist row offsets or advance pointers across a tile group, preserve both input halves. With 70% of prefill in matrices, a 10% cut in matrix time gives 7.5% faster prefill and +1.8% score. Check the instruction count and whole prompt time.
 5. **C9 · More prompt tokens per weight read.** Test 512 versus 256 on full chunks only, with 256-token KV pages unchanged. Budget about 65 MB more scratch unless arrays share space. At +65 MB, prefill needs about +18.5% for a merge. First check 512-note wrap and prompt tails. [024](experiments/024-share-scratch.md) already shares scratch space. Measure actual peak memory again with the larger buffers.
 6. **A9 · GDP replay.** A replayed token updates the state but discards its query output. First check whether the compiler already removes that last dot product. At 4% GDP share, one third replay and one quarter removable work, the ceiling is about 0.3% decode. Pursue as a simplification or alongside separately measured work.
 
@@ -86,7 +88,7 @@ Revisit the block prices only if measured costs change. In 015 price tuning alon
 | 🟢 C5 | **Add up the lost half in 16 bits**, which costs half as much, with the block scales already in the weights. | 011: +3.6%, prefill x1.18. Now ahead of llama.cpp | not available |
 | 🟢 C7 | **Small kernels that wait less** in a prompt: attention reads each key once for 8 tokens, GDP breaks its chain of dependent steps with algebra. | 014: +5.0%, prefill x1.165 | |
 | ⏸ C8 | **Share the matrices evenly over the warps** in the last round, by cutting pieces into columns. | Measured after 014: 256 tokens 3% faster, 25 tokens 22%. Too small alone | |
-| ⬜ C6 | **Fewer ordinary instructions around the tensor cores.** 371 for 4 tiles, 32 of them tensor instructions. Unpacking weights and computing addresses are most of it. | Without all else they take a third of the time | |
+| 🟢 C6 | **Fewer ordinary instructions around the tensor cores.** 371 for 4 tiles, 32 of them tensor instructions. Unpacking weights and computing addresses are most of it. | Without all else they take a third of the time | |
 | 🟢 C3 | **Attention for many tokens** that reads each key once for several of them. | 014, with C7 | 008: +6.3% |
 | ⬜ C9 | **More words at once in long prompts**, 512 instead of 256, as llama.cpp does here. | Same measurement: llama.cpp reads 2,727 words/s from a prompt of 1,000 and 3,181 from 8,000. We read 2,179 and 1,968. For 250 words we lead, 2,236 to 1,452 | |
 
