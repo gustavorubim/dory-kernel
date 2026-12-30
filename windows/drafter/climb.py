@@ -23,7 +23,10 @@ def size(c,words):
     if block==4: memory+=2*(W-1)*d*d
     looks=o.get("looks",3) if block==4 else 1
     read=9216*d+looks*W*(words*d*(2 if block==3 else 1)+each+d*d+aux+notes)
-    layers=looks*W*(each+notes); return memory,read,LAYERS*layers+REST*(read-layers)
+    layers=looks*W*(each+notes)
+    if block:                               # these guess all words at once, so each layer runs once per look. Only DSpark's small table goes word by word.
+        layers=looks*(each+notes); read=9216*d+layers+looks*words*d+(W*words*d if block==3 else 0)
+    return memory,read,LAYERS*layers+REST*(read-layers)
 def passes(path,W,time):
     """For each test text: its kind, and the words, time and passes that it takes, with as many guesses as pay off."""
     d=np.fromfile(path,dtype=np.float32).reshape(-1,2+W); head=d[:,:2].view(np.int32); g=d[:,2:]

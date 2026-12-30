@@ -231,35 +231,84 @@
   "source": "ablation of size"
  },
  {
-  "track": "architecture",
   "name": "dspark",
-  "why": "DSpark instead of our design: guesses in parallel, with a small table that links neighbours.",
-  "expect": "-4 to 0%",
+  "track": "architecture",
+  "why": "It guesses all words at once and then corrects them with a small table of what usually follows the word before. Its layers run once instead of three times, which saves 1.2% of a pass. In experiment 018 it guessed fewer words than our design, 2.28 against 2.66.",
+  "source": "DSpark, arXiv 2607.05147",
+  "expect": "-6 to -1%",
   "change": {
    "options": {
     "block": 3,
-    "layers": 2,
     "aux": null,
     "untied": null,
     "foresee": null
    }
-  },
-  "source": "DSpark"
+  }
  },
  {
+  "name": "dspark_loss",
   "track": "architecture",
+  "why": "The same with DSpark's own loss: 0.9 of the difference between our odds and the model's, and 0.1 of the usual loss. It rewards accepted words directly.",
+  "source": "DSpark, arXiv 2607.05147",
+  "expect": "-6 to 0%",
+  "change": {
+   "options": {
+    "block": 3,
+    "tv": 0.9,
+    "mix": 0,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
+  "name": "dspark_deep",
+  "track": "architecture",
+  "why": "DSpark's layers are three times cheaper than ours, so it can afford four of them. Open-source guides train DFlash with five.",
+  "source": "DSpark, arXiv 2607.05147; number of layers as in the guide of vLLM Speculators for DFlash",
+  "expect": "-4 to +1%",
+  "change": {
+   "options": {
+    "block": 3,
+    "layers": 4,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
+ },
+ {
   "name": "diffusion",
-  "why": "All words at once, refined in three rounds.",
+  "track": "architecture",
+  "why": "All words start out unknown. In each round it guesses them all, and keeps the ones it is sure of, before and behind. Training covers every number of rounds, so the same network can be tested with one, two and three.",
+  "source": "Mask-Predict, arXiv 1904.09324, in a small version of our own",
   "expect": "-8 to -2%",
   "change": {
    "options": {
     "block": 4,
-    "layers": 2,
+    "looks": 2,
     "aux": null,
     "untied": null,
     "foresee": null
    }
-  },
-  "source": "Mask-Predict, arXiv 1904.09324, in a small version of our own"
+  }
+ },
+ {
+  "name": "diffusion_deep",
+  "track": "architecture",
+  "why": "Diffusion has to fill in words from both sides, which is harder than guessing the next one. Four layers give it more room for that.",
+  "source": "Mask-Predict, arXiv 1904.09324, in a small version of our own",
+  "expect": "-6 to 0%",
+  "change": {
+   "options": {
+    "block": 4,
+    "looks": 2,
+    "layers": 4,
+    "aux": null,
+    "untied": null,
+    "foresee": null
+   }
+  }
  }
 ]

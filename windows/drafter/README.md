@@ -7,6 +7,8 @@ A small network, the drafter, guesses the next words. The large model checks the
 - Three kinds of texts count the same: answers to my own questions, to questions that the model invented, and to an **exam** of 440 questions by real people. No text of the exam is ever learned from.
 - Half of the test texts decide. The other half is only looked at for reports, because a climb slowly fits itself to the texts that decide.
 
+- Drafters that guess all words at once (DFlash, DSpark, diffusion) run each layer once per pass, or once per round for diffusion, instead of once per guess. The score counts that since 11:58 on 30 December, before the first of them was tried. It's an estimate from the measured cost of a layer, because the engine has no kernels for them.
+
 **Rules**
 1. Write down why it should help and how much, in `queue.json`, before it runs.
 2. One change at a time, on top of the champion.
