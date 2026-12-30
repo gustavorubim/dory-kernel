@@ -5,16 +5,18 @@ OUT=pathlib.Path(sys.argv[1]); OUT.mkdir(exist_ok=True); runs=[x.split("=") for 
 COLORS=["#257de0","#f47230","#00b894","#f2a600","#8a63d2","#6b7280"]; DASH=["-",(0,(6,2)),(0,(1.5,1.5)),(0,(6,2,1.5,2)),(0,(3,1.5)),(0,(8,3,2,3))]; INK="#1f2430"; SOFT="#6b7280"
 plt.rcParams.update({"font.family":"Segoe UI","font.size":15,"text.color":INK,"axes.edgecolor":"#c9ccd3","axes.labelcolor":SOFT,"xtick.color":SOFT,"ytick.color":SOFT,"axes.spines.top":False,"axes.spines.right":False,"axes.spines.left":False,"axes.grid":True,"axes.grid.axis":"y","grid.color":"#e8eaee","ytick.left":False,"axes.axisbelow":True})
 SHARE=(1,.8,.64); loss=lambda v:sum(a*b for a,b in zip(v,SHARE))/sum(SHARE[:len(v)]); mean=lambda v:sum(v)/len(v)
+OWN={"longer":"#257de0","diffusion":"#f47230","dflash":"#00b894","dspark":"#f2a600","dspark_deep":"#8a63d2","dspark_loss":"#6b7280","diffusion_deep":"#e24d8b"}      # each design keeps its colour in every picture of the study
 def curve(name,what):
     L=P.lines(name)
     if what=="learn": v=[(l["step"],loss(l["learning"])) for l in L if l["what"]=="learn"]; k=max(1,min(8,len(v)//10)); return [(v[i+k-1][0],mean([y for _,y in v[i:i+k]])) for i in range(0,len(v)-k+1,k)]
     return [(l["step"],mean([loss(t["loss"][:3]) for t in l["tests"]]) if what=="loss" else mean([t["few"] for t in l["tests"]])) for l in L if l["what"]=="step"]
-def draw(ax,what,title,under,lo=None,hi=None):
+def draw(ax,what,title,under,lo=None,hi=None,own={}):
     ends=[]
     for k,(n,label) in enumerate(runs):
+        c=own.get(n,COLORS[k%len(COLORS)])
         v=curve(n,what)
         if not v: continue
-        ax.plot(*zip(*v),color=COLORS[k],ls=DASH[k],lw=2.6); ax.plot(*v[-1],"o",color=COLORS[k],ms=8,mec="white",mew=1.5); ends.append([v[-1][1],v[-1][0],label+("" if P.final(n) else " (running)"),COLORS[k],v[-1][1]])
+        ax.plot(*zip(*v),color=c,ls=DASH[k],lw=2.6); ax.plot(*v[-1],"o",color=c,ms=8,mec="white",mew=1.5); ends.append([v[-1][1],v[-1][0],label+("" if P.final(n) else " (running)"),c,v[-1][1]])
     ax.set_ylim(lo,hi); a,b=ax.get_ylim(); gap=(b-a)*.062; ends.sort()
     for i in range(1,len(ends)): ends[i][0]=max(ends[i][0],ends[i-1][0]+gap)
     right=max(e[1] for e in ends)
@@ -23,11 +25,11 @@ def draw(ax,what,title,under,lo=None,hi=None):
 def study(names,out,title):
     """Designs against each other at the same number of steps: loss, words per pass, and which guess is right how often"""
     global runs
-    keep,runs=runs,names; f,ax=plt.subplots(3,1,figsize=(9,17)); draw(ax[0],"loss",title+": loss on unseen texts","Lower is better. For DFlash and diffusion: with all words still unknown.",1.4,4.2); draw(ax[1],"few",title+": words per pass","Higher is better.",1.4,2.4)
+    keep,runs=runs,names; f,ax=plt.subplots(3,1,figsize=(9,17)); draw(ax[0],"loss",title+": loss on unseen texts","Lower is better. For DFlash and diffusion: with all words still unknown.",1.4,4.2,OWN); draw(ax[1],"few",title+": words per pass","Higher is better.",1.4,2.4,OWN)
     last=min(max(l["step"] for l in P.lines(n) if l["what"]=="step") for n,_ in names); a=ax[2]; top=0
     for k,(n,label) in enumerate(names):
         l=[l for l in P.lines(n) if l["what"]=="step" and l["step"]<=last][-1]; v=[100*mean([t["right"][i] if t["right"][i]<=1 else t["right"][i]/100 for t in l["tests"]]) for i in range(3)]; w=.8/len(names)
-        for i,y in enumerate(v): a.bar(i-.4+w*(k+.5),y,width=w*.92,color=COLORS[k],label=label if i==0 else None); a.text(i-.4+w*(k+.5),y+1,f"{y:.0f}",ha="center",fontsize=13 if len(names)<5 else 11,color=INK); top=max(top,y)
+        for i,y in enumerate(v): a.bar(i-.4+w*(k+.5),y,width=w*.92,color=OWN.get(n,COLORS[k%len(COLORS)]),label=label if i==0 else None); a.text(i-.4+w*(k+.5),y+1,f"{y:.0f}",ha="center",fontsize=13 if len(names)<5 else 11,color=INK); top=max(top,y)
     a.set_xticks([0,1,2],["first guess","second guess","third guess"],color=INK); a.set_ylim(0,top*(1.3 if len(names)<5 else 1.45)); a.yaxis.set_major_formatter(lambda v,_:f"{v:.0f}%"); a.legend(loc="upper left",ncols=2,frameon=False,fontsize=13)
     a.set_title(f"How often a guess is right, at step {last:,}\n",loc="left",fontsize=19,fontweight="bold"); a.text(0,1.025,"On unseen texts, if all guesses before it were right.",transform=a.transAxes,color=SOFT,fontsize=13)
     f.subplots_adjust(left=.08,right=.68,top=.95,bottom=.03,hspace=.36); q=a.get_position(); a.set_position([.08,q.y0,.88,q.height]); f.savefig(OUT/out,dpi=120); plt.close(f); runs=keep

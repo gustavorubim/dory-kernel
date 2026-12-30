@@ -20,6 +20,23 @@ A small network, the drafter, guesses the next words. The large model checks the
 
 In the last three, the words of a block look at each other in every layer (`--among 1`).
 
+Results (12,000 steps each, one run each; the score of our design is 1.947):
+
+| Design | Words per pass | Drafting, in % of a pass | Score |
+|---|---|---|---|
+| **ours, 2 layers** | **2.28** | 3.1 | |
+| DSpark, 4 layers | 2.23 | 3.1 | -3.0% |
+| DSpark, 2 layers | 2.17 | 2.3 | -4.3% |
+| diffusion, 4 layers | 2.15 | 3.9 | -5.7% |
+| DSpark, 2 layers, the loss of its paper | 2.11 | 2.3 | -6.2% |
+| DFlash, 2 layers | 2.08 | 1.3 | -6.4% |
+| diffusion, 2 layers | 2.06 | 2.4 | -7.8% |
+
+- The first guess is nearly as good in all of them. The later ones decide: in our design a guess knows everything about the guesses before it, in DSpark only the last word, in DFlash nothing.
+- More rounds don't help diffusion (`rounds_of_diffusion.py`): 2.03 words per pass with one round, 2.07 with two, 2.09 with three rounds strictly from left to right, and each round costs 1.1% of a pass.
+- **Blocks of seven words** (`seven.py`): both designs trained for 4,000 more steps on seven words, scored with 1.51 plain passes for a pass over five to eight words. That is the fastest unmerged version of the engine, timed in its profile; today's engine takes 4.3. Up to seven words instead of three bring our design +4.0% (+3.6% on the texts for reports) and DSpark +2.5%.
+- So guessing at once doesn't pay here. Drafting takes only 3% of a pass, so there is little time to save, and longer blocks help our design more.
+
 **Rules**
 1. Write down why it should help and how much, in `queue.json`, before it runs.
 2. One change at a time, on top of the champion.
