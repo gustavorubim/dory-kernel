@@ -19,7 +19,7 @@ PANEL_KEYS = [
     ("score", "Composite score", "Higher is better", "score"),
     ("decode", "Decode", "Higher is better", "tok/s"),
     ("prefill", "Prefill", "Higher is better", "tok/s"),
-    ("memory", "Peak memory", "Lower is better", "GB"),
+    ("memory", "Measured memory", "Lower is better", "GB"),
 ]
 
 
@@ -78,10 +78,10 @@ def render(title, snapshot, base, attempts, final, revisions):
     count = len(attempts)
     wins = sum(row["verdict"] == "merge" for row in attempts)
     add("title", {"id":"chart-title"}, f"Dory 2.0 — {title} research hill climb")
-    add("desc", {"id":"chart-desc"}, "Four panels show the cumulative accepted path and rejected attempts, each normalized to its own machine's latest llama.cpp baseline. Peak memory is better when lower.")
+    add("desc", {"id":"chart-desc"}, "Four panels show the cumulative accepted path and rejected attempts, each normalized to its own machine's latest llama.cpp baseline. Lower measured memory is better.")
     rect(0, 0, 1280, 880, BG)
     text(39, 57, f"Dory 2.0 | {title}", 32, TEXT, 750)
-    text(40, 89, f"Real ledger  •  {count} attempts / {wins} accepted  •  snapshot {snapshot[:12]}  •  K=2", 17, MUTED, 500)
+    text(40, 89, f"{count} attempts / {wins} accepted  •  snapshot {snapshot[:12]}  •  K=2", 17, MUTED, 500)
 
     line(42, 119, 76, 119, ACCEPT, 3)
     circle(58, 119, 5, ACCEPT, CARD, 1)
@@ -153,17 +153,17 @@ def render(title, snapshot, base, attempts, final, revisions):
 
     for idx, (key, name, direction, unit) in enumerate(PANEL_KEYS):
         panel(40 + 610*(idx%2), 151 + 337*(idx//2), key, name, direction, unit)
-    footer = "All ratios use the last recorded baseline on that machine; rejected measurements do not replace the accepted path."
+    footer = "Each ratio uses the last recorded baseline on this machine. Only accepted attempts advance the line."
     if revisions > 1:
-        footer = "Corrected baseline used (second recorded row); the earlier memory reading included reclaimable file pages."
+        footer = "The chart uses the corrected second baseline. The first memory reading included reclaimable file pages."
     text(40, 838, footer, 13, MUTED, 500)
-    text(40, 862, "Four frozen speed prompts; greedy decode, 96 generated tokens per prompt. Not a general-purpose quality benchmark.", 13, MUTED)
+    text(40, 862, "Four fixed speed prompts with 96 greedy output tokens each. Speedups depend on the prompt mix.", 13, MUTED)
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
 
 def git(*args):
-    return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True).strip()
+    return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True, encoding="utf-8").strip()
 
 
 def main():
