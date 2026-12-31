@@ -2,7 +2,11 @@
 
 How much faster can a single GPU generate text if it reads fewer weights per token? We built two inference engines for [NVIDIA Dory 2.0 4B NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4) from scratch. Each experiment records a prediction, a measured result and a lesson, including the ideas that failed.
 
-**[Mac Inference · Metal](mac/experiments/chart.html)** · **[Windows Inference · CUDA](windows/experiments/chart.html)** · [Reproduce the benchmark](REPRODUCING.md) · [Measurement protocol](docs/METHODOLOGY.md)
+**[Mac Inference · Metal](mac/experiments/chart.html)** · **[Windows Inference · CUDA](windows/experiments/chart.html)** · **[Windows Inference · Assembly](#windows-inference--assembly)**
+
+[Reproduce the benchmark](REPRODUCING.md) · [Measurement protocol](docs/METHODOLOGY.md)
+
+The [assembly hill climb](#windows-inference--assembly) starts from Windows CUDA #055. On the RTX 4070, D028 reached **312.57 tok/s (4.87× llama.cpp)**. The standard CUDA build and the assembly experiments have separate records.
 
 ## Inference results
 
@@ -42,9 +46,21 @@ The [three Windows runs](windows/experiments/holdout-20261231.json) ranged from 
 
 [![Windows inference hill climb. Decode reached 4.64× baseline with 44.1% less measured memory.](docs/figures/hill-climb-windows.svg)](windows/experiments/chart.html)
 
+## Windows Inference · Assembly
+
+[Full chart and attempt table](docs/figures/hill-climb-assembly.html) · [CUDA #055 starting point](windows/experiments/055-matrix-barriers.md)
+
+We extracted the GPU assembly (PTX) from CUDA #055, checked that rebuilding it reproduced the original GPU binary, then edited the PTX one change at a time. The C++ host and `seven_all` drafter stayed fixed.
+
+[![Windows assembly hill climb from CUDA #055. The plot shows the accepted path and rejected attempts through D029 on the RTX 4070.](docs/figures/hill-climb-assembly.svg)](docs/figures/hill-climb-assembly.html)
+
+**D028** skipped parameter loads on blocks with no tokens to normalize. It generated **312.57 tok/s** and won all five paired rounds against its predecessor, then all five with the starting order reversed. **D029** simplified the loads and was accepted at **311.91 tok/s (4.86× llama.cpp)**. Its paired score was within 0.1% of D028.
+
+The decode multipliers use the same 64.15 tok/s llama.cpp baseline as the CUDA table. For a direct comparison with CUDA #055, the D020 review ran #055 and the accepted D018 build side by side. Median decode rose from **299.22 to 310.66 tok/s (+3.82%)**. The composite score improved by 6.56% across five pairs.
+
 ## Explore the evidence
 
-The previews show the snapshot above. The linked HTML charts follow the latest committed ledgers. If GitHub displays source, download the HTML and open it locally. Hover over a point or use Tab to see its measurements and verdict. The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
+The Mac and CUDA previews use the linked Git snapshot. Their HTML charts follow the committed ledgers. The assembly plot and HTML table capture the separate local climb through D029 on 31 December 2026. If GitHub displays source, download the HTML and open it locally. Hover over a point or use Tab to see its measurements and verdict. The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
 
 - [Read the experiment history](docs/EXPERIMENTS.md) or [check the recorded results without a GPU](REPRODUCING.md#verify-the-record-without-a-gpu).
 - [Understand the model](docs/MODEL.md) and [trace the weights and data sources](docs/PROVENANCE.md).

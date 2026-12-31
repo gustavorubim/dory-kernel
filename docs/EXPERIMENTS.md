@@ -2,7 +2,7 @@
 
 Each machine has its own sequence. [Mac #027](../mac/experiments/027-four-small-gains.md) and [Windows #027](../windows/experiments/027-lean-head.md) are different experiments. A branch may have several attempts. The first three digits identify the idea. The chart follows ledger order.
 
-Use **Mac Inference · Metal** for the Mac ledger and **Windows Inference · CUDA** for the Windows ledger. **Windows Inference · Assembly** is a separate research series with its own baseline. Its reference is [CUDA #055](../windows/experiments/review-20261231.md). The [three-proposal](../windows/drafter/README.md) and [seven-proposal](../windows/drafter/coupled/README.md) drafter studies record training decisions separately from measured inference results.
+Use **Mac Inference · Metal** for the Mac ledger and **Windows Inference · CUDA** for the Windows ledger. The [Windows Inference · Assembly](figures/hill-climb-assembly.html) plot follows the D-series, which tunes the PTX extracted from [CUDA #055](../windows/experiments/review-20261231.md). Its reassembled starting point is D000. The D-series has its own decisions and a separate local ledger. To refresh the plot and table from a committed research revision, run `python docs/snapshot_assembly.py REVISION` in a documentation checkout with that revision available locally. The [three-proposal](../windows/drafter/README.md) and [seven-proposal](../windows/drafter/coupled/README.md) drafter studies record training decisions separately from measured inference results.
 
 ## Follow a result back to the code
 

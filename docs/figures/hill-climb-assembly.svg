@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 575" role="img" aria-labelledby="title desc">
+<title id="title">Dory 2.0 · Windows assembly from CUDA #055</title>
+<desc id="desc">Composite score by attempt through D029. Steps follow accepted builds. Crosses show rejected trials.</desc>
+<rect width="1280" height="575" fill="#f2f6fb"/>
+<rect x="32" y="147" width="1216" height="382" rx="14" fill="white"/>
+<g font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<text x="40" y="52" font-size="30" fill="#182a40" font-weight="750" text-anchor="start">Windows Assembly · RTX 4070 · PTX from CUDA #055</text>
+<text x="40" y="85" font-size="18" fill="#53677c" font-weight="500" text-anchor="start">2026-12-31   ·   36 attempts   ·   18 accepted   ·   through D029</text>
+<text x="40" y="122" font-size="19" fill="#182a40" font-weight="600" text-anchor="start">Accepted build D029   ·   311.91 tok/s decode   ·   2,289.46 tok/s prefill   ·   2.87 GB measured</text>
+<text x="1236" y="55" font-size="36" fill="#087f8c" font-weight="750" text-anchor="end">4.86×</text>
+<text x="1236" y="85" font-size="17" fill="#53677c" font-weight="500" text-anchor="end">llama.cpp decode rate</text>
+<text x="58" y="181" font-size="21" fill="#182a40" font-weight="700" text-anchor="start">Composite score vs llama.cpp</text>
+<text x="1208" y="181" font-size="17" fill="#53677c" font-weight="500" text-anchor="end">●  Accepted path      ×  Rejected attempt</text>
+<path d="M116 455.0H1208" stroke="#dfe6ed"/>
+<text x="105" y="460.0" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">6.3×</text>
+<path d="M116 423.88H1208" stroke="#dfe6ed"/>
+<text x="105" y="428.88" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">6.4×</text>
+<path d="M116 392.75H1208" stroke="#dfe6ed"/>
+<text x="105" y="397.75" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">6.5×</text>
+<path d="M116 361.62H1208" stroke="#dfe6ed"/>
+<text x="105" y="366.62" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">6.6×</text>
+<path d="M116 330.5H1208" stroke="#dfe6ed"/>
+<text x="105" y="335.5" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">6.7×</text>
+<path d="M116 299.38H1208" stroke="#dfe6ed"/>
+<text x="105" y="304.38" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">6.8×</text>
+<path d="M116 268.25H1208" stroke="#dfe6ed"/>
+<text x="105" y="273.25" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">6.9×</text>
+<path d="M116 237.12H1208" stroke="#dfe6ed"/>
+<text x="105" y="242.12" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">7.0×</text>
+<path d="M116 206.0H1208" stroke="#dfe6ed"/>
+<text x="105" y="211.0" font-size="15" fill="#53677c" font-weight="500" text-anchor="end">7.1×</text>
+<text x="116.0" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">0</text>
+<text x="267.67" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">5</text>
+<text x="419.33" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">10</text>
+<text x="571.0" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">15</text>
+<text x="722.67" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">20</text>
+<text x="874.33" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">25</text>
+<text x="1026.0" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">30</text>
+<text x="1177.67" y="481" font-size="15" fill="#53677c" font-weight="500" text-anchor="middle">35</text>
+<path d="M116.0 396.51H267.67V341.4H298.0V339.26H328.33V298.76H389.0V304.89H510.33V392.65H601.33V275.14H631.67V275.82H662.0V271.59H692.33V268.58H722.67V254.77H753.0V255.41H844.0V255.54H874.33V253.21H965.33V251.74H995.67V248.73H1026.0V246.09H1177.67V236.46H1208.0V241.02H1208" fill="none" stroke="#087f8c" stroke-width="3"/>
+<g><title>D000 · Reassembled 055 · 6.4879×</title>
+<circle cx="116.0" cy="396.51" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D001 · Use global loads in the dense verifier · 6.4899×</title>
+<path d="M141.33 390.91l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D002 · Bypass L1 allocation on dense weights · 6.6597×</title>
+<path d="M171.67 338.06l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D002 · Bypass L1 allocation on dense and output projection weights · 6.6679×</title>
+<path d="M202.0 335.49l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D002 · Bypass L1 allocation on dense and head weights including block scales · 6.6766×</title>
+<path d="M232.33 332.79l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D003 · Confirm D002.2 unchanged against 055 · 6.6650×</title>
+<circle cx="267.67" cy="341.4" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D004 · Drop signed rounding from MXFP8 scale indexing · 6.6718×</title>
+<circle cx="298.0" cy="339.26" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D005 · Read each split tensor input with one 128-bit load · 6.8020×</title>
+<circle cx="328.33" cy="298.76" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D006 · Apply weight streaming to the prefill tiles · 6.4150×</title>
+<path d="M353.67 414.21l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D007 · Pair adjacent row-major NVFP4 tile reads · 6.7823×</title>
+<circle cx="389.0" cy="304.89" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D008 · Divide dense job indices with one bounded integer reciprocal · 6.7850×</title>
+<path d="M414.33 299.04l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D008 · Look up exact dense reciprocals in constant memory · 6.7746×</title>
+<path d="M444.67 302.3l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D009 · Read four adjacent NVFP4 scales at once during prefill · 6.8127×</title>
+<path d="M475.0 290.41l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D010 · Expand two packed weights in parallel during prefill · 6.5003×</title>
+<circle cx="510.33" cy="392.65" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D011 · Keep a second row-major layout of eight NVFP4 down projections · 6.6303×</title>
+<path d="M535.67 347.21l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D012 · Prefer dense activation vectors for retention in L1 · 6.8481×</title>
+<path d="M566.0 279.41l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D013 · Convert dense MXFP8 weights in pairs with the native FP8 instruction · 6.8779×</title>
+<circle cx="601.33" cy="275.14" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D014 · Expand prefill MXFP8 pairs natively with exact exponent restoration · 6.8757×</title>
+<circle cx="631.67" cy="275.82" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D015 · Arrange eight dense NVFP4 nibbles as half pairs before converting · 6.8893×</title>
+<circle cx="662.0" cy="271.59" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D016 · Share NVFP4 byte rearrangement between eight-row input groups · 6.8989×</title>
+<circle cx="692.33" cy="268.58" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D017 · Multiply sparse NVFP4 weights and scales in exact half pairs · 6.9433×</title>
+<circle cx="722.67" cy="254.77" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D018 · Pair MXFP8 sparse products with packed power-of-two scales · 6.9413×</title>
+<circle cx="753.0" cy="255.41" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D019 · Read dense matrix pointers once per operation · 6.7996×</title>
+<path d="M778.33 294.51l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D020 · Mark one-use decode and projection weights read-only for the kernel · 6.9501×</title>
+<path d="M808.67 247.67l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D021 · Restore the FP8 exponent once per reused prefill scale · 6.9408×</title>
+<circle cx="844.0" cy="255.54" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D022 · Combine the two powers of two in dense NVFP4 scale preparation · 6.9483×</title>
+<circle cx="874.33" cy="253.21" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D023 · Retune prefill warp synchronization after widening and unpacking · 6.9492×</title>
+<path d="M899.67 247.92l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D023 · Remove only the four local cache pacing barriers inside prefill tile helpers · 6.6891×</title>
+<path d="M930.0 328.89l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D023 · Align row warps only at strip entry and pace long down matrices every 256 tiles · 6.9530×</title>
+<circle cx="965.33" cy="251.74" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D024 · Use the fixed width and stride of turned down projections · 6.9627×</title>
+<circle cx="995.67" cy="248.73" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D025 · Resolve the two supported dense widths before the decode loop · 6.9712×</title>
+<circle cx="1026.0" cy="246.09" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D026 · Use spare on-chip shared memory for eight-row register spills · 6.9063×</title>
+<path d="M1051.33 261.28l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D026 · Use spare shared memory for spills on the four-row projection and drafter only · 6.9738×</title>
+<path d="M1081.67 240.28l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D027 · Keep the final acquire and poll the grid counter cheaply · 6.9212×</title>
+<path d="M1112.0 256.65l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D027 · Acquire the grid counter once after the successful probe · 6.9201×</title>
+<path d="M1142.33 256.98l10 10m0 -10l-10 10" stroke="#75879b" stroke-width="2.6"/>
+</g>
+<g><title>D028 · Check the token count before loading the norm parameters · 7.0021×</title>
+<circle cx="1177.67" cy="236.46" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<g><title>D029 · Use predicated loads for the optional norm parameters · 6.9875×</title>
+<circle cx="1208.0" cy="241.02" r="6" fill="#087f8c" stroke="white" stroke-width="1.5"/>
+</g>
+<text x="662" y="511" font-size="16" fill="#53677c" font-weight="500" text-anchor="middle">Attempt in ledger order · 0 is the reassembled CUDA #055 build (D000)</text>
+<text x="40" y="558" font-size="16" fill="#53677c" font-weight="500" text-anchor="start">The score axis is zoomed. Rates vary across sessions. Paired comparisons with the previous build decide acceptance.</text>
+</g></svg>
