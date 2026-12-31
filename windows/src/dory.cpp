@@ -407,6 +407,7 @@ struct Engine {
     }
 
     Op &mat(const Mat &m, const float *in, int in_stride, float *out, int out_stride, const float *mul = nullptr, const float *plus = nullptr) {
+        if (!m.turned && m.cols != WIDTH && m.cols != 256) fail("unsupported dense projection width");
         const bool tensor = m.format != BF16 && m.rows != VOCAB;
         if (tensor) split(in, in_stride, m.cols);
         Op &op = add(MAT, in, out);

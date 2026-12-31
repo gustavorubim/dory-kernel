@@ -105,7 +105,9 @@ FN int first_job(const Part &p, int jobs, int core) { return int(fminf(jobs, fma
 template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *shared) {
     constexpr int NT = PASS == CHUNK ? 4 : PASS, R = PASS == 8 ? 8 : 4;  // decode always fits in one token group
     enum { WARPS = threads<NT> / 32, HALVES = (R * NT + 31) / 32, SUMS = R * NT / HALVES, EACH = 32 / SUMS, APART = SUMS / R };      // known to the compiler, or else it has to do real divisions
-    const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / R;
+    constexpr int FULL = WIDTH / F::N / 32;
+    const int reads = op.cols / F::N, across = op.cols == WIDTH ? FULL : 1, groups = op.rows / R;
+    auto job_of = [&](int n) { return across == 1 ? n : n / FULL; };
     const int all = PASS == CHUNK ? groups * ((tokens + NT - 1) / NT) : groups;
     const Part part = PASS == CHUNK ? Part{} : op.part;
     const int top = first_job(part, all, blockIdx.x), pieces = (first_job(part, all, blockIdx.x + 1) - top) * across;
@@ -139,10 +141,10 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     UNROLL for (int t = 0; t < NT; t++)
         UNROLL for (int r = 0; r < R; r++) acc[t][r] = 0;
     for (int n = from; n < to; n++) {
-        const int job = n / across, row = first_row(job);
-        const int read = (n - job * across) * 32 + lane(), i = min(read, reads - 1);
+        const int job = job_of(n), row = first_row(job);
+        const int read = (n - job * across) * 32 + lane(), i = F::N == 16 ? min(read, reads - 1) : read;
         const float *x = op.in + size_t(first_token(job)) * op.in_stride;
-        const float pre = read < reads ? F::PRE : 0;
+        const float pre = F::N != 16 || read < reads ? F::PRE : 0;
         constexpr int STEP = NT > 4 ? 4 : F::N;  // limit live inputs to four per token on wide passes
         F piece[R];
         UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, size_t(row + r) * reads + i);
@@ -168,8 +170,8 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     }
     __syncthreads();
     // The second warp of a shared job adds up.
-    const int job = from / across;
-    if (from % across && start(warp() - 1) <= job * across) {
+    const int job = job_of(from);
+    if (from != job * across && start(warp() - 1) <= job * across) {
         float o[HALVES] = {};
         for (int w = warp() - 1; w < WARPS && start(w) < (job + 1) * across; w++)
             if (start(w) < start(w + 1) && speaks) UNROLL for (int h = 0; h < HALVES; h++) o[h] += unfinished(w, job, h);
