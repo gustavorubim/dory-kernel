@@ -1,5 +1,7 @@
 # Optional Windows assembly series
 
+[The assembly specification](SPEC.md) defines the independent A000 baseline, promotion against the assembly incumbent and reporting against 055. During a noise pause follow the owner's review decision in section 3.
+
 The control is Windows 055, commit `1022f2125dbb58931cb9a438278eeb9f5e541c6c`. Its engine and the deployed seven_all file are fixed. The main repository stays on main. Only the separate assembly tree changes. All work is local. Keep the application, driver, clock and power settings as they are.
 
 ## Qualification
