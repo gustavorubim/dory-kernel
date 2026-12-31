@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dory2.0 hill climb</title>
+<title>Dory 2.0 · Mac Inference · Metal · M4 MacBook Air</title>
 <style>
 :root{color-scheme:light;--surface:#fff;--text:#191919;--muted:#666;--grid:#e8e8e8;--best:#257de0;--lost:#8a8a8a}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--surface:#191919;--text:#efefef;--muted:#9c9c9c;--grid:#303030;--best:#338ced;--lost:#7d7d7d}}
@@ -27,11 +27,11 @@ th{color:var(--muted);font-weight:500;white-space:nowrap}
 #tip b{display:block}#tip span{color:var(--muted)}
 </style></head><body>
 <div id="demo"></div>
-<h1>Dory2.0 hill climb</h1><p id="lead"></p>
+<h1>Dory 2.0 · Mac Inference · Metal · M4 MacBook Air</h1><p id="lead"></p>
 <div class="legend">
-<span><svg width="22" height="14"><path d="M1 11H11V3H21" fill="none" stroke="var(--best)" stroke-width="2"/></svg>Best so far (main)</span>
-<span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="var(--best)"/></svg>Merged branch</span>
-<span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="var(--surface)" stroke="var(--lost)" stroke-width="2"/></svg>Rejected branch</span>
+<span><svg width="22" height="14"><path d="M1 11H11V3H21" fill="none" stroke="var(--best)" stroke-width="2"/></svg>Accepted engine</span>
+<span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="var(--best)"/></svg>Accepted attempt</span>
+<span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="var(--surface)" stroke="var(--lost)" stroke-width="2"/></svg>Rejected attempt</span>
 <span><svg width="14" height="14"><path d="M3 3L11 11M11 3L3 11" stroke="var(--lost)" stroke-width="2"/></svg>Failed a gate or crashed</span>
 <span><svg width="22" height="14"><path d="M0 7H22" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/></svg>llama.cpp baseline</span>
 </div>
@@ -42,8 +42,8 @@ th{color:var(--muted);font-weight:500;white-space:nowrap}
 const rows=JSON.parse(document.getElementById('data').textContent),NS='http://www.w3.org/2000/svg';
 const base=rows.filter(r=>r.kind==='baseline').pop(),exps=rows.filter(r=>r.kind==='experiment');
 const get={score:r=>r.score,decode:r=>r.metrics?.decode,prefill:r=>r.metrics?.prefill,memory:r=>r.metrics?.memory};
-const fmt={score:v=>v.toFixed(2)+'×',decode:v=>v.toFixed(1)+' tok/s',prefill:v=>v.toFixed(0)+' tok/s',memory:v=>v.toFixed(2)+' GB'};
-const title={score:'Score against llama.cpp',decode:'Decode speed',prefill:'Prompt speed',memory:'Peak memory'};
+const fmt={score:v=>v.toFixed(2)+'×',decode:v=>v.toFixed(2)+' tok/s',prefill:v=>v.toFixed(0)+' tok/s',memory:v=>v.toFixed(2)+' GB'};
+const title={score:'Score against llama.cpp',decode:'Decode speed',prefill:'Prompt speed',memory:'Measured memory'};
 const label=r=>'#'+r.id+(r.attempt>1?' try '+r.attempt:'');
 const el=(p,t,a,txt)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.append(e);return e};
 const tip=document.getElementById('tip');
@@ -78,9 +78,9 @@ function plot(host,key,W,H){
 if(rows.some(r=>r.demo)){const d=document.createElement('div');d.className='demo';d.textContent='Made-up data, only to show the layout. No experiment has been run.';document.getElementById('demo').append(d)}
 const won=exps.filter(r=>r.verdict==='merge'),top_=won[won.length-1];
 document.getElementById('lead').textContent=!base?'Nothing measured yet. The first row will be the llama.cpp baseline.':
-  `${exps.length} attempts on ${new Set(exps.map(r=>r.id)).size} branches, ${won.length} merged.`+(top_?` Best score ${fmt.score(top_.score)}: ${fmt.decode(top_.metrics.decode)} in ${fmt.memory(top_.metrics.memory)}.`:'');
+  `${exps.length} attempts on ${new Set(exps.map(r=>r.id)).size} branches, ${won.length} merged.`+(top_?` Latest accepted score ${fmt.score(top_.score)} (${label(top_)}). Decode ${fmt.decode(top_.metrics.decode)} (${(top_.metrics.decode / base.metrics.decode).toFixed(2)}× llama.cpp) in ${fmt.memory(top_.metrics.memory)}.`:'');
 if(base){plot(document.getElementById('main'),'score',1032,380);for(const k of['decode','prefill','memory'])plot(document.getElementById('small'),k,330,210)}
 const tb=document.getElementById('table'),tr=(cells,tag)=>{const t=document.createElement('tr');cells.forEach(([c,n])=>{const d=document.createElement(tag);d.textContent=c;if(n)d.className='n';t.append(d)});tb.append(t)};
 if(rows.length){tr([['#'],['Idea'],['Verdict'],['Score',1],['Decode',1],['Prompt',1],['Memory',1],['KL',1]],'th');
-rows.forEach(r=>tr([[label(r)],[r.idea],[r.verdict+': '+r.reason],...['score','decode','prefill','memory'].map(k=>[get[k](r)!=null?fmt[k](get[k](r)):'–',1]),[r.quality?r.quality.kl.toFixed(4):'–',1]],'td'))}
+rows.forEach(r=>tr([[label(r)],[r.idea],[r.verdict+': '+r.reason],...['score','decode','prefill','memory'].map(k=>[get[k](r)!=null?fmt[k](get[k](r)):'–',1]),[r.quality?r.quality.kl.toExponential(2):'–',1]],'td'))}
 </script></body></html>

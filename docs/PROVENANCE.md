@@ -17,7 +17,14 @@ The NVIDIA model cards list OpenMDW 1.1. Review the terms for the pinned revisio
 | File at the README snapshot | Origin | SHA-256 |
 | --- | --- | --- |
 | `mac/src/guesser.bin` | [Mac #022](../mac/experiments/022-drafter-with-memory.md), integrated in [#027](../mac/experiments/027-four-small-gains.md) | `ad2f9636a8765757d8531971bd3b3b5f0bd109d3461f4ad06562a91fa90c60a0` |
-| `windows/src/guesser.bin` | [Windows #025](../windows/experiments/025-conditional-seven.md), the seven-proposal export | `e52f2ad260de0cdae0a2a26d57bf4d5aa15209c4eed95949cd1cf866c881c834` |
+| `windows/src/guesser.bin` | [Windows #025](../windows/experiments/025-conditional-seven.md), the `seven_all` export retained through [#055](../windows/experiments/055-matrix-barriers.md) | `e52f2ad260de0cdae0a2a26d57bf4d5aa15209c4eed95949cd1cf866c881c834` |
+
+Two published Windows experiment branches contain different exports at the same path. Both candidates were rejected. The [trainer review](../windows/drafter/coupled/review-025.md) explains the selection process.
+
+| Candidate | Judged commit | SHA-256 of `windows/src/guesser.bin` |
+| --- | --- | --- |
+| [#044 · longer7](../windows/experiments/044-longer-seven.md) | `3d02932` | `d4b1c639736e8689b7cd8d1b2b450fde1621216d16ddc165f1611337c400a387` |
+| [#053 · third_epoch](../windows/experiments/053-third-epoch.md) | `b8768f3` | `087eb2a6da057086874097c31a88914cc92fa9609617700ca24ebc13ee41ec5d` |
 
 Metal embeds its binary at build time. CUDA loads its binary relative to the executable. The preparation code initializes parameters using Dory's embedding and output matrices. See the [earlier trainer](../windows/src/guesser/prepare.py) and the [later trainer](../windows/drafter/prepare.py). The original software license does not grant separate rights to these trained artifacts.
 

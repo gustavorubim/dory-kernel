@@ -1,6 +1,8 @@
-# Windows seven-proposal climb
+# Windows Drafter · Seven Proposals
 
-The initial control is the deployed seven_all drafter, two layers of width 512 with 18,072 output words. The engine is [037](../../experiments/037-decode-index.md). The original three-proposal ledger, chart and noise estimate stay in the parent directory. This folder starts a separate series. Its first timing version is **windows-seven-v2-p037**.
+The [25 trainer decisions](review-025.md) used a series of timing profiles. [Windows #037](../../experiments/037-decode-index.md) supplied the initial calibration, `windows-seven-v2-p037`. The [active profile](active.json) at the 31 December closeout was [windows-seven-v2-p055](p055.json), calibrated on [Windows #055](../../experiments/055-matrix-barriers.md).
+
+The deployed drafter remains `seven_all`, with two layers of width 512 and 18,072 output tokens in its vocabulary. The inference judge rejected both trainer winners, [longer7](../../experiments/044-longer-seven.md) and [third_epoch](../../experiments/053-third-epoch.md). The [trainer chart](climb.html) shows estimated performance. The [inference chart](../../experiments/chart.html) shows measured engine results. The [three-proposal study](../README.md) has a separate ledger, chart and noise estimate.
 
 ## What changes a decision
 
@@ -12,7 +14,7 @@ The initial control is the deployed seven_all drafter, two layers of width 512 w
 - Use the original rule from climb.py. Measure between-seed relative standard deviation on three controls and paired text noise on 500 stratified bootstrap samples. Require the larger of 0.5% and 1.65 times combined noise. Gains between 0.3 and 1.5 times the first threshold trigger a second seed for both sides. Reuse exact cached controls. Average paired ratios and recalculate the threshold. A trainer promotion never authorizes an engine merge.
 - Each completed comparison appends one entry to ledger.jsonl. status.json and climb.html are derived from it. Repeated seeds, profiles, rescoring and controls never count. The candidates, including faster rejects, keep their checkpoints locally in build/trainer-v2/arena/runs. The official engine judge alone decides which exact engine commit can merge.
 
-## Timing the accepted engine
+## Initial timing on Windows #037
 
 The [037 profile](p037.json) uses 96 real1 training prompts sampled with seed 123 and 160 generated tokens each. A freshly built unmodified engine produced the reference answers. The instrumented build used a randomized width sweep with forced extension, then the live policy. All generated tokens matched across the three runs. Raw pass traces remain in build/trainer-v2/p037. Each row records position, width, prior replay count, accepted guesses, terminal flag and four wall times for draft including policy, extension alone, verification including replay, and host selection.
 

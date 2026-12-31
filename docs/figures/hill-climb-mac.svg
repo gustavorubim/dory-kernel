@@ -3,7 +3,7 @@
 <desc id="chart-desc">Four panels show the cumulative accepted path and rejected attempts, each normalized to its own machine&#x27;s latest llama.cpp baseline. Lower measured memory is better.</desc>
 <rect x="0" y="0" width="1280" height="880" fill="#f2f6fb" rx="0"/>
 <text x="39" y="57" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="32" fill="#182a40" font-weight="750" text-anchor="start">Dory 2.0 | M4 MacBook Air / Metal</text>
-<text x="40" y="89" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#53677c" font-weight="500" text-anchor="start">27 attempts / 17 accepted  •  snapshot e8dbe11bbf0a  •  K=2</text>
+<text x="40" y="89" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#53677c" font-weight="500" text-anchor="start">27 attempts / 17 accepted  •  snapshot d51197e44a5b  •  K=2</text>
 <line x1="42" y1="119" x2="76" y2="119" stroke="#087f8c" stroke-width="3"/>
 <circle cx="58" cy="119" r="5" fill="#087f8c" stroke="#ffffff" stroke-width="1"/>
 <text x="84" y="125" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#182a40" font-weight="500" text-anchor="start">Accepted path</text>

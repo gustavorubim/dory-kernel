@@ -84,6 +84,8 @@ def check_snapshot(platform, snapshot, readme):
     wins = sum(r["verdict"] == "merge" for r in attempts)
     metrics = [f"{base['metrics'][k]:,.2f} → **{last['metrics'][k]:,.2f}**"
                for k in ("decode", "prefill", "memory")]
+    for i, key in enumerate(("decode", "prefill")):
+        metrics[i] += f" ({last['metrics'][key] / base['metrics'][key]:.2f}×)"
     cells = metrics + [f"**{last['score']:.2f}×**", f"{wins} / {len(attempts)}"]
     require(f"]({platform}/experiments/chart.html) | " + " | ".join(cells) + " |" in readme,
             f"{platform}: README results differ from snapshot")

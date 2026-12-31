@@ -2,6 +2,8 @@
 
 Each machine has its own sequence. [Mac #027](../mac/experiments/027-four-small-gains.md) and [Windows #027](../windows/experiments/027-lean-head.md) are different experiments. A branch may have several attempts. The first three digits identify the idea. The chart follows ledger order.
 
+Use **Mac Inference · Metal** for the Mac ledger and **Windows Inference · CUDA** for the Windows ledger. The [Windows Inference · Assembly](figures/hill-climb-assembly.html) plot follows the D-series, which tunes the PTX extracted from [CUDA #055](../windows/experiments/review-20261231.md). Its reassembled starting point is D000. The D-series has its own decisions and a separate local ledger. To refresh the plot and table from a committed research revision, run `python docs/snapshot_assembly.py REVISION` in a documentation checkout with that revision available locally. The [three-proposal](../windows/drafter/README.md) and [seven-proposal](../windows/drafter/coupled/README.md) drafter studies record training decisions separately from measured inference results.
+
 ## Follow a result back to the code
 
 1. Start with the [Mac ledger](../mac/experiments/ledger.jsonl) or [Windows ledger](../windows/experiments/ledger.jsonl). Read in file order. Select the platform, `id` and `attempt`.
@@ -22,9 +24,11 @@ Early Mac commits predate the move into `mac/` at `c8fd45b`. For those commits i
 
 The original workflow frequently committed a completed note after judging. In those cases the merged tip differs from the candidate hash even when the engine content agrees. For [Windows #014](../windows/experiments/014-read-ahead.md), the merge also included the opt-in chat changes from `f1665fa` on the incumbent branch. Inspect `git diff 600fc58 4dd2e65 -- windows/src` for the difference. Keep the tested revision distinct from the merge commit.
 
-The [Windows #023](../windows/experiments/023-grouped-attention.md) and [Windows #028](../windows/experiments/028-body-tiles.md) rejections have ledger entries and notes. Their commits `f254e39` and `6e9db24` were absent from published branch history at the December snapshot. Run the [history check](../REPRODUCING.md#verify-the-record-without-a-gpu) to check availability in your clone.
+The [Windows #023](../windows/experiments/023-grouped-attention.md) and [Windows #028](../windows/experiments/028-body-tiles.md) rejections have ledger entries and notes. Their commits `f254e39` and `6e9db24` are among 20 rejected Windows candidates restored to the published branch history through #056. A clone of only `main` can omit rejected candidates. Fetch all published branches and run the [strict history check](../REPRODUCING.md#verify-the-record-without-a-gpu) to verify every recorded candidate and parent.
 
 ## Suggested reading
+
+The [31 December Windows review](../windows/experiments/review-20261231.md) explains why #055 remains the reference after #056. It separates the official results from repeated comparisons and the reserved prompts.
 
 | Question | Experiments |
 | --- | --- |
