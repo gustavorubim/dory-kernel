@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🟢 A34. [050](experiments/050-weight-offsets.md) +0.38%, 5/5. Using narrow indices and typed loads cut two lines and 16 bytes of wide stack. Matched 16.8 million logits.
+
 - ⬜ A34. Apply the bounded offsets from 029 to verification weights. Preserve 64-bit pointers and narrow only element indices inside individual matrices.
 
 - 🔴 A33. [049](experiments/049-replay-updates.md) +0.09%, 4/5. Decay alone was exact but flat. Cached update and gate prototypes showed state differences and were dropped.
