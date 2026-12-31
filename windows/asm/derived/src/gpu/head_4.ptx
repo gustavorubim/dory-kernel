@@ -10,6 +10,7 @@
 .maxntid 512, 1, 1
 .minnctapersm 1
 {
+	.pragma "enable_smem_spilling";
 	.local .align 16 .b8 	__local_depot6[16];
 	.reg .b64 	%stream_ptr;
 	.reg .b64 	%SP;

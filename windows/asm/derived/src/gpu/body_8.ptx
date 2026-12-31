@@ -10,7 +10,6 @@
 .maxntid 384, 1, 1
 .minnctapersm 1
 {
-	.pragma "enable_smem_spilling";
 	// Dense E4M3 pairs convert at their true exponent. PRE is now 2^-20.
 	.reg .b16 %mx_low_pair, %mx_high_pair, %mx_lo, %mx_hi;
 	.reg .b32 %mx_pair;
