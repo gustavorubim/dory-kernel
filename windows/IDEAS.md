@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A38. Avoid a second shared-memory barrier when a matrix is immediately followed by the grid rendezvous. Keep barriers between independent grouped projections.
+
 - 🟢 A37. [054](experiments/054-warp-row-mask.md) +0.03%, 3/5. The warp OR revisits 042 with three fewer lines and 8 fewer stack bytes per wide thread.
 
 - ⬜ A37. Revisit 042 using one CUDA integer OR reduction to build the live row mask without hand-extracting ballot bits.
