@@ -1187,9 +1187,8 @@ template <int NT> FN void choose(const Guesser &g, int which, int tokens, float 
 }
 
 // In each layer, ask, look_back and recall are the attention, and think and conclude the hidden layer. Then choose finds the word.
-template <int NT> FN void guess(const Guesser &g, int step, const Pass &p, int tokens, float *shared) {
-    if (step == 0) return read_mind<NT == 8 ? 4 : NT>(g, tokens, shared);
-    if constexpr (NT != 1) return ask<NT>(g, 0, 0, p, tokens, shared);
+FN void guess(const Guesser &g, int step, const Pass &p, float *shared) {
+    constexpr int NT = 1, tokens = 1;
     enum { EACH = 5 * DEEP + 1 };
     const int which = (step - 1) / EACH, at = (step - 1) % EACH, l = at / 5;
     if (at == EACH - 1) return choose<NT>(g, which, tokens, shared);
@@ -1219,6 +1218,19 @@ FN void meet(uint32_t *counter, uint32_t &target) {
     __syncthreads();
 }
 
+// Only the first two steps use all verifier rows. Resume from the surviving row and walk consecutive steps.
+__global__ void __launch_bounds__(512, 1) resume(const Guesser *views, int step, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
+    __shared__ __align__(16) float shared[512 / 32 * (RANK / HEADS + 2)];
+    const bool timing = p.times && !blockIdx.x && !threadIdx.x;
+    if (timing) p.times[first] = clock64();
+    const Guesser &g = views[p.score_from];
+    for (int n = first; n < last; n++, step++) {
+        guess(g, step, p, shared);
+        if (n + 1 < last) meet(counter, count);
+        if (timing) p.times[n + 1] = clock64();
+    }
+}
+
 // NT is the number of tokens that share each read of a weight: 1, FEW, or CHUNK for the tensor cores.
 //
 // Choosing the next words has a kernel of its own, launched right after the other. The compiler hands out registers for a
@@ -1239,7 +1251,8 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
         case HEAD: head<NT == CHUNK ? 1 : NT, threads<NT, CHOOSE> / 32>(op, tokens, shared); break;
         case RIVALS: rivals(op, tokens, (int *)shared); break;
         default:
-            guess<NT>(((const Guesser *)op.w)[op.rows > 1 ? p.score_from : 0], op.rows, p, tokens, shared);
+            if (op.rows == 0) read_mind<NT == 8 ? 4 : NT>(*(const Guesser *)op.w, tokens, shared);
+            else ask<NT>(*(const Guesser *)op.w, 0, 0, p, tokens, shared);
         } else switch (op.kind) {
         case EMBED: share(tokens * WIDTH / 32, [&](int i) {
             const int at = i * 32 + lane();
@@ -1302,7 +1315,10 @@ void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p,
         else if (p.tokens <= FEW) run<8, choose><<<cores, (threads<8, choose>)>>>(on_gpu, first, last, p, counter, count);
         else run<CHUNK, choose><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
     };
-    if (choose) start(std::true_type{}); else start(std::false_type{});
+    if (choose && ops[first].kind == GUESS && ops[first].rows > 1)
+        resume<<<cores, 512>>>((const Guesser *)ops[first].w, ops[first].rows, first, last, p, counter, count);
+    else if (choose) start(std::true_type{});
+    else start(std::false_type{});
     for (int n = first; n + 1 < last; n++) count += (ops[n].wait && !ops[n].skipped(p.tokens)) * cores;
     check(cudaGetLastError());
     if (finish) check(cudaDeviceSynchronize());
