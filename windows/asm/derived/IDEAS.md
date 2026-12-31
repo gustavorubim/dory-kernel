@@ -35,3 +35,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D012](experiments/D012-activation-cache.md) reject · 0.135%, 3/5. Higher retention priority for dense activations produced no reliable gain. D003 already avoids pollution by the largest competing stream. Further work should address the unpack or issue cost of the reads.
 
 - [D013](experiments/D013-native-fp8.md) merge · 0.401%, 5/5. The paired E4M3 decoder gave a small repeatable gain with 10 wins out of 10 and 183 fewer lines. This fell below the 1.01× forecast. The large projections still stream the same bytes. Next check the same conversion in the sparse MXFP8 path and look for a similarly exact way to process NVFP4 pairs.
+
+- [D014](experiments/D014-fp8-tiles.md) merge · 0.172%, 4/5. The shorter implementation passed the tie rule. Its paired gain was below measured noise and prefill barely changed. Do not count it as a speedup. Replacing bit manipulation with a conversion and packed multiply merely changes which instructions the tensor tiles wait for.
