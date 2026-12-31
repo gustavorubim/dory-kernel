@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🟢 F16. [033](experiments/033-marginal-cost.md) carries forward the measured 031 prices as incremental costs. +0.82% paired score, 5/5 wins, judge accepted the simplification. Rates should be measured again if verifier geometry changes.
+
 ### Reconsidering previous rejections · 19:33 EST
 
 **Decision proposal for the owner.** Keep the ordinary merge path. For small, low-maintenance changes consider a second path. Freeze the candidate, then require three new alternating five-pair batches, at least four wins in each, each batch median above +0.5%, and an improvement on separate varied prompts. Check the same quality and regression gates and repeat calibration across sessions. Keep the higher hurdle for extra kernels, state or code paths. These are recommendations only. The existing judge remains authoritative.
@@ -37,7 +39,7 @@ Other lessons from Windows notes include the 384-thread prefill trial in 003, th
 
 **Trainer cross-check.** Across the 21 rejected runs, more_words, two_outputs and three_brains added little. Three layers gained 0.01% on the trainer's selection metric and wide_768 and big_hidden lost speed. Extra computation has a real price on the verifier. Diffusion, DFlash, DSpark and their deeper or loss variants all lost at least 3%. None justifies a new engine path. Adam rate changes, Muon and NorMuon variants affect training. Muon came closest (+0.49%) but the equal-time result was negative. Keep that question on the trainer. The current inference priority is using the existing seven guesses more efficiently.
 
-- ⬜ F16. Express 031 as expected additional accepted tokens minus additional pass time measured in tokens. The fixed cost of the first word cancels for every choice.
+- 🟢 F16. Express 031 as expected additional accepted tokens minus additional pass time measured in tokens. The fixed cost of the first word cancels for every choice.
 
 - 🔴 F15. [032](experiments/032-copy-confidence.md) gained 1.84% on varied prompts and 4.96% on already repeated passages, but lost 3.21% and 5/5 official pairs. Keep the short-match option. Test transitions into a copy separately from long runs.
 
