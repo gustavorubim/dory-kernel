@@ -138,5 +138,101 @@
         "foresee": 0.1
       }
     }
+  },
+  {
+    "name": "longer7",
+    "track": "schedule",
+    "source": "SGDR cosine schedule, arXiv 1608.03983, duration ablation",
+    "why": "The final 500 steps still added about .005 tokens per pass when verifying seven. A 7,000-step cosine schedule could add .02 useful tokens per pass at deployment, worth .77% at 2.605.",
+    "expect": "+0.77% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "steps": 7000
+      }
+    }
+  },
+  {
+    "name": "rate_quarter",
+    "track": "schedule",
+    "source": "Adam, arXiv 1412.6980, learning rate ablation",
+    "why": "The starting network is already trained. A peak rate of .000125 might preserve early accuracy while adapting the remaining positions. An extra .015 verified tokens per pass would give .58%.",
+    "expect": "+0.58% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "rate": 0.000125
+      }
+    }
+  },
+  {
+    "name": "prefix35",
+    "track": "prefix",
+    "source": "Medusa, arXiv 2401.10774, geometric weighting ablation",
+    "why": "The .50 multiplier improved both seeds. Test .35, placing about 96% of loss on the first three. A .025 gain on 82% of passes with .03 lost elsewhere nets .58%.",
+    "expect": "+0.58% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "position_decay": 0.35
+      }
+    }
+  },
+  {
+    "name": "clean_input",
+    "track": "regularization",
+    "source": "Dropout, Srivastava et al., JMLR 2014, ablation of input dropout",
+    "why": "Inference uses complete states. Turn off dropping parts of the projected input to preserve small signals. An extra .018 usable tokens per pass would add .69%.",
+    "expect": "+0.69% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "drop_in": 0
+      }
+    }
+  },
+  {
+    "name": "low_drop",
+    "track": "regularization",
+    "source": "Dropout, Srivastava et al., JMLR 2014, ablation of dropout rate",
+    "why": "Halve internal dropout to .05 to retain more features in a narrow model. If it adds .013 verified tokens per pass it yields .50%.",
+    "expect": "+0.5% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "drop": 0.05
+      }
+    }
+  },
+  {
+    "name": "tv80",
+    "track": "acceptance",
+    "source": "DSpark, arXiv 2607.05147, ablation of total variation weight",
+    "why": "Both .2 and .5 mixture weights improved both seeds. Test .8. A .017 longer prefix with .1% extra time would net .55%.",
+    "expect": "+0.55% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "tv": 0.8
+      }
+    }
+  },
+  {
+    "name": "hard_labels",
+    "track": "loss",
+    "source": "Hinton et al., arXiv 1503.02531, hard-target ablation",
+    "why": "The teacher always emits the greedy token. Use just those tokens as targets. Improving .02 words per pass at .2% more verifier cost gives .57%.",
+    "expect": "+0.57% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "mix": 0
+      }
+    }
+  },
+  {
+    "name": "high_drop",
+    "track": "regularization",
+    "source": "Dropout, Srivastava et al., JMLR 2014, ablation of dropout rate",
+    "why": "Check whether a .15 internal dropout helps generalize after the warm start. A .013 token improvement for the mean pass would buy .50%.",
+    "expect": "+0.5% estimated score with unchanged inference memory",
+    "change": {
+      "options": {
+        "drop": 0.15
+      }
+    }
   }
 ]
