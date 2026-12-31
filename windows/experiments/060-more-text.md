@@ -19,5 +19,3 @@ The branch also takes the kernels of [059](059-paired-unpack.md), which won five
 - So decode ×1.037 × 1.014 = ×1.051, prefill ×1.027, memory ×1.000, and a score of **+5.8%**. The bar is +3.2%.
 
 **If I'm wrong:** the judge asks only four questions, and one pass more or less is 0.8% there. In 053 a drafter that gained 1.7% on many texts lost 1.8% on those four. The same bad luck would leave about +2%.
-
-**What else changes:** the assembly engine D029 was accepted with the old drafter, and its export insisted on finding that file in `windows/src`. It now takes it from Git's history, like its other sources of 055. So does the check of the coupled trainer, which compares with the old drafter on purpose.

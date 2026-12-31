@@ -1,16 +1,14 @@
 """CPU checks for the live-policy simulator. The control files come from train.py 1."""
 from pathlib import Path
-import subprocess
 import numpy as np
 from score import calibrate, choose, copy_rows, simulate, evaluate, CONTROL, RUNS, HERE, PROFILE
 
 
 def check():
     prefix = RUNS / 'deployed_1'
-    # This climb compares with seven_all, the engine's drafter until 059.
-    file = subprocess.check_output(['git', 'show', '1022f21:windows/src/guesser.bin'], cwd=HERE)
-    header = np.frombuffer(file, '<i4', 5)
-    deployed = np.frombuffer(file, '<f4', 7 * 23, 20)
+    with (HERE.parents[1] / 'src/guesser.bin').open('rb') as f:
+        header = np.fromfile(f, '<i4', 5)
+        deployed = np.fromfile(f, '<f4', 7 * 23)
     assert header.tolist() == [512, 18072, 2048, 2, 0]
     edges, values = calibrate(prefix)
     assert np.array_equal(deployed, np.r_[edges.ravel(), values.ravel()])
