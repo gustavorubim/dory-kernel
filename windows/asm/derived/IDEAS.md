@@ -69,3 +69,9 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D027](experiments/D027-poll-handoff.md) reject · -0.683%, 0/5. Both ways of delaying the cache invalidation lost all five pairs. The last arriving blocks need a short path even if others could spin more cheaply. Keep the original acquire load.
 
 - [D028](experiments/D028-active-norm.md) merge · 0.285%, 5/5. Move the work check before loading per-token parameters. The predicted gain was close to the two medians, and all ten pairs favored the new placement. The active blocks still normalize identically and every inactive block participates in the same grid wait.
+
+- [D029](experiments/D029-norm-parameters.md) merge · -0.060%, 2/5. The shorter parameter-selection code won two pairs and lost three at effectively equal speed. Keep it only as a simplification. Loading the same parameters through fewer branch paths did not repeat D028's benefit from eliminating unused traffic.
+
+- [D030](experiments/D030-vector-replay.md) reject · -0.096%, 2/5. Reducing the number of copy jobs did not save measurable time across the whole pass. The 34 retention operations share their intervals with gating, and both versions move the same bytes. Keep the simpler original scalar copies.
+
+- [D031](experiments/D031-packed-scales.md) reject · 0.084%, 4/5. The 3.90% NVFP4 microbenchmark gain did not transfer to the whole engine. Permuting bytes reduced the prompt loss from 1.93% to 1.07%, but the combined gain stayed below D000 noise. At 589 extra PTX lines there is no simplification case. Keep D029 and preserve both attempts for review.
