@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ F15. Check copy accuracy against suffix length in 031’s traces. Avoid paying for long verification on weak matches. Keep the current drafter and pass prices as the control.
+
 - 🔴 C9. [030](experiments/030-chunk-size.md) compared ten sizes. 320 gained +0.62% score in a noisy session with +19 MB. 448 was fastest on independent prompts. Keep 256.
 - ⬜ C10. Balance the final two chunks to avoid an extra nearly empty pass at boundaries. Stay inside the current scratch allocation.
 
@@ -17,7 +19,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 - 🟢 [025](experiments/025-conditional-seven.md) implemented F2 with seven_all and conditional extension. Score +4.29% on the official workload, near flat on 24 varied texts. All eight possible acceptance lengths occurred. The extra 53 MB matters.
 - 🟢 F13. [026](experiments/026-draft-one-row.md) finished drafting only on the accepted row. Score +3.36%, 5/5 rounds, same estimated pass count on 24 varied prompts. The stack fell only from 576 to 544 bytes per thread.
-- ⬜ F14. Price each verification length with real drafting, head and replay time. Estimate on varied generation traces. Keep holdout for reporting.
+- 🔴 F14. [031](experiments/031-pass-prices.md) measured 8.90, 9.18, 9.37, 9.53, 12.74, 13.01, 13.09, 13.28 ms for widths one through eight. Price tuning gained 2.03% on varied questions and 0.77% official score.
 - 🔴 A21. [028](experiments/028-body-tiles.md) tested smaller tiles independently of drafting.
 
 ## Windows inference cycle 022–024 · 30 December
