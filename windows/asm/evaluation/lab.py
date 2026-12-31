@@ -85,15 +85,15 @@ ENGINE_FILES = ("dory.exe", "pipeline.cubin", "prepare.cubin")
 
 
 @contextlib.contextmanager
-def stage():
+def stage(build=BUILD):
     """Adapt the directory layout only. Keep the trusted Engine class untouched."""
-    with tempfile.TemporaryDirectory(prefix="stage-", dir=BUILD) as folder:
+    with tempfile.TemporaryDirectory(prefix="stage-", dir=build) as folder:
         tree = Path(folder)
         dest = tree / "windows/build"
         dest.mkdir(parents=True)
         for name in ENGINE_FILES:
-            shutil.copyfile(BUILD / name, dest / name)
-            check(digest(BUILD / name) == digest(dest / name), name)
+            shutil.copyfile(build / name, dest / name)
+            check(digest(build / name) == digest(dest / name), name)
         (tree / "src").mkdir()
         weights = tree / "src/guesser.bin"
         shutil.copyfile(HERE.parent / "src/guesser.bin", weights)
