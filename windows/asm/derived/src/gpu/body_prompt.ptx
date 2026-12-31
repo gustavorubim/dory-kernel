@@ -16,7 +16,6 @@
 	.reg .b32 	%r<3865>;
 	.reg .b64 	%rd<825>;
 	// demoted variable
-	.shared .align 16 .b8 _ZZ3runILi256ELb0EEvPK2Opii4PassPjjE6shared[8320];
 
 	ld.param.u32 	%r3756, [_Z3runILi256ELb0EEvPK2Opii4PassPjj_param_1];
 	ld.param.u32 	%r463, [_Z3runILi256ELb0EEvPK2Opii4PassPjj_param_2];
@@ -349,7 +348,7 @@ $L__BB12_495:
 	.param .b32 param1;
 	st.param.b32 	[param1+0], %r45;
 	call.uni
-	_Z5tilesI9Nvfp4TileEvRK2Opi,
+	_Z5tilesI9Nvfp4TileEvRK2OpiP6float4,
 	(
 	param0,
 	param1
@@ -3995,7 +3994,7 @@ $L__BB12_13:
 	.param .b32 param1;
 	st.param.b32 	[param1+0], %r45;
 	call.uni
-	_Z5tilesI11Mxfp8TurnedEvRK2Opi,
+	_Z5tilesI11Mxfp8TurnedEvRK2OpiP6float4,
 	(
 	param0,
 	param1
@@ -12375,7 +12374,7 @@ $L__BB12_493:
 	.param .b32 param1;
 	st.param.b32 	[param1+0], %r45;
 	call.uni
-	_Z5tilesI9Mxfp8TileEvRK2Opi,
+	_Z5tilesI9Mxfp8TileEvRK2OpiP6float4,
 	(
 	param0,
 	param1
@@ -12391,7 +12390,7 @@ $L__BB12_492:
 	.param .b32 param1;
 	st.param.b32 	[param1+0], %r45;
 	call.uni
-	_Z5tilesI11Nvfp4TurnedEvRK2Opi,
+	_Z5tilesI11Nvfp4TurnedEvRK2OpiP6float4,
 	(
 	param0,
 	param1

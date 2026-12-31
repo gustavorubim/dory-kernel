@@ -19,3 +19,6 @@
 // _ZZ3runILi4ELb0EEvPK2Opii4PassPjjE6shared has been demoted
 // _ZZ3runILi8ELb0EEvPK2Opii4PassPjjE6shared has been demoted
 // _ZZ3runILi256ELb0EEvPK2Opii4PassPjjE6shared has been demoted
+
+.shared .align 16 .b8 _ZZ3runILi256ELb0EEvPK2Opii4PassPjjE6shared[8320];
+
