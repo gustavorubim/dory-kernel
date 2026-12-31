@@ -1,0 +1,30 @@
+name: Benchmark records
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check measurements, charts and history
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check_benchmark.py --base "$BASE"
+      - name: Check the two inference pages
+        run: python3 scripts/prepare_pages.py
+      - name: Run CPU tests
+        run: |
+          python3 -m venv .venv-tests
+          .venv-tests/bin/python -m pip install --only-binary=:all: tokenizers==0.22.1
+          .venv-tests/bin/python -m unittest discover -s tests -v

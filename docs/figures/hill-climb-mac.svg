@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="880" viewBox="0 0 1280 880" role="img" aria-labelledby="chart-title chart-desc">
 <title id="chart-title">Dory 2.0 — M4 MacBook Air / Metal research hill climb</title>
-<desc id="chart-desc">Four panels show the cumulative accepted path and rejected attempts, each normalized to its own machine&#x27;s latest llama.cpp baseline. Peak memory is better when lower.</desc>
+<desc id="chart-desc">Four panels show the cumulative accepted path and rejected attempts, each normalized to its own machine&#x27;s latest llama.cpp baseline. Lower measured memory is better.</desc>
 <rect x="0" y="0" width="1280" height="880" fill="#f2f6fb" rx="0"/>
 <text x="39" y="57" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="32" fill="#182a40" font-weight="750" text-anchor="start">Dory 2.0 | M4 MacBook Air / Metal</text>
-<text x="40" y="89" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#53677c" font-weight="500" text-anchor="start">Real ledger  •  27 attempts / 17 accepted  •  snapshot e8dbe11bbf0a  •  K=2</text>
+<text x="40" y="89" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" fill="#53677c" font-weight="500" text-anchor="start">27 attempts / 17 accepted  •  snapshot e8dbe11bbf0a  •  K=2</text>
 <line x1="42" y1="119" x2="76" y2="119" stroke="#087f8c" stroke-width="3"/>
 <circle cx="58" cy="119" r="5" fill="#087f8c" stroke="#ffffff" stroke-width="1"/>
 <text x="84" y="125" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" fill="#182a40" font-weight="500" text-anchor="start">Accepted path</text>
@@ -476,7 +476,7 @@
 <circle cx="601.0" cy="619.679" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
 <rect x="650" y="488" width="590" height="323" fill="#ffffff" rx="14"/>
-<text x="674" y="526" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#182a40" font-weight="650" text-anchor="start">Peak memory</text>
+<text x="674" y="526" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#182a40" font-weight="650" text-anchor="start">Measured memory</text>
 <text x="674" y="552" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="400" text-anchor="start">Lower is better</text>
 <text x="1216" y="524" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#087f8c" font-weight="750" text-anchor="end">0.50×</text>
 <text x="1216" y="550" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#53677c" font-weight="500" text-anchor="end">2.71 GB</text>
@@ -628,6 +628,6 @@
 <title >#027 four-small-gains | merge | 0.501× baseline</title>
 <circle cx="1211.0" cy="699.21" r="4.8" fill="#087f8c" stroke="#ffffff" stroke-width="1.5"/>
 </g>
-<text x="40" y="838" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="start">All ratios use the last recorded baseline on that machine; rejected measurements do not replace the accepted path.</text>
-<text x="40" y="862" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="400" text-anchor="start">Four frozen speed prompts; greedy decode, 96 generated tokens per prompt. Not a general-purpose quality benchmark.</text>
+<text x="40" y="838" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="500" text-anchor="start">Each ratio uses the last recorded baseline on this machine. Only accepted attempts advance the line.</text>
+<text x="40" y="862" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#53677c" font-weight="400" text-anchor="start">Four fixed speed prompts with 96 greedy output tokens each. Speedups depend on the prompt mix.</text>
 </svg>

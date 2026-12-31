@@ -1,6 +1,6 @@
 # The model, as maths
 
-Everything needed to implement Dory2.0-4B without reading anyone else's engine. Shapes come from the downloaded files; the equations were read from NVIDIA's [llama.cpp port](https://github.com/ggml-org/llama.cpp/pull/32766) and spot-checked against their [vLLM port](https://github.com/vllm-project/vllm/pull/69214). It has **not** been run yet: M0 proves it.
+Everything needed to implement Dory2.0-4B without reading anyone else's engine. Shapes come from the downloaded files; the equations were read from NVIDIA's [llama.cpp port](https://github.com/ggml-org/llama.cpp/pull/32766) and spot-checked against their [vLLM port](https://github.com/vllm-project/vllm/pull/69214). The [NumPy reference](../tools/reference.py) implements these equations. The [measurement protocol](METHODOLOGY.md) describes how the judges compare engine outputs with the recorded reference.
 
 ## Shape of the network
 

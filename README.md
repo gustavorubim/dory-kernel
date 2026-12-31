@@ -1,60 +1,51 @@
 # dory-kernel
 
-**[Mac hill climb · Metal](mac/experiments/chart.html)** · **[Windows hill climb · CUDA](windows/experiments/chart.html)**
+How much faster can a single GPU generate text if it reads fewer weights per token? We built two inference engines for [NVIDIA Dory 2.0 4B NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4) from scratch. Each experiment records a prediction, a measured result and a lesson, including the ideas that failed.
 
-We’re building two GPU inference engines from scratch for [NVIDIA Dory 2.0 4B NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4). Both run the same model and prompts. Each has its own kernels, judge and llama.cpp baseline.
-
-The links above and the previews below point to the interactive HTML charts. If GitHub shows the source, download the HTML file and open it in a browser. Hover over a point or focus it with Tab to see the idea, measurements and verdict.
+**[Mac hill climb · Metal](mac/experiments/chart.html)** · **[Windows hill climb · CUDA](windows/experiments/chart.html)** · [Reproduce the benchmark](REPRODUCING.md) · [Measurement protocol](docs/METHODOLOGY.md)
 
 ## Inference results
 
-As of [30 December 2026](https://github.com/gustavorubim/dory-kernel/commit/e8dbe11bbf0a37ea1029d5e0d700dd3380560dfd), each row compares that machine’s llama.cpp baseline with its latest merged engine.
+The [30 December 2026 snapshot](https://github.com/gustavorubim/dory-kernel/commit/e8dbe11bbf0a37ea1029d5e0d700dd3380560dfd) compares each accepted engine with its own pinned llama.cpp baseline. On four fixed speed prompts, decode reached **3.60× on the M4** and **4.47× on the RTX 4070**. Both engines use speculative decoding, so the gain depends on how predictable the text is.
 
-| Engine | Decode (tok/s) ↑ | Prefill (tok/s) ↑ | Peak memory (GB) ↓ | Score ↑ | Merged / attempts |
+| Engine | Decode (tok/s) | Prefill (tok/s) | Measured memory (GB) | Composite score | Merged / attempts |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | [M4 MacBook Air · Metal](mac/experiments/chart.html) | 15.33 → **55.21** | 191.38 → **219.30** | 5.40 → **2.71** | **5.27×** | 17 / 27 |
 | [RTX 4070 · CUDA](windows/experiments/chart.html) | 64.15 → **286.55** | 1,717.59 → **1,996.42** | 5.13 → **2.87** | **6.20×** | 22 / 27 |
 
-The solid line follows the merged engine. Rejected attempts remain visible so you can see which ideas fell short. In the previews, 1× marks each machine’s baseline and orange rings flag Mac runs on battery.
+The composite score rewards faster generation, faster prompt processing and lower memory use. Each platform measures memory differently. The [protocol](docs/METHODOLOGY.md) explains the formula, timing boundaries and correctness checks.
+
+### How much does the prompt matter?
+
+These separate, single-run comparisons used a fresh llama.cpp run on each set. The Windows result is from **#025**, two merges earlier than the Windows snapshot above.
+
+| Engine revision | Speed prompts, baseline → engine | Reserved prompts, baseline → engine |
+| :--- | ---: | ---: |
+| [Mac #027](docs/WINDOWS_IDEAS_ON_MAC.md) | 15.4 → 56.8 tok/s (3.69×) | 14.9 → 42.2 tok/s (2.83×) |
+| [Windows #025](windows/experiments/025-conditional-seven.md) | 65.81 → 277.02 tok/s (4.21×) | 65.78 → 189.74 tok/s (2.88×) |
+
+Each set has four prompts. These results describe one request at a time with two recurrent loops, a 4,096-token context and 96 greedy output tokens. See [limitations and historical comparisons](docs/METHODOLOGY.md#interpreting-the-results) before extrapolating to other workloads.
 
 ## Mac · M4 MacBook Air
 
-[Interactive chart](mac/experiments/chart.html) · [Experiment notes](mac/experiments/) · [Ledger](mac/experiments/ledger.jsonl) · [Metal source](mac/src/)
+[Interactive chart](mac/experiments/chart.html) · [Experiment notes](mac/experiments/) · [Ledger](mac/experiments/ledger.jsonl) · [Metal kernels](mac/src/kernels.metal)
 
-[Mac #027](mac/experiments/027-four-small-gains.md) combined four changes that each fell short of the merge threshold on their own. Together they raised the score **7.2%** over the previous engine and won all five paired rounds. Growing the KV cache as needed and reusing temporary buffers helped cut peak memory from 2.82 to 2.71 GB.
+[Mac #027](mac/experiments/027-four-small-gains.md) combined four changes that each fell short of the merge threshold alone. Together they raised the paired score **7.2%** and won all five rounds. Growing the KV cache as needed and reusing temporary buffers helped cut measured memory from 2.82 to 2.71 GB.
 
-[![Mac inference hill climb. Decode reached 3.60× baseline with 49.9% less peak memory.](docs/figures/hill-climb-mac.svg)](mac/experiments/chart.html)
+[![Mac inference hill climb. Decode reached 3.60× baseline with 49.9% less measured memory.](docs/figures/hill-climb-mac.svg)](mac/experiments/chart.html)
 
 ## Windows · RTX 4070
 
-[Interactive chart](windows/experiments/chart.html) · [Experiment notes](windows/experiments/) · [Ledger](windows/experiments/ledger.jsonl) · [CUDA source](windows/src/)
+[Interactive chart](windows/experiments/chart.html) · [Experiment notes](windows/experiments/) · [Ledger](windows/experiments/ledger.jsonl) · [CUDA kernels](windows/src/kernels.cu)
 
-[Windows #027](windows/experiments/027-lean-head.md) simplified the output kernel and saved **17.1 MB** at essentially unchanged speed. [Windows #028](windows/experiments/028-body-tiles.md) tried smaller tiles in the main model layers. They reduced how often the GPU could reuse weights, and the best candidate won only one of five rounds. The judge kept #027.
+[Windows #027](windows/experiments/027-lean-head.md) simplified the output kernel and saved **17.1 MB** at essentially unchanged speed. In [#028](windows/experiments/028-body-tiles.md), smaller tiles reduced weight reuse. The candidate won only one of five rounds.
 
-[![Windows inference hill climb. Decode reached 4.47× baseline with 44.1% less peak memory.](docs/figures/hill-climb-windows.svg)](windows/experiments/chart.html)
+[![Windows inference hill climb. Decode reached 4.47× baseline with 44.1% less measured memory.](docs/figures/hill-climb-windows.svg)](windows/experiments/chart.html)
 
-## How the judge scores a climb
+## Explore the evidence
 
-The judge measures one request at a time with two recurrent loops, a 4,096-token context and 96 greedy tokens per prompt. Decode measures generation speed and prefill measures prompt processing speed. The four fixed speed prompts can give different results from the four holdout prompts, especially when the engine can predict several tokens at once.
+The previews show the snapshot above. The linked HTML charts follow the latest committed ledgers. If GitHub displays source, download the HTML and open it locally. Hover over a point or use Tab to see its measurements and verdict. The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
 
-```text
-score = (decode / baseline_decode)
-      × (prefill / baseline_prefill)^0.25
-      × (baseline_memory / memory)^0.50
-```
-
-Each candidate must pass the output and regression checks. The judge then compares it with the current engine over five paired rounds. A speed win requires at least four wins and a median gain above the noise threshold. Simpler code can also merge at equal speed. Both latest merges recorded 100% top-1 agreement with their golden references and a zero token gap on the benchmark.
-
-See the [Mac protocol](SPEC.md) and [Windows protocol](windows/SPEC.md) for the gates and memory accounting. Windows uses the corrected second baseline because the first counted reclaimable file pages.
-
-### Refresh the charts
-
-Run these commands from the repository root after updating the ledgers. The HTML charts read the local ledgers. The README previews use the ledgers committed at `HEAD`.
-
-```sh
-python bench/chart.py
-python bench/chart.py --ledger windows/experiments/ledger.jsonl
-python docs/plot_hill_climbs.py --ref HEAD
-```
-
-Use `python3` if that is the name of your Python 3 executable.
+- [Read the experiment history](docs/EXPERIMENTS.md) or [check the recorded results without a GPU](REPRODUCING.md#verify-the-record-without-a-gpu).
+- [Understand the model](docs/MODEL.md) and [trace the weights and data sources](docs/PROVENANCE.md).
+- [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [Cite this project](CITATION.cff) · [Software license](LICENSE) · [Attribution and exclusions](NOTICE)
