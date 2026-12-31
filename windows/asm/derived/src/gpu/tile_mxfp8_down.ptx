@@ -3,8 +3,8 @@
 	.param .b32 _Z5tilesI11Mxfp8TurnedEvRK2Opi_param_1
 )
 {
-	// Restore the FP8 pair at its original exponent minus eight, including subnormals.
-	.reg .b32 	%first, %pair, %packed;
+	// Fold 2^-8 into each shared scale. Even 2^-22 is an exact half.
+	.reg .b32 	%first, %packed;
 	.reg .b16 	%mx8, %unused;
 	.reg .pred 	%p<95>;
 	.reg .b16 	%rs<33>;
@@ -247,26 +247,24 @@ $L__BB1_7:
 	cvt.u32.u16 	%first, %rs1;
 	prmt.b32 	%packed, %first, %r419, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r85, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r85, %mx8;
 	prmt.b32 	%packed, %first, %r419, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r88, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r88, %mx8;
 	cvt.u32.u16 	%first, %rs3;
 	prmt.b32 	%packed, %first, %r420, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r91, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r91, %mx8;
 	prmt.b32 	%packed, %first, %r420, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r94, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r94, %mx8;
 	add.s32 	%r561, %r424, 19;
 	sub.s32 	%r562, %r561, %r518;
 	mul.lo.s32 	%r168, %r562, 67109888;
+	mul.rn.f16x2 	%r168, %r168, %restore_exp;
 	add.s32 	%r563, %r520, %r425;
 	mul.lo.s32 	%r171, %r563, 67109888;
+	mul.rn.f16x2 	%r171, %r171, %restore_exp;
 	// begin inline asm
 	{mul.f16x2 %r84,%r85,%r168;
 }
@@ -317,21 +315,17 @@ $L__BB1_7:
 	cvt.u32.u16 	%first, %rs5;
 	prmt.b32 	%packed, %first, %r458, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r161, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r161, %mx8;
 	prmt.b32 	%packed, %first, %r458, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r164, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r164, %mx8;
 	cvt.u32.u16 	%first, %rs7;
 	prmt.b32 	%packed, %first, %r459, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r167, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r167, %mx8;
 	prmt.b32 	%packed, %first, %r459, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r170, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r170, %mx8;
 	// begin inline asm
 	{mul.f16x2 %r160,%r161,%r168;
 }
@@ -375,26 +369,24 @@ $L__BB1_7:
 	cvt.u32.u16 	%first, %rs9;
 	prmt.b32 	%packed, %first, %r476, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r237, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r237, %mx8;
 	prmt.b32 	%packed, %first, %r476, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r240, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r240, %mx8;
 	cvt.u32.u16 	%first, %rs11;
 	prmt.b32 	%packed, %first, %r477, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r243, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r243, %mx8;
 	prmt.b32 	%packed, %first, %r477, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r246, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r246, %mx8;
 	add.s32 	%r644, %r482, 19;
 	sub.s32 	%r645, %r644, %r518;
 	mul.lo.s32 	%r320, %r645, 67109888;
+	mul.rn.f16x2 	%r320, %r320, %restore_exp;
 	add.s32 	%r646, %r520, %r483;
 	mul.lo.s32 	%r323, %r646, 67109888;
+	mul.rn.f16x2 	%r323, %r323, %restore_exp;
 	// begin inline asm
 	{mul.f16x2 %r236,%r237,%r320;
 }
@@ -438,21 +430,17 @@ $L__BB1_7:
 	cvt.u32.u16 	%first, %rs13;
 	prmt.b32 	%packed, %first, %r500, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r313, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r313, %mx8;
 	prmt.b32 	%packed, %first, %r500, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r316, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r316, %mx8;
 	cvt.u32.u16 	%first, %rs15;
 	prmt.b32 	%packed, %first, %r501, 0x0040;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r319, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r319, %mx8;
 	prmt.b32 	%packed, %first, %r501, 0x0051;
 	mov.b32 	{%mx8, %unused}, %packed;
-	cvt.rn.f16x2.e4m3x2 	%pair, %mx8;
-	mul.rn.f16x2 	%r322, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r322, %mx8;
 	// begin inline asm
 	{mul.f16x2 %r312,%r313,%r320;
 }

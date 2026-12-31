@@ -3,8 +3,7 @@
 	.param .b32 _Z5tilesI9Mxfp8TileEvRK2Opi_param_1
 )
 {
-	// Restore the FP8 pair at its original exponent minus eight, including subnormals.
-	.reg .b32 	%pair;
+	// Fold 2^-8 into each shared scale. Even 2^-22 is an exact half.
 	.reg .pred 	%p<95>;
 	.reg .b16 	%rs<33>;
 	.reg .f32 	%f<657>;
@@ -207,19 +206,17 @@ $L__BB3_7:
 	ld.global.u32 	%r513, [%rd1+-104];
 	mov.u32 	%r514, 19;
 	sub.s32 	%r515, %r514, %r513;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs1;
-	mul.rn.f16x2 	%r77, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs2;
-	mul.rn.f16x2 	%r80, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs3;
-	mul.rn.f16x2 	%r83, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs4;
-	mul.rn.f16x2 	%r86, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r77, %rs1;
+	cvt.rn.f16x2.e4m3x2 	%r80, %rs2;
+	cvt.rn.f16x2.e4m3x2 	%r83, %rs3;
+	cvt.rn.f16x2.e4m3x2 	%r86, %rs4;
 	add.s32 	%r556, %r418, 19;
 	sub.s32 	%r557, %r556, %r513;
 	mul.lo.s32 	%r160, %r557, 67109888;
+	mul.rn.f16x2 	%r160, %r160, %restore_exp;
 	add.s32 	%r558, %r515, %r419;
 	mul.lo.s32 	%r163, %r558, 67109888;
+	mul.rn.f16x2 	%r163, %r163, %restore_exp;
 	// begin inline asm
 	{mul.f16x2 %r76,%r77,%r160;
 }
@@ -267,14 +264,10 @@ $L__BB3_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f573,%f574,%f575,%f576}, {%r76,%r79,%r82,%r85}, {%r447,%r448}, {%f573,%f574,%f575,%f576};
 	// end inline asm
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs5;
-	mul.rn.f16x2 	%r153, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs6;
-	mul.rn.f16x2 	%r156, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs7;
-	mul.rn.f16x2 	%r159, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs8;
-	mul.rn.f16x2 	%r162, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r153, %rs5;
+	cvt.rn.f16x2.e4m3x2 	%r156, %rs6;
+	cvt.rn.f16x2.e4m3x2 	%r159, %rs7;
+	cvt.rn.f16x2.e4m3x2 	%r162, %rs8;
 	// begin inline asm
 	{mul.f16x2 %r152,%r153,%r160;
 }
@@ -315,19 +308,17 @@ $L__BB3_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f573,%f574,%f575,%f576}, {%r152,%r155,%r158,%r161}, {%r467,%r468}, {%f573,%f574,%f575,%f576};
 	// end inline asm
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs9;
-	mul.rn.f16x2 	%r229, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs10;
-	mul.rn.f16x2 	%r232, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs11;
-	mul.rn.f16x2 	%r235, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs12;
-	mul.rn.f16x2 	%r238, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r229, %rs9;
+	cvt.rn.f16x2.e4m3x2 	%r232, %rs10;
+	cvt.rn.f16x2.e4m3x2 	%r235, %rs11;
+	cvt.rn.f16x2.e4m3x2 	%r238, %rs12;
 	add.s32 	%r639, %r475, 19;
 	sub.s32 	%r640, %r639, %r513;
 	mul.lo.s32 	%r312, %r640, 67109888;
+	mul.rn.f16x2 	%r312, %r312, %restore_exp;
 	add.s32 	%r641, %r515, %r476;
 	mul.lo.s32 	%r315, %r641, 67109888;
+	mul.rn.f16x2 	%r315, %r315, %restore_exp;
 	// begin inline asm
 	{mul.f16x2 %r228,%r229,%r312;
 }
@@ -368,14 +359,10 @@ $L__BB3_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f573,%f574,%f575,%f576}, {%r228,%r231,%r234,%r237}, {%r489,%r490}, {%f573,%f574,%f575,%f576};
 	// end inline asm
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs13;
-	mul.rn.f16x2 	%r305, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs14;
-	mul.rn.f16x2 	%r308, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs15;
-	mul.rn.f16x2 	%r311, %pair, %restore_exp;
-	cvt.rn.f16x2.e4m3x2 	%pair, %rs16;
-	mul.rn.f16x2 	%r314, %pair, %restore_exp;
+	cvt.rn.f16x2.e4m3x2 	%r305, %rs13;
+	cvt.rn.f16x2.e4m3x2 	%r308, %rs14;
+	cvt.rn.f16x2.e4m3x2 	%r311, %rs15;
+	cvt.rn.f16x2.e4m3x2 	%r314, %rs16;
 	// begin inline asm
 	{mul.f16x2 %r304,%r305,%r312;
 }
