@@ -95,9 +95,6 @@ FN float finish(const Op &op, float o, int row, int at) {
     return ((float *)op.out)[at] = o;
 }
 
-// The first of `jobs` equal jobs in a part that a core takes.
-FN int first_job(const Part &p, int jobs, int core) { return int(fminf(jobs, fmaxf(0, ceilf((p.all * core / gridDim.x - p.before) / p.work * jobs)))); }
-
 // A job is R rows times NT tokens. It is cut into pieces of 32 reads, one for each lane, so that lanes read neighbouring
 // bytes. Every warp of a core takes the same number of consecutive pieces. Whole jobs would not do: there are only a few
 // more or fewer than there are warps, and then most warps have nothing to do in the last round.
@@ -107,8 +104,11 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     enum { WARPS = threads<NT> / 32, HALVES = (R * NT + 31) / 32, SUMS = R * NT / HALVES, EACH = 32 / SUMS, APART = SUMS / R };      // known to the compiler, or else it has to do real divisions
     const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / R;
     const int all = PASS == CHUNK ? groups * ((tokens + NT - 1) / NT) : groups;
-    const Part part = PASS == CHUNK ? Part{} : op.part;
-    const int top = first_job(part, all, blockIdx.x), pieces = (first_job(part, all, blockIdx.x + 1) - top) * across;
+    auto first = [&](int core) {
+        if constexpr (PASS == CHUNK) return int(ceilf(float(core) / gridDim.x * all));
+        return (op.bounds[core] + R / 4 - 1) / (R / 4);
+    };
+    const int top = first(blockIdx.x), pieces = (first(blockIdx.x + 1) - top) * across;
     if (!pieces) return;
     auto start = [&](int w) { return pieces < WARPS ? min(w, pieces) : pieces * w / WARPS; };
     const int from = start(warp()), to = start(warp() + 1);

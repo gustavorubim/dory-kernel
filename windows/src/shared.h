@@ -59,6 +59,7 @@ struct Op {
     void *kept;             // the inputs of the recurrent state in the last pass that checked guesses
     const void *halves;     // the input again, split for the tensor cores. For GDP: what RELATE worked out
     Part part;
+    const uint16_t *bounds;
     size_t keys, values;    // where this layer's are in a block of the KV cache
 
     // Splitting and relating are only useful with many tokens, and only passes with a few tokens check guesses.

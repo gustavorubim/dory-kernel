@@ -258,6 +258,18 @@ struct Engine {
         load_guesser();
         load_layers(dir);
         record();
+
+        // Store decode boundaries in groups of four rows. Round up again for eight rows per job.
+        std::vector<uint16_t> bounds;
+        uint16_t *base = (uint16_t *)gpu.take(ops.size() * (cores + 1) * sizeof(uint16_t));
+        for (Op &op : ops) if (op.kind == MAT) {
+            op.bounds = base + bounds.size();
+            const Part p = op.part;
+            const int jobs = op.rows / 4;
+            for (int core = 0; core <= cores; core++)
+                bounds.push_back(uint16_t(fminf(jobs, fmaxf(0, ceilf((p.all * core / cores - p.before) / p.work * jobs)))));
+        }
+        check(cudaMemcpy(base, bounds.data(), bounds.size() * sizeof(uint16_t), cudaMemcpyHostToDevice));
         on_gpu = (Op *)gpu.take(ops.size() * sizeof(Op));
         check(cudaMemcpy(on_gpu, ops.data(), ops.size() * sizeof(Op), cudaMemcpyHostToDevice));
     }
