@@ -9822,6 +9822,11 @@ $L__BB10_515:
 	// end inline asm
 
 $L__BB10_518:
+	// Probe only. Confirm readiness with the original acquire before continuing.
+	ld.relaxed.gpu.b32 %r3379, [%rd74];
+	sub.s32 	%r3380, %r3379, %r3474;
+	setp.lt.s32 	%p762, %r3380, 0;
+	@%p762 bra 	$L__BB10_518;
 	// begin inline asm
 	ld.acquire.gpu.b32 %r3379, [%rd74];
 	// end inline asm

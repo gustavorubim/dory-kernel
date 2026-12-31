@@ -11782,6 +11782,11 @@ $L__BB6_318:
 	// end inline asm
 
 $L__BB6_321:
+	// Probe only. Confirm readiness with the original acquire before continuing.
+	ld.relaxed.gpu.b32 %r4962, [%rd43];
+	sub.s32 	%r4963, %r4962, %r5067;
+	setp.lt.s32 	%p961, %r4963, 0;
+	@%p961 bra 	$L__BB6_321;
 	// begin inline asm
 	ld.acquire.gpu.b32 %r4962, [%rd43];
 	// end inline asm
