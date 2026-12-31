@@ -5912,17 +5912,12 @@ $L__BB4_253:
 	// end inline asm
 
 $L__BB4_256:
-	// Probe only. Confirm readiness with the original acquire before continuing.
 	ld.relaxed.gpu.b32 %r1732, [%rd31];
 	sub.s32 	%r1733, %r1732, %r1810;
 	setp.lt.s32 	%p533, %r1733, 0;
 	@%p533 bra 	$L__BB4_256;
-	// begin inline asm
-	ld.acquire.gpu.b32 %r1732, [%rd31];
-	// end inline asm
-	sub.s32 	%r1733, %r1732, %r1810;
-	setp.lt.s32 	%p533, %r1733, 0;
-	@%p533 bra 	$L__BB4_256;
+	// Acquire on the completed count once, before releasing the other threads.
+	fence.acq_rel.gpu;
 
 $L__BB4_257:
 	bar.sync 	0;
