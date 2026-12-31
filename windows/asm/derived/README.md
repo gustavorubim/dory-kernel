@@ -30,3 +30,7 @@ Run `profile.py 256` for a development-only profile. Commit a prediction and the
 In the 055-best worktree run `python -B export.py` with the same cached interpreter. This rebuilds the accepted revision, checks the x64, cubin and PTX identities against the assembly ledger, and prints the executable under build/accepted/DNNN/build. The neighboring src directory holds a checked copy of the deployed seven_all file. Use the original arguments `--model <absolute-model-directory> --loops 2 --ctx 4096` and the same token JSON protocol as 055. The judge uses separate temporary copies.
 
 Starting at D003 the owner authorized a 1% single-batch criterion and reversed-order confirmation for smaller consistent gains above measured noise. See [the full rule](SPEC.md).
+
+## Supported model after D013
+
+The FP8 conversions are qualified on the exact two local Dory2.0-4B-NVFP4 shards and configuration. Export checks their SHA-256 hashes before building. Run `python -B test_formats.py` to reproduce the product checks. All 752,746,496 layer FP8 weights are finite, with nonzero scale bytes 97 through 119. In the two sparse FP8 down matrices the range is 113 through 118. D018 relies on that narrower range for its packed conversion. The sparse FP4 down scales are in 62 through 126. Use the verified model with this executable. Substituting a different model at runtime bypasses the export check.
