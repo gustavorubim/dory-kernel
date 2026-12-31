@@ -9,3 +9,5 @@ A000's 256-token development profile showed that four-row passes spent about 74.
 5. Inspect the tensor tile conversion and loads for redundant operations before changing prefill.
 
 Use development data for profiling. Re-profile after a material change and reorder this list as the measurements warrant.
+
+A001 improved the paired score by 6.76% with zero static spills. The weighted score is still about 5.1% of 055. Preserve this result and shift the performance target to an independent 055-derived assembly line, per owner direction.
