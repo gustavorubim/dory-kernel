@@ -33,3 +33,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - The owner approved a one-time local main integration of the judged D010 commit. Main 1f10c5e adds the optional engine and 733ab82 carries its records and export support. Rebuilding on main reproduced D010's x64 code, PTX and native GPU hashes. The main build matched 240 + 128 tokens, mean KL 8.247e-8, top-1 1, gap 0, and 2,876,313,600 dedicated bytes at full context. The default 055 build stays unchanged.
 
 - [D012](experiments/D012-activation-cache.md) reject · 0.135%, 3/5. Higher retention priority for dense activations produced no reliable gain. D003 already avoids pollution by the largest competing stream. Further work should address the unpack or issue cost of the reads.
+
+- [D013](experiments/D013-native-fp8.md) merge · 0.401%, 5/5. The paired E4M3 decoder gave a small repeatable gain with 10 wins out of 10 and 183 fewer lines. This fell below the 1.01× forecast. The large projections still stream the same bytes. Next check the same conversion in the sparse MXFP8 path and look for a similarly exact way to process NVFP4 pairs.
