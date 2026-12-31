@@ -32,7 +32,11 @@ Use a single GPU job. Quiet-board preflight, cooldown below 60 °C and unchanged
 
 The uncertainty check compares an identical binary against itself in five fresh alternating pairs, using max absolute deviation from 1. Any batch above 5% suspends timing decisions and triggers a recorded review. Preserve every pair and the reason. The owner authorized continuing implementation and correctness during this pause on 31 December 2026. Resume performance judging only after a fresh clean control passes. Record a separate A000 self-duel before the first optimization. Keep the previous measurements. Do not pool batches to hide a bad pair, retry a candidate until lucky, overwrite the original noise, or change the 3.158% Windows floor.
 
-## 4. Experiments
+## 4. Owner checkpoint
+
+Present the first qualified A000 commit with the same-workload benchmark, exact control identity, feature tests, measurements and provenance for owner review and merge. Stop before A001. A subroutine test or a mixed build is ineligible. Keep both engines independently runnable. Open performance experiments only after the owner's baseline checkpoint.
+
+## 5. Experiments
 
 Follow [the local rules](RULES.md). One idea, prediction with arithmetic before code, up to three committed attempts and independent append-only records. Use the fixed Windows speed prompts and five alternating paired rounds against the current assembly best. Measure time to first output, remaining 95 tokens and external peak memory using the trusted judge functions. No tuning with holdout or trainer reporting data. Keep code variants, rejected results and tests reproducible. Use both representative development prompts and the full context to explain speed changes.
 

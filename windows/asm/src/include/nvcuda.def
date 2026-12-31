@@ -17,3 +17,8 @@ EXPORTS
     cuMemcpyHtoD_v2
     cuMemcpyDtoH_v2
     cuGetErrorName
+    cuMemsetD8_v2
+    cuMemHostAlloc
+    cuMemFreeHost
+    cuOccupancyMaxActiveBlocksPerMultiprocessor
+    cuLaunchCooperativeKernel

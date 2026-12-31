@@ -18,6 +18,16 @@ The first link pulled in a compiled CUDA 13 loader with an unresolved _fltused s
 
 Read the two original shards in MASM, validate offsets and perform model-side transformations. Test the 131,072-row output head against exhaustive CPU evaluation, with identical scores in the accepted four-accumulator order, then verify the error bound. There are 131,072 × 96 = 12,582,912 scale blocks. The bound needs 21 bytes per block and a 4-byte radius per row, 264,765,440 bytes in all, versus 415,236,096 bytes of exact weights and scales. Keep the authoritative rows mapped. Check a forced shortlist overflow, a missed threshold and a tie independently.
 
+## A2 progress
+
+Windows x64 maps both safetensors shards read-only. It parsed 1,382 tensor, scale and bias records, checking dimensions against byte ranges. On the last out51 vector from the reference trace, the independent NumPy implementation and the assembly scorer agreed bit for bit on all 131,072 scores and returned token 1784.
+
+The handwritten sizes and pack_head PTX kernels produced 131,072 conservative row radii when checked against float64 norms. All bytes matched in 33 rows sampled at intervals of 4,093. Minimum step code 752. A separate executable forces shortlist and fallback branches.
+
+## A3 prediction
+
+Record the same layer order and verify intermediate states before assessing any speed. A useful trace must cover embedding + 14 input + 48 shared + 2 seam + 14 output = 79 hidden tensors and the final logits for K=2. Record the first divergent layer and whether the discrepancy is arithmetic, dispatch or storage. Development-only control kernels, if used to isolate host errors, must have a separate executable and can never enter the climb.
+
 ## Later checkpoints
 
 Compare exact layer and policy outputs before timing. The estimated speed effect of changing the language alone is unknown. The target baseline for comparison is 297.97 decode, 2005.88 prompt tokens/s and 2.868 GB counted memory. The profile measured 9.153 ms for four rows and 12.128 ms for five. Leave instruction scheduling studies until qualification.
