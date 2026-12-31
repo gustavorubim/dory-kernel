@@ -21,3 +21,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D006](experiments/D006-tile-cache.md) reject · -5.357%, 0/5. The cache hint that helps decode is harmful during prefill. The tile helpers issue narrow reads that share cache sectors across lanes and nearby work. The observed regression argues for keeping these lines cacheable. No cache-hit counter was measured.
 
 - [D007](experiments/D007-wide-nvfp4.md) merge · -0.339%, 1/5. Two adjacent NVFP4 weights fit in a single aligned read. The shorter source meets the tie rule. Prefill was effectively flat and the score moved down 0.34%, so this is a simplification only. Input loads were a better target in D005.
+
+- [D008](experiments/D008-reciprocal.md) reject · -0.338%, 2/5. Both ways to share the quotient reduced instructions but won only two pairs apiece. General division has low leverage here. Keeping a multiplier live also increased local memory traffic on the wide path. Retain the original division.
