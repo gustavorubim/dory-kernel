@@ -10,6 +10,8 @@
 .maxntid 1024, 1, 1
 .minnctapersm 1
 {
+	// Dense pieces only. See D008 for the (n+1)d < 2^32 bound.
+	.reg .b32 	%inv<3>, %next_piece;
 	.reg .pred 	%p<566>;
 	.reg .b16 	%rs<147>;
 	.reg .f32 	%f<3375>;
@@ -167,6 +169,7 @@ $L__BB9_304:
 	shr.u32 	%r1813, %r1812, 27;
 	add.s32 	%r1814, %r1811, %r1813;
 	shr.s32 	%r287, %r1814, 5;
+	div.u32 	%inv1, 0xffffffff, %r287;
 	ld.global.u32 	%r1815, [%rd4+1];
 	shr.s32 	%r1816, %r1815, 31;
 	shr.u32 	%r1817, %r1816, 30;
@@ -218,6 +221,7 @@ $L__BB9_356:
 	shr.u32 	%r2135, %r2134, 27;
 	add.s32 	%r2136, %r2133, %r2135;
 	shr.s32 	%r321, %r2136, 5;
+	div.u32 	%inv2, 0xffffffff, %r321;
 	ld.global.u32 	%r2137, [%rd4+1];
 	shr.s32 	%r2138, %r2137, 31;
 	shr.u32 	%r2139, %r2138, 30;
@@ -331,7 +335,8 @@ $L__BB9_259:
 	mov.u32 	%r2469, %r2467;
 
 $L__BB9_261:
-	div.s32 	%r1592, %r2469, %r253;
+	add.u32 	%next_piece, %r2469, 1;
+	mul.hi.u32 	%r1592, %next_piece, %inv0;
 	add.s32 	%r264, %r1592, %r254;
 	mul.lo.s32 	%r265, %r1592, %r253;
 	sub.s32 	%r1593, %r2469, %r265;
@@ -728,7 +733,8 @@ $L__BB9_277:
 
 $L__BB9_278:
 	bar.sync 	0;
-	div.s32 	%r272, %r2467, %r253;
+	add.u32 	%next_piece, %r2467, 1;
+	mul.hi.u32 	%r272, %next_piece, %inv0;
 	mul.lo.s32 	%r1770, %r272, %r253;
 	sub.s32 	%r1771, %r2467, %r1770;
 	setp.eq.s32 	%p395, %r1771, 0;
@@ -766,7 +772,8 @@ $L__BB9_311:
 	mov.u32 	%r2477, %r2475;
 
 $L__BB9_313:
-	div.s32 	%r1834, %r2477, %r287;
+	add.u32 	%next_piece, %r2477, 1;
+	mul.hi.u32 	%r1834, %next_piece, %inv1;
 	add.s32 	%r298, %r1834, %r288;
 	mul.lo.s32 	%r299, %r1834, %r287;
 	sub.s32 	%r1835, %r2477, %r299;
@@ -1357,7 +1364,8 @@ $L__BB9_329:
 
 $L__BB9_330:
 	bar.sync 	0;
-	div.s32 	%r306, %r2475, %r287;
+	add.u32 	%next_piece, %r2475, 1;
+	mul.hi.u32 	%r306, %next_piece, %inv1;
 	mul.lo.s32 	%r2092, %r306, %r287;
 	sub.s32 	%r2093, %r2475, %r2092;
 	setp.eq.s32 	%p452, %r2093, 0;
@@ -1395,7 +1403,8 @@ $L__BB9_363:
 	mov.u32 	%r2485, %r2483;
 
 $L__BB9_365:
-	div.s32 	%r2156, %r2485, %r321;
+	add.u32 	%next_piece, %r2485, 1;
+	mul.hi.u32 	%r2156, %next_piece, %inv2;
 	add.s32 	%r332, %r2156, %r322;
 	mul.lo.s32 	%r333, %r2156, %r321;
 	sub.s32 	%r2157, %r2485, %r333;
@@ -1702,7 +1711,8 @@ $L__BB9_381:
 
 $L__BB9_382:
 	bar.sync 	0;
-	div.s32 	%r340, %r2483, %r321;
+	add.u32 	%next_piece, %r2483, 1;
+	mul.hi.u32 	%r340, %next_piece, %inv2;
 	mul.lo.s32 	%r2266, %r340, %r321;
 	sub.s32 	%r2267, %r2483, %r2266;
 	setp.eq.s32 	%p509, %r2267, 0;
@@ -6427,6 +6437,7 @@ $L__BB9_250:
 	shr.u32 	%r1571, %r1570, 27;
 	add.s32 	%r1572, %r1569, %r1571;
 	shr.s32 	%r253, %r1572, 5;
+	div.u32 	%inv0, 0xffffffff, %r253;
 	ld.global.u32 	%r1573, [%rd4+1];
 	shr.s32 	%r1574, %r1573, 31;
 	shr.u32 	%r1575, %r1574, 30;
