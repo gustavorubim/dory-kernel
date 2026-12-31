@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A26. [038](experiments/038-walk-jobs.md) replacing the quotient with a counter changed paired score by +0.01% and increased stack. Nested loops lost up to 1.7%.
+
 - 🟢 A25. [037](experiments/037-decode-index.md) +1.56% paired, 5/5, seven lines removed. Decode has one token group. The remaining division by pieces per row is on the critical path for dense matrices. Compare a short list of column sizes with walking the pieces in order.
 
 - 🟢 A24. [036](experiments/036-shared-attention.md) consolidated attention with four reads ahead and two decode queries per group. Removed 33 lines, +0.33% official, +8.02% at 3936 and −0.46% at 64.
