@@ -116,7 +116,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     // A warp has at most two unfinished sums, those of its first job and of its last. A lane has one row of one token.
     const int r = lane() / EACH % R, t = lane() / EACH / R;
     const bool speaks = lane() % EACH == 0;     // the others have the same sum
-    auto unfinished = [&](int w, int job, int h) -> float & { return shared[((w * 2 + (start(w) < job * across)) * HALVES + h) * SUMS + lane() / EACH]; };
+    auto unfinished = [&](int w, bool begins, int h) -> float & { return shared[((w * 2 + begins) * HALVES + h) * SUMS + lane() / EACH]; };
     auto first_row = [&](int job) { return (PASS == CHUNK ? (top + job) % groups : top + job) * R; };
     auto first_token = [&](int job) { return PASS == CHUNK ? (top + job) / groups * NT : 0; };
     auto store = [&](int job, const float *sums) {
@@ -135,9 +135,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
         if (op.live && lane() < R / 4) op.live[(row - r) / 4 + lane()] = rows >> lane() * 4 & 15;
     };
 
-    float acc[NT][R];
-    UNROLL for (int t = 0; t < NT; t++)
-        UNROLL for (int r = 0; r < R; r++) acc[t][r] = 0;
+    float acc[NT][R] = {};
     for (int n = from; n < to; n++) {
         const int job = n / across, row = first_row(job);
         const int read = (n - job * across) * 32 + lane(), i = min(read, reads - 1);
@@ -163,8 +161,9 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
         UNROLL for (int h = 0; h < HALVES; h++) mine[h] = sums_of_lanes<SUMS>(acc[h * APART]);
         UNROLL for (int t = 0; t < NT; t++)
             UNROLL for (int r = 0; r < R; r++) acc[t][r] = 0;
-        if (from <= job * across && (job + 1) * across <= to) store(job, mine);
-        else if (speaks) UNROLL for (int h = 0; h < HALVES; h++) unfinished(warp(), job, h) = mine[h];
+        const bool begins = from <= job * across;
+        if (begins && (job + 1) * across <= to) store(job, mine);
+        else if (speaks) UNROLL for (int h = 0; h < HALVES; h++) unfinished(warp(), begins, h) = mine[h];
     }
     __syncthreads();
     // The second warp of a shared job adds up.
@@ -172,7 +171,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     if (from % across && start(warp() - 1) <= job * across) {
         float o[HALVES] = {};
         for (int w = warp() - 1; w < WARPS && start(w) < (job + 1) * across; w++)
-            if (start(w) < start(w + 1) && speaks) UNROLL for (int h = 0; h < HALVES; h++) o[h] += unfinished(w, job, h);
+            UNROLL for (int h = 0; h < HALVES; h++) o[h] += unfinished(w, w == warp() - 1, h);
         store(job, o);
     }
     __syncthreads();        // the next operation may use the shared memory too
