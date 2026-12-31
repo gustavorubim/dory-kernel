@@ -22,6 +22,8 @@
 	// Dory MXFP8 down exponents 113..118 become normal FP16 powers of two, without borrow.
 	.reg .b32 %rebased;
 	// Dense decode widths are 256 or 3072. Only NVFP4 has partial input warps.
+    .reg .b32 %offset, %first_row, %twice, %baseoff, %w3, %slo, %shi, %b4, %k4, %minimum;
+    .reg .b64 %group4, %off, %at4;
 	.reg .pred %adapter<3>;
 	.reg .b32 %full_row;
 	.reg .pred 	%p<767>;
@@ -39,6 +41,25 @@
 	mov.b64 	%rd73, _Z3runILi4ELb0EEvPK2Opii4PassPjj_param_3;
 	ld.param.u64 	%rd74, [_Z3runILi4ELb0EEvPK2Opii4PassPjj_param_4];
 	ld.param.u32 	%r3474, [_Z3runILi4ELb0EEvPK2Opii4PassPjj_param_5];
+
+    // One packing scan precedes the original first embedding. EMBED ends in
+    // a grid wait, or in kernel completion for the one-op trace launch.
+    {
+        .reg .u32 before_pack;
+        .reg .u64 recorded_ptr;
+        .reg .pred already;
+        or.b32 before_pack, %r3397, %r3474;
+        setp.ne.u32 already, before_pack, 0;
+        @already bra.uni packed_ready;
+        {
+            .param .b64 recorded_ops;
+            ld.param.u64 recorded_ptr, [_Z3runILi4ELb0EEvPK2Opii4PassPjj_param_0];
+            st.param.b64 [recorded_ops], recorded_ptr;
+            call.uni pack_dense_scales, (recorded_ops);
+        }
+        bar.sync 0;
+    }
+packed_ready:
 	add.s64 	%rd1, %rd73, 296;
 	ld.param.u64 	%rd2, [_Z3runILi4ELb0EEvPK2Opii4PassPjj_param_3+296];
 	setp.eq.s64 	%p8, %rd2, 0;
@@ -1044,8 +1065,30 @@ $L__BB10_373:
 	cvta.to.global.u64 	%dense_global, %rd425;
 	ld.global.L1::no_allocate.v2.u32 	{%r2739, %r2740}, [%dense_global];
 	ld.global.u64 	%rd426, [%rd4+37];
-	add.s64 	%rd427, %rd426, %rd422;
-	ld.u8 	%r2743, [%rd427];
+    // Four rows share one 24-bit word per scale column and four bases per stripe.
+    add.u32 %first_row, %r426, 0;
+    mul.lo.u32 %offset, %first_row, %r412;
+    cvt.u64.u32 %off, %offset;
+    add.u64 %group4, %rd426, %off;
+    mul.wide.u32 %off, %r2737, 2;
+    add.u64 %at4, %group4, %off;
+    ld.u16 %slo, [%at4];
+    shl.b32 %twice, %r412, 1;
+    add.u32 %k4, %twice, %r2737;
+    cvt.u64.u32 %off, %k4;
+    add.u64 %at4, %group4, %off;
+    ld.u8 %shi, [%at4];
+    add.u32 %w3, %twice, %r412;
+    shr.u32 %baseoff, %r2737, 5;
+    mad.lo.u32 %baseoff, %baseoff, 4, %w3;
+    cvt.u64.u32 %off, %baseoff;
+    add.u64 %at4, %group4, %off;
+    ld.u32 %b4, [%at4];
+    shl.b32 %shi, %shi, 16;
+    or.b32 %slo, %slo, %shi;
+    bfe.u32 %r2743, %slo, 0, 6;
+    bfe.u32 %minimum, %b4, 0, 8;
+    add.u32 %r2743, %r2743, %minimum;
 	shl.b32 	%r2744, %r2743, 20;
 	mov.b32 	%f4697, %r2744;
 	add.s32 	%r2745, %r2738, %r412;
@@ -1053,8 +1096,9 @@ $L__BB10_373:
 	add.s64 	%rd429, %rd425, %rd52;
 	cvta.to.global.u64 	%dense_global, %rd429;
 	ld.global.L1::no_allocate.v2.u32 	{%r2746, %r2747}, [%dense_global];
-	add.s64 	%rd430, %rd426, %rd428;
-	ld.u8 	%r2750, [%rd430];
+    bfe.u32 %r2750, %slo, 6, 6;
+    bfe.u32 %minimum, %b4, 8, 8;
+    add.u32 %r2750, %r2750, %minimum;
 	shl.b32 	%r2751, %r2750, 20;
 	mov.b32 	%f4699, %r2751;
 	add.s32 	%r2752, %r2745, %r412;
@@ -1062,8 +1106,9 @@ $L__BB10_373:
 	add.s64 	%rd432, %rd429, %rd52;
 	cvta.to.global.u64 	%dense_global, %rd432;
 	ld.global.L1::no_allocate.v2.u32 	{%r2753, %r2754}, [%dense_global];
-	add.s64 	%rd433, %rd426, %rd431;
-	ld.u8 	%r2757, [%rd433];
+    bfe.u32 %r2757, %slo, 12, 6;
+    bfe.u32 %minimum, %b4, 16, 8;
+    add.u32 %r2757, %r2757, %minimum;
 	shl.b32 	%r2758, %r2757, 20;
 	mov.b32 	%f4701, %r2758;
 	add.s32 	%r2759, %r2752, %r412;
@@ -1071,8 +1116,9 @@ $L__BB10_373:
 	add.s64 	%rd435, %rd432, %rd52;
 	cvta.to.global.u64 	%dense_global, %rd435;
 	ld.global.L1::no_allocate.v2.u32 	{%r2760, %r2761}, [%dense_global];
-	add.s64 	%rd436, %rd426, %rd434;
-	ld.u8 	%r2764, [%rd436];
+    bfe.u32 %r2764, %slo, 18, 6;
+    bfe.u32 %minimum, %b4, 24, 8;
+    add.u32 %r2764, %r2764, %minimum;
 	shl.b32 	%r2765, %r2764, 20;
 	mov.b32 	%f4703, %r2765;
 	shl.b32 	%r2766, %r2737, 4;

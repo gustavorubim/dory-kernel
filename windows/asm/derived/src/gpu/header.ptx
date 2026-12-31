@@ -19,3 +19,358 @@
 // _ZZ3runILi4ELb0EEvPK2Opii4PassPjjE6shared has been demoted
 // _ZZ3runILi8ELb0EEvPK2Opii4PassPjjE6shared has been demoted
 // _ZZ3runILi256ELb0EEvPK2Opii4PassPjjE6shared has been demoted
+
+// At first launch the host has finished recording all operations through NOTE.
+// Neither the arena addresses nor the set of matrices change between requests.
+// Recurrent references may visit the same group twice in this single scan.
+.func pack_dense_scales(.param .b64 recorded)
+{
+    .reg .u64 op, matrix, group, src, lo, hi, base, step, tmp, tag;
+    .reg .u32 id, lane, warps, start, stride, kind, fmt, turned, rows, cols, width;
+    .reg .u32 work, pos, bytes, width2, width3, index, x, smallest, upper, mark;
+    .reg .u32 delta<6>, origin<6>;
+    .reg .pred done, skip, leader, narrow, valid, fail;
+
+    ld.param.u64 op, [recorded];
+    mov.u32 id, %tid.x;
+    mov.u32 lane, %laneid;
+    mov.u32 warps, %ntid.x;
+    shr.u32 warps, warps, 5;
+    shr.u32 start, id, 5;
+    mov.u32 x, %ctaid.x;
+    mad.lo.u32 start, x, warps, start;
+    mov.u32 x, %nctaid.x;
+    mul.lo.u32 stride, x, warps;
+    setp.eq.u32 leader, lane, 0;
+
+scan_op:
+    ld.global.u32 kind, [op];
+    setp.eq.u32 done, kind, 18;
+    @done ret;
+    setp.ne.u32 skip, kind, 2;
+    @skip bra.uni next_op;
+    ld.global.u32 fmt, [op+4];
+    ld.global.u8 turned, [op+10];
+    or.b32 x, fmt, turned;
+    setp.ne.u32 skip, x, 0;
+    @skip bra.uni next_op;
+    ld.global.u32 rows, [op+12];
+    ld.global.u32 cols, [op+16];
+    ld.global.u64 matrix, [op+48];
+    shr.u32 work, rows, 2;
+    shr.u32 width, cols, 4;
+    shl.b32 width2, width, 1;
+    add.u32 width3, width2, width;
+    shl.b32 bytes, width, 2;
+    cvt.u64.u32 step, width;
+    setp.eq.u32 narrow, width, 16;
+    setp.lt.u32 valid, lane, width;
+    mov.u32 pos, start;
+
+scan_group:
+    setp.ge.u32 skip, pos, work;
+    @skip bra.uni next_op;
+    mul.wide.u32 tmp, pos, bytes;
+    add.u64 group, matrix, tmp;
+    cvt.u64.u32 tmp, bytes;
+    add.u64 tag, group, tmp;
+    sub.u64 tag, tag, 1;
+    // All original scale codes are at most 126. The last byte is now padding.
+    mov.u32 mark, 0;
+    @leader ld.volatile.global.u8 mark, [tag];
+    shfl.sync.idx.b32 mark, mark, 0, 31, 0xffffffff;
+    setp.eq.u32 skip, mark, 255;
+    @skip bra.uni next_group;
+
+    selp.u32 index, lane, 0, valid;
+    cvt.u64.u32 tmp, index;
+    add.u64 src, group, tmp;
+
+    // Codes 0 through 31 of each row.
+    mov.u64 tmp, src;
+    ld.global.u8 x, [tmp+0];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    mov.u32 delta0, x;
+    mov.u32 origin0, smallest;
+    ld.global.u8 x, [tmp+0];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 6;
+    or.b32 delta0, delta0, x;
+    shl.b32 smallest, smallest, 8;
+    or.b32 origin0, origin0, smallest;
+    ld.global.u8 x, [tmp+0];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 12;
+    or.b32 delta0, delta0, x;
+    shl.b32 smallest, smallest, 16;
+    or.b32 origin0, origin0, smallest;
+    ld.global.u8 x, [tmp+0];
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 18;
+    or.b32 delta0, delta0, x;
+    shl.b32 smallest, smallest, 24;
+    or.b32 origin0, origin0, smallest;
+    @narrow bra.uni write_group;
+
+    // Codes 32 through 63 of each row.
+    mov.u64 tmp, src;
+    ld.global.u8 x, [tmp+32];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    mov.u32 delta1, x;
+    mov.u32 origin1, smallest;
+    ld.global.u8 x, [tmp+32];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 6;
+    or.b32 delta1, delta1, x;
+    shl.b32 smallest, smallest, 8;
+    or.b32 origin1, origin1, smallest;
+    ld.global.u8 x, [tmp+32];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 12;
+    or.b32 delta1, delta1, x;
+    shl.b32 smallest, smallest, 16;
+    or.b32 origin1, origin1, smallest;
+    ld.global.u8 x, [tmp+32];
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 18;
+    or.b32 delta1, delta1, x;
+    shl.b32 smallest, smallest, 24;
+    or.b32 origin1, origin1, smallest;
+
+    // Codes 64 through 95 of each row.
+    mov.u64 tmp, src;
+    ld.global.u8 x, [tmp+64];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    mov.u32 delta2, x;
+    mov.u32 origin2, smallest;
+    ld.global.u8 x, [tmp+64];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 6;
+    or.b32 delta2, delta2, x;
+    shl.b32 smallest, smallest, 8;
+    or.b32 origin2, origin2, smallest;
+    ld.global.u8 x, [tmp+64];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 12;
+    or.b32 delta2, delta2, x;
+    shl.b32 smallest, smallest, 16;
+    or.b32 origin2, origin2, smallest;
+    ld.global.u8 x, [tmp+64];
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 18;
+    or.b32 delta2, delta2, x;
+    shl.b32 smallest, smallest, 24;
+    or.b32 origin2, origin2, smallest;
+
+    // Codes 96 through 127 of each row.
+    mov.u64 tmp, src;
+    ld.global.u8 x, [tmp+96];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    mov.u32 delta3, x;
+    mov.u32 origin3, smallest;
+    ld.global.u8 x, [tmp+96];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 6;
+    or.b32 delta3, delta3, x;
+    shl.b32 smallest, smallest, 8;
+    or.b32 origin3, origin3, smallest;
+    ld.global.u8 x, [tmp+96];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 12;
+    or.b32 delta3, delta3, x;
+    shl.b32 smallest, smallest, 16;
+    or.b32 origin3, origin3, smallest;
+    ld.global.u8 x, [tmp+96];
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 18;
+    or.b32 delta3, delta3, x;
+    shl.b32 smallest, smallest, 24;
+    or.b32 origin3, origin3, smallest;
+
+    // Codes 128 through 159 of each row.
+    mov.u64 tmp, src;
+    ld.global.u8 x, [tmp+128];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    mov.u32 delta4, x;
+    mov.u32 origin4, smallest;
+    ld.global.u8 x, [tmp+128];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 6;
+    or.b32 delta4, delta4, x;
+    shl.b32 smallest, smallest, 8;
+    or.b32 origin4, origin4, smallest;
+    ld.global.u8 x, [tmp+128];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 12;
+    or.b32 delta4, delta4, x;
+    shl.b32 smallest, smallest, 16;
+    or.b32 origin4, origin4, smallest;
+    ld.global.u8 x, [tmp+128];
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 18;
+    or.b32 delta4, delta4, x;
+    shl.b32 smallest, smallest, 24;
+    or.b32 origin4, origin4, smallest;
+
+    // Codes 160 through 191 of each row.
+    mov.u64 tmp, src;
+    ld.global.u8 x, [tmp+160];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    mov.u32 delta5, x;
+    mov.u32 origin5, smallest;
+    ld.global.u8 x, [tmp+160];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 6;
+    or.b32 delta5, delta5, x;
+    shl.b32 smallest, smallest, 8;
+    or.b32 origin5, origin5, smallest;
+    ld.global.u8 x, [tmp+160];
+    add.u64 tmp, tmp, step;
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 12;
+    or.b32 delta5, delta5, x;
+    shl.b32 smallest, smallest, 16;
+    or.b32 origin5, origin5, smallest;
+    ld.global.u8 x, [tmp+160];
+    redux.sync.min.u32 smallest, x, 0xffffffff;
+    sub.u32 x, x, smallest;
+    setp.gt.u32 fail, x, 63;
+    @fail trap;
+    shl.b32 x, x, 18;
+    or.b32 delta5, delta5, x;
+    shl.b32 smallest, smallest, 24;
+    or.b32 origin5, origin5, smallest;
+
+write_group:
+    bar.warp.sync 0xffffffff;
+    mul.wide.u32 tmp, lane, 2;
+    add.u64 lo, group, tmp;
+    add.u32 index, width2, lane;
+    cvt.u64.u32 tmp, index;
+    add.u64 hi, group, tmp;
+    cvt.u64.u32 tmp, width3;
+    add.u64 base, group, tmp;
+    @valid st.global.u16 [lo+0], delta0;
+    shr.u32 upper, delta0, 16;
+    @valid st.global.u8 [hi+0], upper;
+    @leader st.global.u32 [base+0], origin0;
+    @narrow bra.uni finish_group;
+    @valid st.global.u16 [lo+64], delta1;
+    shr.u32 upper, delta1, 16;
+    @valid st.global.u8 [hi+32], upper;
+    @leader st.global.u32 [base+4], origin1;
+    @valid st.global.u16 [lo+128], delta2;
+    shr.u32 upper, delta2, 16;
+    @valid st.global.u8 [hi+64], upper;
+    @leader st.global.u32 [base+8], origin2;
+    @valid st.global.u16 [lo+192], delta3;
+    shr.u32 upper, delta3, 16;
+    @valid st.global.u8 [hi+96], upper;
+    @leader st.global.u32 [base+12], origin3;
+    @valid st.global.u16 [lo+256], delta4;
+    shr.u32 upper, delta4, 16;
+    @valid st.global.u8 [hi+128], upper;
+    @leader st.global.u32 [base+16], origin4;
+    @valid st.global.u16 [lo+320], delta5;
+    shr.u32 upper, delta5, 16;
+    @valid st.global.u8 [hi+160], upper;
+    @leader st.global.u32 [base+20], origin5;
+
+finish_group:
+    mov.u32 mark, 255;
+    @leader st.volatile.global.u8 [tag], mark;
+    bar.warp.sync 0xffffffff;
+
+next_group:
+    add.u32 pos, pos, stride;
+    bra.uni scan_group;
+next_op:
+    add.u64 op, op, 176;
+    bra.uni scan_op;
+}

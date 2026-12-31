@@ -23,6 +23,25 @@
 	mov.b64 	%rd100, _Z3runILi256ELb0EEvPK2Opii4PassPjj_param_3;
 	ld.param.u64 	%rd101, [_Z3runILi256ELb0EEvPK2Opii4PassPjj_param_4];
 	ld.param.u32 	%r3864, [_Z3runILi256ELb0EEvPK2Opii4PassPjj_param_5];
+
+    // One packing scan precedes the original first embedding. EMBED ends in
+    // a grid wait, or in kernel completion for the one-op trace launch.
+    {
+        .reg .u32 before_pack;
+        .reg .u64 recorded_ptr;
+        .reg .pred already;
+        or.b32 before_pack, %r3756, %r3864;
+        setp.ne.u32 already, before_pack, 0;
+        @already bra.uni packed_ready;
+        {
+            .param .b64 recorded_ops;
+            ld.param.u64 recorded_ptr, [_Z3runILi256ELb0EEvPK2Opii4PassPjj_param_0];
+            st.param.b64 [recorded_ops], recorded_ptr;
+            call.uni pack_dense_scales, (recorded_ops);
+        }
+        bar.sync 0;
+    }
+packed_ready:
 	add.s64 	%rd1, %rd100, 296;
 	ld.param.u64 	%rd2, [_Z3runILi256ELb0EEvPK2Opii4PassPjj_param_3+296];
 	setp.eq.s64 	%p17, %rd2, 0;

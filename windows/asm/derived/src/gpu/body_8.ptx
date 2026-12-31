@@ -22,6 +22,8 @@
 	// Dory MXFP8 down exponents 113..118 become normal FP16 powers of two, without borrow.
 	.reg .b32 %rebased;
 	// Dense decode widths are 256 or 3072. Only NVFP4 has partial input warps.
+    .reg .b32 %offset, %first_row, %twice, %baseoff, %w3, %slo, %shi, %b4, %k4, %minimum;
+    .reg .b64 %group4, %off, %at4;
 	.reg .pred %adapter<3>;
 	.reg .b32 %full_row;
 	.reg .pred 	%p<976>;
@@ -39,6 +41,25 @@
 	mov.b64 	%rd91, _Z3runILi8ELb0EEvPK2Opii4PassPjj_param_3;
 	ld.param.u64 	%rd92, [_Z3runILi8ELb0EEvPK2Opii4PassPjj_param_4];
 	ld.param.u32 	%r4072, [_Z3runILi8ELb0EEvPK2Opii4PassPjj_param_5];
+
+    // One packing scan precedes the original first embedding. EMBED ends in
+    // a grid wait, or in kernel completion for the one-op trace launch.
+    {
+        .reg .u32 before_pack;
+        .reg .u64 recorded_ptr;
+        .reg .pred already;
+        or.b32 before_pack, %r3991, %r4072;
+        setp.ne.u32 already, before_pack, 0;
+        @already bra.uni packed_ready;
+        {
+            .param .b64 recorded_ops;
+            ld.param.u64 recorded_ptr, [_Z3runILi8ELb0EEvPK2Opii4PassPjj_param_0];
+            st.param.b64 [recorded_ops], recorded_ptr;
+            call.uni pack_dense_scales, (recorded_ops);
+        }
+        bar.sync 0;
+    }
+packed_ready:
 	add.s64 	%rd1, %rd91, 296;
 	ld.param.u64 	%rd2, [_Z3runILi8ELb0EEvPK2Opii4PassPjj_param_3+296];
 	setp.eq.s64 	%p2, %rd2, 0;
@@ -2114,8 +2135,30 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd459;
 	ld.global.L1::no_allocate.v2.u32 	{%r2845, %r2846}, [%dense_global];
 	ld.global.u64 	%rd460, [%rd4+37];
-	add.s64 	%rd461, %rd460, %rd456;
-	ld.u8 	%r2849, [%rd461];
+    // Four rows share one 24-bit word per scale column and four bases per stripe.
+    add.u32 %first_row, %r456, 0;
+    mul.lo.u32 %offset, %first_row, %r442;
+    cvt.u64.u32 %off, %offset;
+    add.u64 %group4, %rd460, %off;
+    mul.wide.u32 %off, %r2843, 2;
+    add.u64 %at4, %group4, %off;
+    ld.u16 %slo, [%at4];
+    shl.b32 %twice, %r442, 1;
+    add.u32 %k4, %twice, %r2843;
+    cvt.u64.u32 %off, %k4;
+    add.u64 %at4, %group4, %off;
+    ld.u8 %shi, [%at4];
+    add.u32 %w3, %twice, %r442;
+    shr.u32 %baseoff, %r2843, 5;
+    mad.lo.u32 %baseoff, %baseoff, 4, %w3;
+    cvt.u64.u32 %off, %baseoff;
+    add.u64 %at4, %group4, %off;
+    ld.u32 %b4, [%at4];
+    shl.b32 %shi, %shi, 16;
+    or.b32 %slo, %slo, %shi;
+    bfe.u32 %r2849, %slo, 0, 6;
+    bfe.u32 %minimum, %b4, 0, 8;
+    add.u32 %r2849, %r2849, %minimum;
 	shl.b32 	%r2850, %r2849, 20;
 	mov.b32 	%f6619, %r2850;
 	add.s32 	%r2851, %r2844, %r442;
@@ -2123,8 +2166,9 @@ $L__BB11_403:
 	add.s64 	%rd463, %rd459, %rd58;
 	cvta.to.global.u64 	%dense_global, %rd463;
 	ld.global.L1::no_allocate.v2.u32 	{%r2852, %r2853}, [%dense_global];
-	add.s64 	%rd464, %rd460, %rd462;
-	ld.u8 	%r2856, [%rd464];
+    bfe.u32 %r2856, %slo, 6, 6;
+    bfe.u32 %minimum, %b4, 8, 8;
+    add.u32 %r2856, %r2856, %minimum;
 	shl.b32 	%r2857, %r2856, 20;
 	mov.b32 	%f6621, %r2857;
 	add.s32 	%r2858, %r2851, %r442;
@@ -2132,8 +2176,9 @@ $L__BB11_403:
 	add.s64 	%rd466, %rd463, %rd58;
 	cvta.to.global.u64 	%dense_global, %rd466;
 	ld.global.L1::no_allocate.v2.u32 	{%r2859, %r2860}, [%dense_global];
-	add.s64 	%rd467, %rd460, %rd465;
-	ld.u8 	%r2863, [%rd467];
+    bfe.u32 %r2863, %slo, 12, 6;
+    bfe.u32 %minimum, %b4, 16, 8;
+    add.u32 %r2863, %r2863, %minimum;
 	shl.b32 	%r2864, %r2863, 20;
 	mov.b32 	%f6623, %r2864;
 	add.s32 	%r2865, %r2858, %r442;
@@ -2141,8 +2186,9 @@ $L__BB11_403:
 	add.s64 	%rd469, %rd466, %rd58;
 	cvta.to.global.u64 	%dense_global, %rd469;
 	ld.global.L1::no_allocate.v2.u32 	{%r2866, %r2867}, [%dense_global];
-	add.s64 	%rd470, %rd460, %rd468;
-	ld.u8 	%r2870, [%rd470];
+    bfe.u32 %r2870, %slo, 18, 6;
+    bfe.u32 %minimum, %b4, 24, 8;
+    add.u32 %r2870, %r2870, %minimum;
 	shl.b32 	%r2871, %r2870, 20;
 	mov.b32 	%f6625, %r2871;
 	add.s32 	%r2872, %r2865, %r442;
@@ -2150,8 +2196,30 @@ $L__BB11_403:
 	add.s64 	%rd472, %rd469, %rd58;
 	cvta.to.global.u64 	%dense_global, %rd472;
 	ld.global.L1::no_allocate.v2.u32 	{%r2873, %r2874}, [%dense_global];
-	add.s64 	%rd473, %rd460, %rd471;
-	ld.u8 	%r2877, [%rd473];
+    // Four rows share one 24-bit word per scale column and four bases per stripe.
+    add.u32 %first_row, %r456, 4;
+    mul.lo.u32 %offset, %first_row, %r442;
+    cvt.u64.u32 %off, %offset;
+    add.u64 %group4, %rd460, %off;
+    mul.wide.u32 %off, %r2843, 2;
+    add.u64 %at4, %group4, %off;
+    ld.u16 %slo, [%at4];
+    shl.b32 %twice, %r442, 1;
+    add.u32 %k4, %twice, %r2843;
+    cvt.u64.u32 %off, %k4;
+    add.u64 %at4, %group4, %off;
+    ld.u8 %shi, [%at4];
+    add.u32 %w3, %twice, %r442;
+    shr.u32 %baseoff, %r2843, 5;
+    mad.lo.u32 %baseoff, %baseoff, 4, %w3;
+    cvt.u64.u32 %off, %baseoff;
+    add.u64 %at4, %group4, %off;
+    ld.u32 %b4, [%at4];
+    shl.b32 %shi, %shi, 16;
+    or.b32 %slo, %slo, %shi;
+    bfe.u32 %r2877, %slo, 0, 6;
+    bfe.u32 %minimum, %b4, 0, 8;
+    add.u32 %r2877, %r2877, %minimum;
 	shl.b32 	%r2878, %r2877, 20;
 	mov.b32 	%f6627, %r2878;
 	add.s32 	%r2879, %r2872, %r442;
@@ -2159,8 +2227,9 @@ $L__BB11_403:
 	add.s64 	%rd475, %rd472, %rd58;
 	cvta.to.global.u64 	%dense_global, %rd475;
 	ld.global.L1::no_allocate.v2.u32 	{%r2880, %r2881}, [%dense_global];
-	add.s64 	%rd476, %rd460, %rd474;
-	ld.u8 	%r2884, [%rd476];
+    bfe.u32 %r2884, %slo, 6, 6;
+    bfe.u32 %minimum, %b4, 8, 8;
+    add.u32 %r2884, %r2884, %minimum;
 	shl.b32 	%r2885, %r2884, 20;
 	mov.b32 	%f6629, %r2885;
 	add.s32 	%r2886, %r2879, %r442;
@@ -2168,8 +2237,9 @@ $L__BB11_403:
 	add.s64 	%rd478, %rd475, %rd58;
 	cvta.to.global.u64 	%dense_global, %rd478;
 	ld.global.L1::no_allocate.v2.u32 	{%r2887, %r2888}, [%dense_global];
-	add.s64 	%rd479, %rd460, %rd477;
-	ld.u8 	%r2891, [%rd479];
+    bfe.u32 %r2891, %slo, 12, 6;
+    bfe.u32 %minimum, %b4, 16, 8;
+    add.u32 %r2891, %r2891, %minimum;
 	shl.b32 	%r2892, %r2891, 20;
 	mov.b32 	%f6631, %r2892;
 	add.s32 	%r2893, %r2886, %r442;
@@ -2177,8 +2247,9 @@ $L__BB11_403:
 	add.s64 	%rd481, %rd478, %rd58;
 	cvta.to.global.u64 	%dense_global, %rd481;
 	ld.global.L1::no_allocate.v2.u32 	{%r2894, %r2895}, [%dense_global];
-	add.s64 	%rd482, %rd460, %rd480;
-	ld.u8 	%r2898, [%rd482];
+    bfe.u32 %r2898, %slo, 18, 6;
+    bfe.u32 %minimum, %b4, 24, 8;
+    add.u32 %r2898, %r2898, %minimum;
 	shl.b32 	%r2899, %r2898, 20;
 	mov.b32 	%f6633, %r2899;
 	selp.f32 	%f6635, 0f75800000, 0f00000000, %p688;
