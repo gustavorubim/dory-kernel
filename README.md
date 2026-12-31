@@ -1,12 +1,10 @@
 # dory-kernel
 
-How much faster can a single GPU generate text if it reads fewer weights per token? This repository runs [NVIDIA Dory 2.0 4B NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4) with Metal on Mac and two Windows engines, C++/CUDA and a version with hand-edited GPU assembly. Each experiment records a prediction, a measurement and a lesson, including the ideas that failed.
+This experimental repository uses hill climbing to make [Dory V2](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4) inference as fast as possible on a single GPU.
 
-**[Mac Inference · Metal](mac/experiments/chart.html)** · **[Windows Inference · CUDA](windows/experiments/chart.html)** · **[Windows Inference · Assembly](#windows-inference--assembly)**
+**[Mac · Metal](#mac-inference--metal)** · **[Windows · CUDA](#windows-inference--cuda)** · **[Windows · ASM](#windows-inference--assembly)**
 
-**[Team guide to the engines and trainer](docs/ENGINES.md)** · [Reproduce the benchmark](REPRODUCING.md) · [Measurement protocol](docs/METHODOLOGY.md)
-
-`main` carries all three accepted engines and the [seven-proposal trainer](docs/TRAINER.md) through decision 025. The trainer selected `third_epoch`. Both Windows engines still use `seven_all` because `third_epoch` lost the [end-to-end comparison](windows/experiments/053-third-epoch.md). The Mac keeps its own drafter.
+[Team guide](docs/ENGINES.md) · [Trainer](docs/TRAINER.md) · [Reproduce the benchmark](REPRODUCING.md) · [Measurement protocol](docs/METHODOLOGY.md)
 
 ## Inference results
 
@@ -22,7 +20,7 @@ Each row compares the latest accepted build with the pinned llama.cpp baseline o
 
 Decode measures generation speed. The [composite score](docs/METHODOLOGY.md) also rewards faster prompt processing and lower measured memory. The two platforms measure memory differently. Multipliers use unrounded measurements.
 
-### How much does the prompt matter?
+### Decode speed by prompt set
 
 All three engines verify speculative guesses. The following comparison covers Mac #027 and the earlier CUDA #055. How often those guesses match depends on the text. We reran llama.cpp alongside each engine on the speed and reserved prompts. The Mac figures come from one run. Windows shows the median rate for each engine across three runs and the ratio of those medians.
 
@@ -61,7 +59,7 @@ We extracted the GPU assembly (PTX) from CUDA #055, checked that rebuilding it r
 
 The [D030 review](windows/asm/derived/experiments/review-D030.md) paired D029 directly with **CUDA #055**. Median decode rose from 298.50 to 311.88 tok/s (+4.48%) and the composite score gained 7.82% over five pairs. All 44,040,192 raw logit comparisons matched bit for bit. D030 and D031 were rejected. A paired D029 versus #057 result is still open.
 
-## Explore the evidence
+## Charts and records
 
 The three previews use the same Git snapshot. The Mac and CUDA HTML charts follow their ledgers. The assembly table includes every D-series attempt through D031. Open the HTML files locally or [prepare all three pages](REPRODUCING.md#view-the-interactive-charts). The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
 
