@@ -2958,6 +2958,9 @@ $L__BB10_10:
 	bra.uni 	$L__BB10_515;
 
 $L__BB10_15:
+	setp.ge.s32 	%p268, %r2, %r47;
+	@%p268 bra 	$L__BB10_515;
+
 	ld.global.u64 	%rd29, [%rd4+45];
 	ld.global.u8 	%rs57, [%rd4];
 	setp.eq.s16 	%p259, %rs57, 0;
@@ -9571,9 +9574,6 @@ $L__BB10_181:
 	mov.f32 	%f6051, %f6046;
 
 $L__BB10_182:
-	setp.ge.s32 	%p268, %r2, %r47;
-	@%p268 bra 	$L__BB10_515;
-
 	mov.u32 	%r3429, %r2;
 
 $L__BB10_184:
