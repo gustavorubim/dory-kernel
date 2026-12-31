@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🟢 A32. [048](experiments/048-partial-sums.md) +0.22%, 4/5. Identifying each partial sum by whether its warp starts the job removed redundant indexing and matched every checked logit.
+
 - ⬜ A32. Use the order of the warps sharing a matrix job to index partial sums. The reduction should not need to re-derive the first job of every participating warp.
 
 - 🔴 A31. [047](experiments/047-dense-widths.md) +0.76% paired, 5/5 wins and zero changed logits. The two known dense widths avoid division but add a constraint on future models. Explore a simpler common implementation of piece assignment.
