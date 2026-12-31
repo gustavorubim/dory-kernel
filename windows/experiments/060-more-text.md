@@ -6,7 +6,7 @@
 
 **Hypothesis:** the drafter's three guesses take 0.17 ms of a 9.6 ms pass, so its speed hardly matters. What matters is how often it is right, and there it is short of text, not of size: larger versions only learned their texts by heart. So this one keeps its shape and its cost, and changes how it was made:
 
-1. **More text.** Dory answered 7,803 more questions by real people, from OpenAssistant 2, Dolly 15k and GSM8K: 9.6 million tokens to learn from, up 42%. None of the questions shares 12 tokens in a row with the benchmark or with the test texts.
+1. **More text.** Dory answered 7,803 more questions by real people, from OpenAssistant 2, Dolly 15k and GSM8K: 9.6 million tokens to learn from, up 36%. None of the questions shares 12 tokens in a row with the benchmark or with the test texts.
 2. **A better start.** The average of the weights of six earlier drafters ([model soups](https://arxiv.org/abs/2203.05482)), which alone is worth 2.0%.
 3. **Two settings that helped twice** in the [coupled climb](../drafter/coupled/README.md): 80% of the loss is total variation, as in [DSpark](https://arxiv.org/abs/2607.05147), and no input is dropped. 10,000 steps, 22 minutes on this PC.
 
