@@ -24,3 +24,9 @@ Run `build.cmd` here with ASM_PYTHON pointing to the local Python interpreter. R
 | header | PTX module directives |
 
 Run `profile.py 256` for a development-only profile. Commit a prediction and then the candidate separately. From the best checkout run `evaluate.py DNNN-slug --idea "change"`, then apply its exact verdict. The judge records all pairs, independent quality checks, long-context headroom and machine-code identities. The assembly line never writes the accepted Windows ledger.
+
+## Run the accepted engine
+
+In the 055-best worktree run `python -B export.py` with the same cached interpreter. This rebuilds the accepted revision, checks the x64, cubin and PTX identities against the assembly ledger, and prints the executable under build/accepted/DNNN/build. The neighboring src directory holds a checked copy of the deployed seven_all file. Use the original arguments `--model <absolute-model-directory> --loops 2 --ctx 4096` and the same token JSON protocol as 055. The judge uses separate temporary copies.
+
+Starting at D003 the owner authorized a 1% single-batch criterion and reversed-order confirmation for smaller consistent gains above measured noise. See [the full rule](SPEC.md).
