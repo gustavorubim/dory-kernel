@@ -34,6 +34,14 @@ At K=2 the two CPU conditioning vectors match the NumPy reference to 4.99e-8 rel
 
 To separate host bugs from device arithmetic, the test-only trace and generation programs load the pinned control's CUDA C++ module. They use the native assembly loader, preparation, recorder, exact head, drafter policy and state controller. All 79 intermediate layers and the final logits passed the reference's 0.01 limit. Worst error 0.000193 on out51. Greedy tokens matched 055 on 19 requests and 737 outputs including 3968+128, 4095+1, resets and short tails. These are diagnostic results, ineligible for A000.
 
+## Protocol checks before replacing the GPU
+
+The JSON diagnostic accepts fixed-count and chat requests and writes logits and named traces. Reset and chat stops passed. Of 81 layer and logit arrays, 39 were identical to the control. The state0 difference reached 1.2e-6 and out51 reached 0.00060 absolute on the diagnostic prompt. Relative L2 was 4.49e-6 for final logits. Investigate conditioning, activation and reduction rounding if any token diverges.
+
+## A4 prediction
+
+Implement the device path in authored PTX. Start with a straightforward resident interpreter for the recorded operations and explicitly bounded rendezvous. At K=2 sixteen KV pages × 9,437,184 bytes = 150,994,944 bytes at full context. The verified first implementation can be slower than 055. No performance claims before qualification.
+
 ## Later checkpoints
 
 Compare exact layer and policy outputs before timing. The estimated speed effect of changing the language alone is unknown. The target baseline for comparison is 297.97 decode, 2005.88 prompt tokens/s and 2.868 GB counted memory. The profile measured 9.153 ms for four rows and 12.128 ms for five. Leave instruction scheduling studies until qualification.

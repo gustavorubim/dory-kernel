@@ -17,3 +17,5 @@ for %%T in (head prepare selection condition record trace generation) do (
   ml64 /nologo /c /I src\include /I src\host /Fo"build\%%T.obj" tests\%%T.asm || exit /b 1
   link /nologo /machine:x64 /subsystem:console /nodefaultlib /entry:start /dynamicbase /nxcompat /out:build\%%T.exe build\%%T.obj kernel32.lib build\nvcuda.lib || exit /b 1
 )
+ml64 /nologo /c /DHOST_DIAGNOSTIC /I tests /I src\include /I src\host /Fo"build\diagnostic.obj" src\host\main.asm || exit /b 1
+link /nologo /machine:x64 /subsystem:console /nodefaultlib /entry:start /dynamicbase /nxcompat /out:build\diagnostic.exe build\diagnostic.obj kernel32.lib build\nvcuda.lib || exit /b 1
