@@ -44,9 +44,8 @@ exe, weights = root / "build/dory.exe", root / "src/guesser.bin"
 exe.parent.mkdir(parents=True, exist_ok=True)
 weights.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(folder / "build/dory.exe", exe)
-local_seven = HERE.parents[1] / "src/guesser.bin"
-check(digest(local_seven) == SEVEN, "Expected deployed seven_all next to this checkout")
-shutil.copyfile(local_seven, weights)
+# D029 was accepted with seven_all. The regular engine may have a newer drafter by now.
+weights.write_bytes(subprocess.check_output(["git", "show", f"{REV}:windows/src/guesser.bin"], cwd=HERE))
 check(digest(exe) == meta["exe"] and digest(weights) == SEVEN, "Export failed")
 (root / "identity.json").write_text(json.dumps(dict(revision=record["revision"], build=meta,
                                                     weights=SEVEN), indent=2))
