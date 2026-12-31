@@ -51,3 +51,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D020](experiments/D020-readonly-stream.md) reject · -0.070%, 1/5. Marking the fixed streaming weights read-only gave no reliable improvement. One pair had a slower trial, but even the other four were near a tie. D003's no-allocation policy stays in place.
 
 - [D021](experiments/D021-fold-tile-scale.md) merge · 0.078%, 5/5. All pairs were marginally positive, but the median lay below noise. Reuse the exponent adjustment as a simplification. This reduces repeated operations while retaining the same scale range.
+
+- [D022](experiments/D022-dense-scale.md) merge · -0.003%, 2/5. Merging the two scale multipliers gave an essentially flat paired score. It shortens the live calculation without discarding any subnormal scales. Do not claim a decode gain.
