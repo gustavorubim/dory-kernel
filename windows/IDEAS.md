@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 F17. [044](experiments/044-longer-seven.md) −3.10%, 0/5 official. The trainer's longer7 gained 0.99% estimated and 0.41–0.75% on 48 varied prompts. Keep seven_all deployed. Continue matching new trainer trials against longer7.
+
 - ⬜ F17. Test the [trainer winner](drafter/coupled/status.json) longer7 on 041. Same shape and weights format, 7,000 fine-tuning steps instead of 4,000. Estimated +0.99% on selection.
 
 - 🔴 F15. [043](experiments/043-copy-tail.md) −0.10% official, 1/5. Discounting short copy tails gained 1.44–1.81% on varied and 3.14–4.22% at full context with no memory change. Keep as a separate result.
