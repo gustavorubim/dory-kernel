@@ -59,3 +59,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D024](experiments/D024-down-strides.md) merge · 0.146%, 4/5. The more direct addressing recovered some prefill throughput, but the score change was below the speed threshold. Keep the shorter shape-specific implementation. Other shapes require the original path.
 
 - [D025](experiments/D025-dense-widths.md) merge · 0.170%, 4/5. The fixed widths removed enough code to qualify as a simplification, but the aggregate speed effect is below noise. The wide kernel now spills significantly more. The next target is reducing that pressure without giving up the fixed divisors.
+
+- [D026](experiments/D026-shared-spills.md) reject · -0.080%, 2/5. Shared spills trade space with cached inputs. The eight-row variant cost throughput and the four-row head variant did not show a gain. Leave the default allocation in both.
