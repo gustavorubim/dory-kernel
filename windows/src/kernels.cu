@@ -950,7 +950,7 @@ template <int MOST> FN void begin(const Guesser &g, int which, int tokens, float
         Odds o = none();
         for (int i = lane(); t < tokens && i < gridDim.x; i += 32)
             if (which == 0) { const Best b = g.best[t * gridDim.x + i]; o = merge(o, {b.score, 1, b.token}); }
-            else o = merge(o, g.odds[((which - 1) * SCORED + t) * gridDim.x + i]);
+            else o = merge(o, g.odds[(which - 1) * gridDim.x + i]);
         const int last = merge_lanes(o).row, w = which == 0 ? g.row_of[last % VOCAB] : last, i = threadIdx.x;
         b[t] = 0;
         if (i < RANK && t < tokens) b[t] = g.a[t * RANK + i] + (w >= 0 ? g.E.q[w * RANK + i] * g.E.row[w] : 0);
@@ -979,65 +979,60 @@ template <int NT> FN void ask(const Guesser &g, int which, int l, const Pass &p,
     __syncthreads();
 }
 
-// Each core looks through a part of the notes for one head. A warp does so for one token.
-template <int NT> FN void look_back(const Guesser &g, const Notes &m, const Pass &p, int tokens, float *shared) {
-    enum { MOST = NT == CHUNK ? 1 : NT, HEAD = RANK / HEADS, PER = HEAD / 32, AHEAD = 8 };
-    const int parts = gridDim.x / HEADS, h = blockIdx.x % HEADS, part = blockIdx.x / HEADS, t = warp() % MOST;
-    const int last = p.pos + p.score_from + tokens - 1, first = max(p.noted, last - RECALL + 1), n = last - first + 1, mine = p.pos + p.score_from + t;
+// Each core looks through a part of the notes for one head. All warps work on the accepted row.
+FN void look_back(const Guesser &g, const Notes &m, const Pass &p, float *shared) {
+    enum { HEAD = RANK / HEADS, PER = HEAD / 32, AHEAD = 8 };
+    const int parts = gridDim.x / HEADS, h = blockIdx.x % HEADS, part = blockIdx.x / HEADS;
+    const int last = p.pos + p.score_from, first = max(p.noted, last - RECALL + 1), n = last - first + 1;
     const float slope = h < HEADS / 2 ? 0 : 1.f / (512 >> 2 * (h - HEADS / 2));
     float x[PER], sum[PER], top = -1e30f, all = 0;
-    UNROLL for (int j = 0; j < PER; j++) { x[j] = t < tokens ? g.q[t * RANK + h * HEAD + j * 32 + lane()] * (1 / sqrtf(HEAD)) : 0; sum[j] = 0; }
-    const int from = first + n * part / parts, to = part < parts && t < tokens ? first + n * (part + 1) / parts : from;
-    for (int s = from + warp() / MOST; s < to; s += warps() / MOST * AHEAD) {
+    UNROLL for (int j = 0; j < PER; j++) { x[j] = g.q[h * HEAD + j * 32 + lane()] * (1 / sqrtf(HEAD)); sum[j] = 0; }
+    const int from = first + n * part / parts, to = part < parts ? first + n * (part + 1) / parts : from;
+    for (int s = from + warp(); s < to; s += warps() * AHEAD) {
         float k[AHEAD][PER], v[AHEAD][PER];
         UNROLL for (int a = 0; a < AHEAD; a++)
             UNROLL for (int j = 0; j < PER; j++) {
-                const int at = min(s + a * (warps() / MOST), to - 1) % NOTES * RANK + h * HEAD + j * 32 + lane();
+                const int at = min(s + a * warps(), to - 1) % NOTES * RANK + h * HEAD + j * 32 + lane();
                 k[a][j] = m.keys[at]; v[a][j] = m.values[at];
             }
         UNROLL for (int a = 0; a < AHEAD; a++) {
-            const int where = s + a * (warps() / MOST);
+            const int where = s + a * warps();
             float score = 0;
             UNROLL for (int j = 0; j < PER; j++) score += x[j] * k[a][j];
-            score = where < to && where <= mine ? sum_lanes(score) - slope * (mine - where) : -1e30f;
+            score = where < to ? sum_lanes(score) - slope * (last - where) : -1e30f;
             const float higher = fmaxf(top, score), old = expf(top - higher), now = score > -1e29f ? expf(score - higher) : 0;
             top = higher; all = all * old + now;
             UNROLL for (int j = 0; j < PER; j++) sum[j] = sum[j] * old + v[a][j] * now;
         }
     }
-    // The warps with the same token add up what they found.
     float *of = shared + warp() * (HEAD + 2);
     if (lane() == 0) { of[0] = top; of[1] = all; }
     UNROLL for (int j = 0; j < PER; j++) of[2 + j * 32 + lane()] = sum[j];
     __syncthreads();
-    if (warp() < MOST && t < tokens) {
-        for (int w = warp() + MOST; w < warps(); w += MOST) {
+    if (!warp()) {
+        for (int w = 1; w < warps(); w++) {
             const float *from = shared + w * (HEAD + 2), higher = fmaxf(top, from[0]), old = expf(top - higher), now = expf(from[0] - higher);
             top = higher; all = all * old + from[1] * now;
             UNROLL for (int j = 0; j < PER; j++) sum[j] = sum[j] * old + from[2 + j * 32 + lane()] * now;
         }
-        float *to = g.found + (blockIdx.x * SCORED + t) * (HEAD + 2);
+        float *to = g.found + blockIdx.x * (HEAD + 2);
         if (lane() == 0) { to[0] = top; to[1] = all; }
         UNROLL for (int j = 0; j < PER; j++) to[2 + j * 32 + lane()] = sum[j];
     }
-    __syncthreads();
 }
 
 // Adds up what the cores found, and multiplies it by O.
-template <int NT> FN void recall(const Guesser &g, const Bytes8 &O, int tokens, float *shared) {
-    enum { MOST = NT == CHUNK ? 1 : NT, HEAD = RANK / HEADS };
-    if (threadIdx.x < RANK) UNROLL for (int t = 0; t < MOST; t++) {
-        const int h = threadIdx.x / HEAD;
-        float top = -1e30f, all = 0, sum = 0;
-        for (int core = h; core < gridDim.x / HEADS * HEADS; core += HEADS) {
-            const float *from = g.found + (core * SCORED + t) * (HEAD + 2), higher = fmaxf(top, from[0]), old = expf(top - higher), now = expf(from[0] - higher);
-            top = higher; all = all * old + from[1] * now; sum = sum * old + from[2 + threadIdx.x % HEAD] * now;
-        }
-        shared[t * RANK + threadIdx.x] = t < tokens ? sum / all : 0;
+FN void recall(const Guesser &g, const Bytes8 &O, float *shared) {
+    enum { HEAD = RANK / HEADS };
+    const int h = threadIdx.x / HEAD;
+    float top = -1e30f, all = 0, sum = 0;
+    for (int core = h; core < gridDim.x / HEADS * HEADS; core += HEADS) {
+        const float *from = g.found + core * (HEAD + 2), higher = fmaxf(top, from[0]), old = expf(top - higher), now = expf(from[0] - higher);
+        top = higher; all = all * old + from[1] * now; sum = sum * old + from[2 + threadIdx.x % HEAD] * now;
     }
+    shared[threadIdx.x] = sum / all;
     __syncthreads();
-    multiply_rows<MOST>(O, shared, [&](int t, int r, float v) { if (t < tokens) g.o[t * RANK + r] = v; });
-    __syncthreads();
+    multiply_rows<1>(O, shared, [&](int, int r, float v) { g.o[r] = v; });
 }
 
 // While reading a prompt: a core's share of the tokens. It adds V h for one of the three hidden states, h = norm(x) * mul.
@@ -1100,46 +1095,39 @@ FN void note(const Op &op, const Pass &p, float *shared) {
 }
 
 // This core's part of z: some rows r of C and the same columns of D. The first core also adds b.
-template <int NT> FN void think(const Guesser &g, int which, int l, int tokens, float *shared) {
-    enum { MOST = NT == CHUNK ? 1 : NT, AHEAD = 8 };
-    float *x = shared, *more = shared + MOST * RANK, b[MOST];
+FN void think(const Guesser &g, int which, int l, float *shared) {
+    enum { AHEAD = 8 };
+    float *x = shared, *more = shared + RANK, b;
     const Thinker &y = g.layer[which][l];
-    enter<MOST>(g, which, l, tokens, b);
-    UNROLL for (int t = 0; t < MOST; t++) if (threadIdx.x < RANK && t < tokens) b[t] += g.o[t * RANK + threadIdx.x];
-    normal<MOST>(b, x, more);
+    enter<1>(g, which, l, 1, &b);
+    b += g.o[threadIdx.x];
+    normal<1>(&b, x, more);
     const int rows = (THOUGHTS - 1 - blockIdx.x) / gridDim.x + 1;      // at most MOST_ROWS
     for (int n = warp(); n < rows; n += warps()) {
         const int r = blockIdx.x + n * gridDim.x;
         const uint4 q = ((const uint4 *)(y.C.q + r * RANK))[lane()];
-        UNROLL for (int t = 0; t < MOST; t++) {
-            const float v = fmaxf(sum_lanes(times_bytes(q, x + t * RANK + lane() * 16)) * y.C.row[r], 0);
-            if (lane() == 0) more[n * MOST + t] = v * v * y.D.row[r];
-        }
+        const float v = fmaxf(sum_lanes(times_bytes(q, x + lane() * 16)) * y.C.row[r], 0);
+        if (lane() == 0) more[n] = v * v * y.D.row[r];
     }
     __syncthreads();
-    if (threadIdx.x < RANK) {
-        float sum[MOST];
-        UNROLL for (int t = 0; t < MOST; t++) sum[t] = blockIdx.x ? 0 : b[t];
-        for (int n = 0; n < rows; n += AHEAD) {
-            int q[AHEAD];
-            UNROLL for (int k = 0; k < AHEAD; k++) q[k] = n + k < rows ? y.D.q[(blockIdx.x + (n + k) * gridDim.x) * RANK + threadIdx.x] : 0;
-            UNROLL for (int k = 0; k < AHEAD; k++)
-                UNROLL for (int t = 0; t < MOST; t++) sum[t] += q[k] * more[min(n + k, rows - 1) * MOST + t];
-        }
-        UNROLL for (int t = 0; t < MOST; t++) if (t < tokens) g.part[(blockIdx.x * SCORED + t) * RANK + threadIdx.x] = sum[t];
+    float sum = blockIdx.x ? 0 : b;
+    for (int n = 0; n < rows; n += AHEAD) {
+        int q[AHEAD];
+        UNROLL for (int k = 0; k < AHEAD; k++) q[k] = n + k < rows ? y.D.q[(blockIdx.x + (n + k) * gridDim.x) * RANK + threadIdx.x] : 0;
+        UNROLL for (int k = 0; k < AHEAD; k++) sum += q[k] * more[min(n + k, rows - 1)];
     }
-    __syncthreads();
+    g.part[blockIdx.x * RANK + threadIdx.x] = sum;
 }
 
 // Adds up the parts of z.
-FN void conclude(const Guesser &g, int tokens) {
+FN void conclude(const Guesser &g) {
     enum { AHEAD = 16 };
-    share(tokens * RANK / 32, [&](int i) {
+    share(RANK / 32, [&](int i) {
         const int at = i * 32 + lane();
         float sum = 0;
         for (int c = 0; c < gridDim.x; c += AHEAD) {
             float v[AHEAD];
-            UNROLL for (int k = 0; k < AHEAD; k++) v[k] = c + k < gridDim.x ? g.part[(c + k) * SCORED * RANK + at] : 0;
+            UNROLL for (int k = 0; k < AHEAD; k++) v[k] = c + k < gridDim.x ? g.part[(c + k) * RANK + at] : 0;
             UNROLL for (int k = 0; k < AHEAD; k++) sum += v[k];
         }
         g.z[at] = sum;
@@ -1147,58 +1135,49 @@ FN void conclude(const Guesser &g, int tokens) {
 }
 
 // The odds of this core's share of the words, and its share of A norm(z) for the next guess.
-template <int NT> FN void choose(const Guesser &g, int which, int tokens, float *shared) {
-    enum { MOST = NT == CHUNK ? 1 : NT, AHEAD = 4 };
-    float *more = shared + MOST * RANK, z[MOST], x[MOST][16];
-    UNROLL for (int t = 0; t < MOST; t++) z[t] = threadIdx.x < RANK && t < tokens ? g.z[t * RANK + threadIdx.x] : 0;
-    normal<MOST>(z, shared, more);
-    UNROLL for (int t = 0; t < MOST; t++)
-        UNROLL for (int j = 0; j < 16; j++) x[t][j] = shared[t * RANK + lane() * 16 + j];
+FN void choose(const Guesser &g, int which, float *shared) {
+    enum { AHEAD = 4 };
+    float x[16], z = g.z[threadIdx.x];
+    normal<1>(&z, shared, shared + RANK);
+    UNROLL for (int j = 0; j < 16; j++) x[j] = shared[lane() * 16 + j];
     if (which + 1 < GUESSES)
         for (int r = blockIdx.x + warp() * gridDim.x; r < RANK; r += warps() * gridDim.x) {
             const uint4 q = ((const uint4 *)(g.A[which].q + r * RANK))[lane()];
-            UNROLL for (int t = 0; t < MOST; t++) {
-                const float sum = sum_lanes(times_bytes(q, x[t])) * g.A[which].row[r];
-                if (lane() == 0 && t < tokens) g.a[t * RANK + r] = sum;
-            }
+            const float sum = sum_lanes(times_bytes(q, x)) * g.A[which].row[r];
+            if (lane() == 0) g.a[r] = sum;
         }
-    Odds mine[MOST];
-    UNROLL for (int t = 0; t < MOST; t++) mine[t] = none();
+    Odds mine = none();
     share((g.vocab + AHEAD - 1) / AHEAD, [&](int n) {
         uint4 q[AHEAD];
         float scale[AHEAD];
         UNROLL for (int k = 0; k < AHEAD; k++) { q[k] = ((const uint4 *)g.U.q)[(n * AHEAD + k) * (RANK / 16) + lane()]; scale[k] = g.U.row[n * AHEAD + k]; }
-        UNROLL for (int k = 0; k < AHEAD; k++)
-            UNROLL for (int t = 0; t < MOST; t++) {
-                const float sum = sum_lanes(times_bytes(q[k], x[t])) * scale[k];
-                if (n * AHEAD + k < g.vocab) mine[t] = merge(mine[t], {sum, 1, n * AHEAD + k});
-            }
+        UNROLL for (int k = 0; k < AHEAD; k++) {
+            const float sum = sum_lanes(times_bytes(q[k], x)) * scale[k];
+            if (n * AHEAD + k < g.vocab) mine = merge(mine, {sum, 1, n * AHEAD + k});
+        }
     });
     __syncthreads();
     Odds *of_warp = (Odds *)shared;
-    if (lane() == 0) UNROLL for (int t = 0; t < MOST; t++) of_warp[t * warps() + warp()] = mine[t];
+    if (lane() == 0) of_warp[warp()] = mine;
     __syncthreads();
-    if (warp() < tokens) {
-        const Odds o = merge_lanes(lane() < warps() ? of_warp[warp() * warps() + lane()] : none());
-        const int at = (which * SCORED + warp()) * gridDim.x + blockIdx.x;
+    if (!warp()) {
+        const Odds o = merge_lanes(lane() < warps() ? of_warp[lane()] : none());
+        const int at = which * gridDim.x + blockIdx.x;
         if (lane() == 0) g.odds[at] = g.seen[at] = o;
     }
-    __syncthreads();
 }
 
 // In each layer, ask, look_back and recall are the attention, and think and conclude the hidden layer. Then choose finds the word.
-template <int NT> FN void guess(const Guesser &g, int step, const Pass &p, int tokens, float *shared) {
-    if (step == 0) return read_mind<NT == 8 ? 4 : NT>(g, tokens, shared);
-    if constexpr (NT != 1) return ask<NT>(g, 0, 0, p, tokens, shared);
+FN void guess(const Guesser &g, int step, const Pass &p, float *shared) {
     enum { EACH = 5 * DEEP + 1 };
     const int which = (step - 1) / EACH, at = (step - 1) % EACH, l = at / 5;
-    if (at == EACH - 1) return choose<NT>(g, which, tokens, shared);
+    if (at == EACH - 1) return choose(g, which, shared);
     switch (at % 5) {
-    case 0: return ask<NT>(g, which, l, p, tokens, shared);
-    case 1: return look_back<NT>(g, g.notes[l], p, tokens, shared);
-    case 2: return recall<NT>(g, g.layer[which][l].O, tokens, shared);
-    case 3: return think<NT>(g, which, l, tokens, shared);
-    default: conclude(g, tokens);
+    case 0: return ask<1>(g, which, l, p, 1, shared);
+    case 1: return look_back(g, g.notes[l], p, shared);
+    case 2: return recall(g, g.layer[which][l].O, shared);
+    case 3: return think(g, which, l, shared);
+    default: conclude(g);
     }
 }
 
@@ -1217,6 +1196,19 @@ FN void meet(uint32_t *counter, uint32_t &target) {
         while (int(__nv_atomic_load_n(counter, __NV_ATOMIC_ACQUIRE, __NV_THREAD_SCOPE_DEVICE) - target) < 0) {}
     }
     __syncthreads();
+}
+
+// Only the first two steps use all verifier rows. Resume from the surviving row and walk consecutive steps.
+__global__ void __launch_bounds__(RANK, 1) resume(const Guesser *views, int step, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
+    __shared__ __align__(16) float shared[RANK / 32 * (RANK / HEADS + 2)];
+    const bool timing = p.times && !blockIdx.x && !threadIdx.x;
+    if (timing) p.times[first] = clock64();
+    const Guesser &g = views[p.score_from];
+    for (int n = first; n < last; n++, step++) {
+        guess(g, step, p, shared);
+        if (n + 1 < last) meet(counter, count);
+        if (timing) p.times[n + 1] = clock64();
+    }
 }
 
 // NT is the number of tokens that share each read of a weight: 1, FEW, or CHUNK for the tensor cores.
@@ -1239,7 +1231,8 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
         case HEAD: head<NT == CHUNK ? 1 : NT, threads<NT, CHOOSE> / 32>(op, tokens, shared); break;
         case RIVALS: rivals(op, tokens, (int *)shared); break;
         default:
-            guess<NT>(((const Guesser *)op.w)[op.rows > 1 ? p.score_from : 0], op.rows, p, tokens, shared);
+            if (op.rows == 0) read_mind<NT == 8 ? 4 : NT>(*(const Guesser *)op.w, tokens, shared);
+            else ask<NT>(*(const Guesser *)op.w, 0, 0, p, tokens, shared);
         } else switch (op.kind) {
         case EMBED: share(tokens * WIDTH / 32, [&](int i) {
             const int at = i * 32 + lane();
@@ -1302,7 +1295,10 @@ void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p,
         else if (p.tokens <= FEW) run<8, choose><<<cores, (threads<8, choose>)>>>(on_gpu, first, last, p, counter, count);
         else run<CHUNK, choose><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
     };
-    if (choose) start(std::true_type{}); else start(std::false_type{});
+    if (choose && ops[first].kind == GUESS && ops[first].rows > 1)
+        resume<<<cores, RANK>>>((const Guesser *)ops[first].w, ops[first].rows, first, last, p, counter, count);
+    else if (choose) start(std::true_type{});
+    else start(std::false_type{});
     for (int n = first; n + 1 < last; n++) count += (ops[n].wait && !ops[n].skipped(p.tokens)) * cores;
     check(cudaGetLastError());
     if (finish) check(cudaDeviceSynchronize());

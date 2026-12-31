@@ -108,11 +108,11 @@ struct Guesser {
     const Best *best;       // [token][core]: the words that the model just chose
     float *a;               // [token][RANK]: V h, or A norm(z)
     float *early;           // [token][RANK]: V h for the tokens of a prompt
-    float *q, *o;           // [token][RANK]: Q norm(a), and what the attention adds to a
-    float *found;           // [core][token][2 + RANK / HEADS]: the best score, the sum of exp(score - best), and the sum of the values times that
-    float *part;            // [core][token][RANK]: what each core adds to z
-    float *z;               // [token][RANK]
-    Odds *odds, *seen;      // [guess][token][core], and a copy that the CPU can read
+    float *q, *o;           // Q for all rows, attention output for the selected row
+    float *found;           // [core][2 + RANK / HEADS]: the best score, the sum of exp(score - best), and the sum of the values times that
+    float *part;            // [core][RANK]: what each core adds to z
+    float *z;               // [RANK]
+    Odds *odds, *seen;      // [guess][core], and a copy that the CPU can read
 };
 
 // Runs operations first to last-1 on the GPU, which has its own copy of the list.
