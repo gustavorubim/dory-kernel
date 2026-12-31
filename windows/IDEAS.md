@@ -6,6 +6,39 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+### Reconsidering previous rejections · 19:33 EST
+
+**Decision proposal for the owner.** Keep the ordinary merge path. For small, low-maintenance changes consider a second path. Freeze the candidate, then require three new alternating five-pair batches, at least four wins in each, each batch median above +0.5%, and an improvement on separate varied prompts. Check the same quality and regression gates and repeat calibration across sessions. Keep the higher hurdle for extra kernels, state or code paths. These are recommendations only. The existing judge remains authoritative.
+
+The 3.158% Windows threshold came from the worst single pair of five identical-engine pairs on 29 December. The median of those pairs was −0.708%. The configured minimum is 2%. On 30 December, rebuilt bdedfae against itself in five batches of five, interleaved with bdedfae against c525c58 in three batches of five. Used the unchanged Windows duel with its cooling, fresh processes and alternating order. No official verdict or calibration file changed.
+
+| Trial | Batch medians, % | Individual wins | Pooled median |
+|---|---|---:|---:|
+| Same engine | −0.022, −0.058, +0.049, −0.022, +0.176 | 15/25 | +0.049% |
+| 031 | +0.700, +0.742, +0.827 | 15/15 | +0.742% |
+
+The largest absolute individual control swing was 0.483%. One identical-engine batch won every pair. Wins alone can fool us. This is one session on a quiet machine and 030 saw a much larger disturbance. Confirm on different sessions before selecting any permanent floor.
+
+| Windows work | Decision now |
+|---|---|
+| 010 (+3.02%) | The exact five-bit shortlist is already in 012 with paged KV (+7.39%). Keep the fallback. |
+| 015 invalid first attempt | Packaging issue resolved on attempt two. Training work has since moved on. |
+| 016 exploratory | Next-operation prefetch reached 017. Fetching unrelated weights interfered with other reads. No spare traffic budget demonstrated. |
+| 018 (+2.14%) and 020 exploratory | Both shipped in 021 (+4.95%). The current draft model builds on that design. Reusing either branch would double count the benefit. |
+| 023 (−0.27%) | +6.16% near 4k on the older engine. Recheck the crossover with the new verifier before adding a second path. |
+| 028 (−0.23%) | Smaller tiles cost reuse. Revisit only with a different data layout. |
+| 030 (+0.62%, 3/5) | Additional scratch and note handling have poor payback. Try balancing the tail within the existing allocation. |
+| 031 (+0.77%, 5/5) | Highest priority. Simplify the objective by charging only for the incremental cost of guesses. |
+| 032 (−3.21%) | A strict seven-token suffix helped two other workloads. Keep the existing fallback because the cost of missing a short match is large. |
+
+Other lessons from Windows notes include the 384-thread prefill trial in 003, the compiler sensitivity in 005 and 007, and overlapping gains in 017. A different tile layout could justify rechecking prompt parallelism. The skipped matrix in 004 changed the answers and remains excluded. The small adapter jobs, early GDP fetch and shared scale reads in 020 showed little or negative benefit.
+
+**Mac cross-check, from notes only.** Overlap in 003 recovered in 015 after speculation added more parallel work. The 009 sketch gave way to the exact shortlist in 017. Prompt sparsity in 012 is relevant only if enough columns stay zero across an entire CUDA tile. Measure that first. 013, 017 and 018 all merged on later attempts. 022, 024, 025 and 026 shipped together as 027 (+7.20%). Their separate scores cannot be multiplied blindly since memory traffic and execution can overlap.
+
+**Trainer cross-check.** Across the 21 rejected runs, more_words, two_outputs and three_brains added little. Three layers gained 0.01% on the trainer's selection metric and wide_768 and big_hidden lost speed. Extra computation has a real price on the verifier. Diffusion, DFlash, DSpark and their deeper or loss variants all lost at least 3%. None justifies a new engine path. Adam rate changes, Muon and NorMuon variants affect training. Muon came closest (+0.49%) but the equal-time result was negative. Keep that question on the trainer. The current inference priority is using the existing seven guesses more efficiently.
+
+- ⬜ F16. Express 031 as expected additional accepted tokens minus additional pass time measured in tokens. The fixed cost of the first word cancels for every choice.
+
 - 🔴 F15. [032](experiments/032-copy-confidence.md) gained 1.84% on varied prompts and 4.96% on already repeated passages, but lost 3.21% and 5/5 official pairs. Keep the short-match option. Test transitions into a copy separately from long runs.
 
 - ⬜ F15. Check copy accuracy against suffix length in 031’s traces. Avoid paying for long verification on weak matches. Keep the current drafter and pass prices as the control.
