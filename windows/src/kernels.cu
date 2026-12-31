@@ -125,10 +125,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
             const int token = first_token(job) + t + h * APART;
             const bool real = speaks && token < tokens;
             if (real) o = finish(op, o * (F::POST * op.scale), row, token * op.out_stride + row);
-            if (op.live) {
-                const uint32_t live = __ballot_sync(~0u, real && o != 0);
-                UNROLL for (int k = 0; k < SUMS; k++) rows |= (live >> k * EACH & 1) << k % R;
-            }
+            if (op.live) rows |= __reduce_or_sync(~0u, real && o != 0 ? 1u << r : 0u);
         }
         if (op.live && lane() < R / 4) op.live[(row - r) / 4 + lane()] = rows >> lane() * 4 & 15;
     };
