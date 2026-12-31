@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A29. [045](experiments/045-active-prefix.md) +0.11%, 5/5. Parallel counts preserved the order with no extra memory. The bulk of the sparse path remains.
+
 - ⬜ A29. Parallelize the count and prefix of active feed-forward columns. The sparse path in 020 reads the same counts in all lanes. Preserve all column assignments and order.
 
 - 🔴 F17. [044](experiments/044-longer-seven.md) −3.10%, 0/5 official. The trainer's longer7 gained 0.99% estimated and 0.41–0.75% on 48 varied prompts. Keep seven_all deployed. Continue matching new trainer trials against longer7.
