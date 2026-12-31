@@ -138,8 +138,8 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     float acc[NT][R];
     UNROLL for (int t = 0; t < NT; t++)
         UNROLL for (int r = 0; r < R; r++) acc[t][r] = 0;
-    for (int n = from; n < to; n++) {
-        const int job = n / across, row = first_row(job);
+    for (int n = from, job = from / across; n < to; n++) {
+        const int row = first_row(job);
         const int read = (n - job * across) * 32 + lane(), i = min(read, reads - 1);
         const float *x = op.in + size_t(first_token(job)) * op.in_stride;
         const float pre = read < reads ? F::PRE : 0;
@@ -165,6 +165,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
             UNROLL for (int r = 0; r < R; r++) acc[t][r] = 0;
         if (from <= job * across && (job + 1) * across <= to) store(job, mine);
         else if (speaks) UNROLL for (int h = 0; h < HALVES; h++) unfinished(warp(), job, h) = mine[h];
+        job++;
     }
     __syncthreads();
     // The second warp of a shared job adds up.
