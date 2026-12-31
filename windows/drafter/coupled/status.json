@@ -1,13 +1,17 @@
 {
   "version": "windows-seven-v2-p037",
-  "completed": 6,
+  "completed": 10,
   "decisions": [
     "prefix65",
     "soft75",
     "sharper",
     "more_real1",
     "tv20",
-    "long90"
+    "long90",
+    "hard75",
+    "cool_soft",
+    "real_only_once",
+    "prefix50"
   ],
   "trainer": "deployed",
   "config": {
