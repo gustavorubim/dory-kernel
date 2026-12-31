@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A35. Carry the 050 element indexing into the exact shortlist calculation. The head reads 96 blocks per vocabulary row. Simplify token indexing and check the head stack.
+
 **041–050 review, 04:43 Eastern.** The [chart](experiments/chart.html) shows three accepted changes and seven rejected. Best official score 6.460 on e82293f. The separate checkpoint gave 298.41 tok/s on speed and 205.40 tok/s on holdout, up from 201.90 on 037. Holdout prefill was 1959.29 tok/s at 2.873 GB compared with 1799.43 tok/s and 5.127 GB for the reference at 65.76 decode tok/s.
 
 1. The first few guesses now cost about 0.17 ms. Specializing the scratch and computation to the surviving row let the benefit of 040 reach 041.
