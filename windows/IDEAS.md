@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A7. [040](experiments/040-resume-drafter.md) +0.85% with 5/5 wins, +0.2 MB and 16 extra lines. Retain for a coupled follow-up with simpler one-row scratch. The first trainer calibration uses 037.
+
 - 🔴 A27. [039](experiments/039-job-bounds.md) precomputed exact matrix boundaries. +0.18%, 4/5, added a pointer and a table. Simpler reciprocal versions changed assignments at rounding boundaries.
 
 - 🔴 A26. [038](experiments/038-walk-jobs.md) replacing the quotient with a counter changed paired score by +0.01% and increased stack. Nested loops lost up to 1.7%.
