@@ -9,3 +9,5 @@
 D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-row and 3 eight-row passes. The three largest dense groups cost 32.6% of a four-row pass. Keep exact summation order, and use the unchanged judge for decisions.
 
 - [D001](experiments/D001-global-loads.md) reject · -0.229%, 1/5. Resolving the address space did not reduce instruction count, spills or bytes requested. The change fell well short of the predicted 3.1%. Test how the cache treats the data next.
+
+- [D002](experiments/D002-stream-weights.md) reject · 2.748%, 5/5. Bypassing allocation on dense weights consistently helped, with 15/15 paired wins across the three variants. Scales added no clear benefit over attempt 2. All three are below 3.158%. Keep the rejected branches for the owner and investigate integer address costs separately.
