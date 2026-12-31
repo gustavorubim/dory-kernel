@@ -51,6 +51,7 @@ struct Op {
     int rows, cols, in_stride, out_stride;
     float scale;            // NVFP4's scale for the whole matrix
     int top;                // FP8's largest block scale
+    uint32_t reciprocal;    // UINT32_MAX divided by 32-lane pieces per matrix job
     const void *w, *s;      // weights and their block scales
     const float *in, *in2, *in3;
     const float *mul, *add, *mix;

@@ -411,6 +411,8 @@ struct Engine {
         if (tensor) split(in, in_stride, m.cols);
         Op &op = add(MAT, in, out);
         op.halves = tensor ? halves : nullptr;
+        const int piece = m.format == NVFP4 ? 512 : 256;
+        op.reciprocal = UINT32_MAX / ((m.cols + piece - 1) / piece);
         op.format = m.format; op.turned = m.turned; op.rows = m.rows; op.cols = m.cols; op.scale = m.scale; op.top = m.top; op.w = m.w; op.s = m.s;
         op.in_stride = in_stride; op.out_stride = out_stride; op.mul = mul; op.add = plus;
         // The bytes that memory has to deliver, and something for the arithmetic. 0.6 was the fastest.
