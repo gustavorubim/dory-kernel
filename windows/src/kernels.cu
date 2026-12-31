@@ -596,52 +596,6 @@ FN void kv_store(const Op &op, const Pass &p) {
     });
 }
 
-// A block per query head and token. Its warps share the past tokens; inside one, each lane holds 4 of the 128 dimensions.
-// Each warp keeps a running softmax that is rescaled when it meets a larger score. The warps are combined at the end.
-FN void attention(const Op &op, const Pass &p, float *shared) {
-    float4 *part = (float4 *)shared;
-    float2 *stat = (float2 *)(part + blockDim.x);
-    auto half4 = [](const void *at) { const ushort4 v = *(const ushort4 *)at;
-        return float4{__half2float(*(__half *)&v.x), __half2float(*(__half *)&v.y), __half2float(*(__half *)&v.z), __half2float(*(__half *)&v.w)}; };
-    for (int i = blockIdx.x; i < p.tokens * QHEADS; i += gridDim.x) {
-        const int token = i / QHEADS, head = i % QHEADS, n = p.pos + token + 1, at = (token * QHEADS + head) * 32 + lane();
-        float4 q = ((const float4 *)op.in)[at];
-        const float s = 1 / sqrtf(HDIM);
-        q = {q.x * s, q.y * s, q.z * s, q.w * s};
-        float4 acc = {};
-        float top = -1e30f, sum = 0;
-        for (int from = 0; from < n; from += PAST) {
-            const ushort4 *block = (const ushort4 *)p.past[from / PAST] + head / (QHEADS / KVHEADS) * PAST * 32 + lane();
-            const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
-            for (int j = warp(); j < PAST && from + j < n; j += warps()) {
-                const float4 k = half4(kc + j * 32), v = half4(vc + j * 32);
-                const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
-                const float keep = expf(top - new_top), e = expf(score - new_top);
-                sum = sum * keep + e;
-                acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
-                top = new_top;
-            }
-        }
-        __syncthreads();
-        part[threadIdx.x] = acc;
-        if (lane() == 0) stat[warp()] = {top, sum};
-        __syncthreads();
-        if (warp() == 0) {
-            for (int j = 0; j < warps(); j++) top = fmaxf(top, stat[j].x);
-            float4 total = {};
-            sum = 0;
-            for (int j = 0; j < warps(); j++) {
-                const float share = expf(stat[j].x - top);
-                const float4 a = part[j * 32 + lane()];
-                total = {total.x + a.x * share, total.y + a.y * share, total.z + a.z * share, total.w + a.w * share};
-                sum += stat[j].y * share;
-            }
-            ((float4 *)op.out)[at] = {total.x / sum, total.y / sum, total.z / sum, total.w / sum};
-        }
-        __syncthreads();
-    }
-}
-
 // What the rows of the recurrent state have in common, worked out once for all of them: for each token and key head, the
 // products of the 4 keys with each other, and for each token and value head, the decay and the 3 gates.
 struct Related { float k01, k02, k03, inv0, k12, k13, inv1, inv2, k23, inv3, none[2]; };
@@ -712,15 +666,16 @@ FN void gdp_many(const Op &op, const Pass &p) {
     });
 }
 
-// The same for many tokens. A block takes a query head and 8 tokens, so each key and value it reads serves 8 queries.
-FN void attention_many(const Op &op, const Pass &p, float *shared) {
-    enum { QUERIES = 8, AHEAD = 4 };
+// One block per query head and group of tokens. A lane holds four dimensions for every query.
+// The warps share the history. Each warp fetches several keys and values before computing their scores.
+template <int QUERIES, int AHEAD = 4> FN void attention(const Op &op, const Pass &p, float *shared) {
+    constexpr int LANES = 32 / QUERIES;
     float4 *part = (float4 *)shared;
     float2 *stat = (float2 *)(part + blockDim.x);
     auto half4 = [](const ushort4 &v) {
         const float2 a = __half22float2(*(const __half2 *)&v.x), b = __half22float2(*(const __half2 *)&v.z);
         return float4{a.x, a.y, b.x, b.y}; };
-    const int l = lane(), own = l / 4;
+    const int l = lane(), own = l / LANES;
     const float unit = 1 / sqrtf(HDIM);
     for (int i = blockIdx.x; i < (p.tokens + QUERIES - 1) / QUERIES * QHEADS; i += gridDim.x) {
         const int first = i / QHEADS * QUERIES, head = i % QHEADS, last = first + QUERIES < p.tokens ? first + QUERIES : p.tokens;
@@ -734,34 +689,46 @@ FN void attention_many(const Op &op, const Pass &p, float *shared) {
         for (int from = 0; from < p.pos + last; from += PAST) {
             const ushort4 *block = (const ushort4 *)p.past[from / PAST] + head / (QHEADS / KVHEADS) * PAST * 32 + l;
             const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
-            for (int j = warp(); j < PAST && from + j < p.pos + last; j += warps() * AHEAD) {
+            const int count = min(PAST, p.pos + last - from);
+            for (int j = warp(); j < count; j += warps() * AHEAD) {
                 ushort4 ks[AHEAD], vs[AHEAD];
-                UNROLL for (int a = 0; a < AHEAD; a++) { ks[a] = kc[(j + a * warps()) * 32]; vs[a] = vc[(j + a * warps()) * 32]; }
                 UNROLL for (int a = 0; a < AHEAD; a++) {
+                    const int at = min(j + a * warps(), count - 1) * 32;
+                    ks[a] = kc[at];
+                    vs[a] = vc[at];
+                }
+                UNROLL for (int a = 0; a < AHEAD; a++) {
+                    if (j + a * warps() >= count) break;
                     const float4 k = half4(ks[a]), v = half4(vs[a]);
                     float s[QUERIES];
                     UNROLL for (int t = 0; t < QUERIES; t++) s[t] = q[t].x * k.x + q[t].y * k.y + q[t].z * k.z + q[t].w * k.w;
-                    // Adds up 8 scores at once: with every step, a lane keeps half of them and sends the other half away.
-                    UNROLL for (int half = 4; half; half /= 2) {
-                        const bool upper = l & half * 4;
-                        UNROLL for (int t = 0; t < half; t++)
-                            s[t] = (upper ? s[t + half] : s[t]) + __shfl_xor_sync(~0u, upper ? s[t] : s[t + half], half * 4);
-                    }
-                    const float score = sum_lanes(s[0], 4);
+                    const float score = sums_of_lanes<QUERIES>(s);
                     const bool real = from + j + a * warps() <= p.pos + first + own;
+                    if constexpr (QUERIES < 8) {
+                        const float now = real ? fmaxf(top, score) : top;
+                        const float keep = expf(top - now), e = real ? expf(score - now) : 0;
+                        top = now;
+                        sum = sum * keep + e;
+                        UNROLL for (int t = 0; t < QUERIES; t++) {
+                            const float f = __shfl_sync(~0u, keep, t * LANES), g = __shfl_sync(~0u, e, t * LANES);
+                            const float4 x = acc[t];
+                            acc[t] = {x.x * f + g * v.x, x.y * f + g * v.y, x.z * f + g * v.z, x.w * f + g * v.w};
+                        }
+                        continue;
+                    }
                     if (__any_sync(~0u, real && score > top + 40)) {
                         const float now = real ? fmaxf(top, score) : top, keep = expf(top - now);
                         top = now;
                         sum *= keep;
                         UNROLL for (int t = 0; t < QUERIES; t++) {
-                            const float f = __shfl_sync(~0u, keep, t * 4);
+                            const float f = __shfl_sync(~0u, keep, t * LANES);
                             acc[t] = {acc[t].x * f, acc[t].y * f, acc[t].z * f, acc[t].w * f};
                         }
                     }
                     const float e = real ? expf(score - top) : 0;
                     sum += e;
                     UNROLL for (int t = 0; t < QUERIES; t++) {
-                        const float f = __shfl_sync(~0u, e, t * 4);
+                        const float f = __shfl_sync(~0u, e, t * LANES);
                         acc[t] = {acc[t].x + f * v.x, acc[t].y + f * v.y, acc[t].z + f * v.z, acc[t].w + f * v.w};
                     }
                 }
@@ -770,7 +737,7 @@ FN void attention_many(const Op &op, const Pass &p, float *shared) {
         UNROLL for (int t = 0; t < QUERIES; t++) {
             __syncthreads();
             part[threadIdx.x] = acc[t];
-            if (l == t * 4) stat[warp()] = {top, sum};
+            if (l == t * LANES) stat[warp()] = {top, sum};
             __syncthreads();
             if (warp() == t && first + t < p.tokens) {
                 float most = -1e30f, all = 0;
@@ -1315,7 +1282,7 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
         case GDP: if constexpr (NT == CHUNK) gdp_many(op, p); else gdp<NT>(op, p); break;
         case GATE: gate(op, tokens); break;
         case KV_STORE: kv_store(op, p); break;
-        case ATTENTION: if constexpr (NT == CHUNK) attention_many(op, p, shared); else attention(op, p, shared); break;
+        case ATTENTION: attention<NT == CHUNK ? 8 : NT == 1 ? 1 : 2>(op, p, shared); break;
         case KEEP: keep(op, tokens); break;
         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
         case SHOW: if constexpr (NT == CHUNK) if (p.notes) show(op, p, shared); break;
