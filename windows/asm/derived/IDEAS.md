@@ -71,3 +71,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D028](experiments/D028-active-norm.md) merge · 0.285%, 5/5. Move the work check before loading per-token parameters. The predicted gain was close to the two medians, and all ten pairs favored the new placement. The active blocks still normalize identically and every inactive block participates in the same grid wait.
 
 - [D029](experiments/D029-norm-parameters.md) merge · -0.060%, 2/5. The shorter parameter-selection code won two pairs and lost three at effectively equal speed. Keep it only as a simplification. Loading the same parameters through fewer branch paths did not repeat D028's benefit from eliminating unused traffic.
+
+- [D030](experiments/D030-vector-replay.md) reject · -0.096%, 2/5. Reducing the number of copy jobs did not save measurable time across the whole pass. The 34 retention operations share their intervals with gating, and both versions move the same bytes. Keep the simpler original scalar copies.
