@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 F18. [053](experiments/053-third-epoch.md) −1.84%, 0/5. +1.51 to +1.75% on 48 varied prompts, matching the +1.65% forecast. No extra memory. Keep seven_all deployed.
+
 - ⬜ F18. Compare the 10,500-step trainer champion against deployed weights. The new model gained on both seeds with no extra memory.
 
 - 🔴 A36. [052](experiments/052-whole-jobs.md) +0.13%, 5/5. No clear effect on separate varied questions. The broader evenly divided condition was slower.
