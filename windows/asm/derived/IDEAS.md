@@ -57,3 +57,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D023](experiments/D023-tile-spacing.md) merge · 0.115%, 5/5. Aligning the warps at row strip entry restored the prefill performance lost by deleting all waits. The simpler version won five pairs but did not clear the speed noise threshold. It demonstrates that the first wait matters much more than checking frequently inside the strip.
 
 - [D024](experiments/D024-down-strides.md) merge · 0.146%, 4/5. The more direct addressing recovered some prefill throughput, but the score change was below the speed threshold. Keep the shorter shape-specific implementation. Other shapes require the original path.
+
+- [D025](experiments/D025-dense-widths.md) merge · 0.170%, 4/5. The fixed widths removed enough code to qualify as a simplification, but the aggregate speed effect is below noise. The wide kernel now spills significantly more. The next target is reducing that pressure without giving up the fixed divisors.
