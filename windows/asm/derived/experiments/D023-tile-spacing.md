@@ -11,3 +11,9 @@ If fewer stalls save 2% over 70% of prefill, expect +1.42% prefill and +0.35% sc
 **Reject** at bcc4f58be. Paired score 0.050%, 3/5 wins. Decode 310.853, prefill 2266.917, 2.865869 GB. Score 6.949243. KL 8.2470e-8, top-1 1, gap 0. Matched 240+128 tokens. Dedicated 2874216448, shared 81788928 bytes, 7999 MiB free. All pairs remain in [the ledger](ledger.jsonl).
 
 At 256 tiles the development profile fell from 254.59 to 252.52 M cycles. The NVFP4 down and MXFP8 up groups each fell about 1.2%, while the NVFP4 up group stayed flat. Remove just the optional locality barriers from the tensor loops. The lanes share no intermediate state here, the input is read-only and each warp owns disjoint rows. Keep all unrelated waits. Predict another 0.8% prefill from avoiding the startup and recurring barriers, about +1.15% total prefill and +0.29% score. Earlier Windows 005 suggests long matrices might regress if warps drift.
+
+## Attempt 2 and prediction for attempt 3
+
+**Reject** at 09668a218. Paired score -3.591%, 0/5 wins. Decode 310.855, prefill 1945.950, 2.865799 GB. Score 6.689116. KL 8.2470e-8, top-1 1, gap 0. Matched 240+128 tokens. Dedicated 2874216448, shared 81788928 bytes, 7999 MiB free. All pairs remain in [the ledger](ledger.jsonl).
+
+The unpaced version lost all pairs. In the development profile a large NVFP4 up projection cost 2.19 M cycles instead of 1.38 M. The corresponding down projection rose much less, from 1.63 M to 1.67 M. Restore 256-tile pacing on turned down matrices. In ordinary row matrices the widest operation is 3,072 columns or 192 tiles. Version one therefore waited exactly once at b=0 for each strip. Move that barrier to the strip entrance, where the participants are the same, removing all tests in the inner row loop. Two fewer instructions out of about 300 on 50% of prefill could add 0.33% to the 0.34% previously measured. Predict +0.67% prefill, +0.17% score, flat decode and memory.
