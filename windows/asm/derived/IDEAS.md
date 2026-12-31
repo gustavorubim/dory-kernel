@@ -61,3 +61,7 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D025](experiments/D025-dense-widths.md) merge · 0.170%, 4/5. The fixed widths removed enough code to qualify as a simplification, but the aggregate speed effect is below noise. The wide kernel now spills significantly more. The next target is reducing that pressure without giving up the fixed divisors.
 
 - [D026](experiments/D026-shared-spills.md) reject · -0.080%, 2/5. Shared spills trade space with cached inputs. The eight-row variant cost throughput and the four-row head variant did not show a gain. Leave the default allocation in both.
+
+- [Packing study](experiments/packing.md) · 82.89 MB of lossless dense-scale reduction per K=2 sweep. Measure the real decoder before building a loader path. The independent CUDA transfer in win-asm/port-055 reached +4.58% against 055.
+- Revisit small operations by measuring the cost of the shared grid wait path. Keep one final acquire on successful handoff. Separate repeated polling from dependent computation. Verify register budgets.
+- Direct tensor-core replacement of the wide verifier changes the summation order. A useful design must preserve 055's outputs. Repricing speculation and training or copying new drafters require separate host work. Use development inputs only.
