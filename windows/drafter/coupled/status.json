@@ -1,6 +1,6 @@
 {
   "version": "windows-seven-v2-p041",
-  "completed": 12,
+  "completed": 13,
   "decisions": [
     "prefix65",
     "soft75",
@@ -13,16 +13,17 @@
     "real_only_once",
     "prefix50",
     "tv50",
-    "state_hint"
+    "state_hint",
+    "longer7"
   ],
-  "trainer": "deployed",
+  "trainer": "longer7",
   "config": {
     "sets": "old,big0,big1,real0,real1",
     "ahead": 7,
     "init": "all512",
     "options": {
       "layers": 2,
-      "steps": 4000,
+      "steps": 7000,
       "rate": 0.0005,
       "every": 500
     }
