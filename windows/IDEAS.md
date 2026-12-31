@@ -7,7 +7,7 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 ## Windows CUDA and ASM · 31 December 2026
 
 - 🔴 A41. [058](experiments/058-wide-tensor.md) tried the tensor cores for passes over five to eight tokens. Stopped before the judge: waiting for weights takes 86 to 94% of a wide pass, so faster arithmetic can save at most 0.4 ms of a pass that is used 18% of the time.
-- ⬜ A42. Unpack weights two at a time as exact 16-bit pairs, as D010, D013, D015 to D018 and D028 do. On `win/059-paired-unpack`, waiting for the judge. Expected +1.8% score.
+- 🔴 A42. [059](experiments/059-paired-unpack.md) unpacks weights two at a time as exact 16-bit pairs, as D010, D013, D015 to D018 and D028 do. +2.0%, 5/5, below the bar of +3.2%. It brings the C++ engine within 0.2% of the assembly one, so the next branch that clears the bar should start from it.
 - ⬜ A43. Kernels for five, six and seven tokens. In simulation +0.4 to +0.8%. A better rule for when to guess further has at most +12% to gain, but a learned estimate made it 0.4 to 1.0% slower.
 - ⬜ F19. A drafter that guesses better may cost more. A capacity study on `win/drafter-capacity` compares cheaper attention, more text and 2 to 5 times as many numbers. It must win in both the C++ and the assembly engine.
 - 🟢 A40. [057](experiments/057-stream-weights.md) combined the D003 weight streaming policy and D005 aligned input loads in CUDA. The official Windows judge measured +4.07% across five wins. Decode rose 2.11% and prefill 7.87% with `seven_all`.
