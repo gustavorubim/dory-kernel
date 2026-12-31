@@ -8,6 +8,16 @@ The clean 055 control against itself should give a ratio near 1, all gates green
 
 Start with an independently linked MASM and PTX executable. The first GPU test will exercise real packed model formats, including signed zeros and subnormals. Check all 16 NVFP4 codes, 256 MXFP8 byte patterns and 65,536 BF16 patterns. Expect 65,808 × 4 = 263,232 output bytes. This tests the ABI, rounding and transfer path. It predicts no model speedup.
 
+## A1 result
+
+The native smoke test returned 263,232 bytes. All 65,808 bit patterns agreed including signed zeros, BF16 payloads and both E4M3 NaN encodings. This is a wire and format check only. It does not exercise block scales or model inference.
+
+The first link pulled in a compiled CUDA 13 loader with an unresolved _fltused symbol. Building a plain import library from the driver's exports removes that loader. The executable now imports only KERNEL32.dll and nvcuda.dll. The PTX assembler reported ten registers, zero stack and zero spills for decode_codes.
+
+## A2 prediction
+
+Read the two original shards in MASM, validate offsets and perform model-side transformations. Test the 131,072-row output head against exhaustive CPU evaluation, with identical scores in the accepted four-accumulator order, then verify the error bound. There are 131,072 × 96 = 12,582,912 scale blocks. The bound needs 21 bytes per block and a 4-byte radius per row, 264,765,440 bytes in all, versus 415,236,096 bytes of exact weights and scales. Keep the authoritative rows mapped. Check a forced shortlist overflow, a missed threshold and a tie independently.
+
 ## Later checkpoints
 
 Compare exact layer and policy outputs before timing. The estimated speed effect of changing the language alone is unknown. The target baseline for comparison is 297.97 decode, 2005.88 prompt tokens/s and 2.868 GB counted memory. The profile measured 9.153 ms for four rows and 12.128 ms for five. Leave instruction scheduling studies until qualification.
