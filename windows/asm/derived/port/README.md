@@ -27,3 +27,17 @@ The linked SASS had all 174 bypass sites. In the prompt body, 64 new LD.E.128 lo
 ## Second transfer prediction before coding
 
 Keep the same D003 patch. Test a pure C++ expression for D005, declaring the existing 16-byte Halves record aligned with alignas(16) at its existing location. If necessary use a single uint4 field and typed access to preserve four words. Allow CUDA to place the load freely and inspect whether it emitted a single instruction before any timing. Restoring half of the missing prompt gain would give 1.02694 × (1.01762 + (1.0818 − 1.01762) / 2)^0.25 = 1.0395 versus 055. Same inputs, acceptance checks and frozen opponent. No impact on official records.
+
+## P002 measurement and recommendation
+
+Measured at 5da29a7. [Five paired ratios](result-P002.json) of 1.04554, 1.04582, 1.04400, 1.04737 and 1.05002 gave a median of 1.045818. Score 6.76806. Prefer [the aligned CUDA patch](D003-aligned.patch) for the next Windows judge trial. Run it through its own worktree and judge before any Windows merge.
+
+| Median | 055 | Aligned port |
+|---|---:|---:|
+| Decode tokens/s | 298.130 | 306.309 |
+| Prefill tokens/s | 2005.921 | 2166.515 |
+| Counted GB | 2.867966 | 2.867970 |
+
+All 44,040,192 raw scores and 240+128 greedy tokens matched, with top-1 100%, KL 8.247e-8 and zero token gap. Free memory stayed at or above 8,008 MiB. The compiler produced the same 174 bypass sites and 64 additional wide reads, with 3 local stores and 5 local loads in the prompt body. Prefill improved 8.01%. The earlier patch manually forced the same width but restricted scheduling and only gained 1.76% in prefill. Instruction counts alone failed to predict the size of that gap.
+
+For reproduction, use the port-055 worktree, the configured local 055 lab and the cached Python interpreter. Run `python -B derived/port/study.py P002 --inspect` from windows/asm to build a scratch copy, check resources and inspect the compiled loads without using the GPU. The original one-time timed run used the same command without --inspect. Existing records cannot be overwritten. The patch paths are relative to windows and target exactly 1022f21. None of the model, host, official ledger or primary Windows sources was changed.
