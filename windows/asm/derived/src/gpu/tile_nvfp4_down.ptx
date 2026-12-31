@@ -94,13 +94,6 @@ $L__BB0_2:
 	mov.f32 	%f481, 0f00000000;
 
 $L__BB0_4:
-	and.b32  	%r83, %r792, 252;
-	setp.ne.s32 	%p11, %r83, 0;
-	@%p11 bra 	$L__BB0_6;
-
-	bar.sync 	0;
-
-$L__BB0_6:
 	mov.u32 	%r789, %tid.x;
 	add.s32 	%r788, %r791, %r786;
 	setp.ge.s32 	%p12, %r788, %r4;
