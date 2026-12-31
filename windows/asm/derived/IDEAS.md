@@ -17,3 +17,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D004](experiments/D004-scale-index.md) merge · 0.290%, 4/5. A simpler scale address survived, but the speed effect did not repeat. The reverse-order median was +0.032% with 3/5 wins. This is a simplification only.
 
 - [D005](experiments/D005-load-halves.md) merge · 1.996%, 5/5. The tensor helpers now issue half as many input loads. This improved prefill by 8.18% and paired score by 2.00% with five wins. Prefill improved more than the predicted 3.1%, even though the same bytes crossed the memory interface. The instruction count alone understates the effect of the load issue rate and register scheduling.
+
+- [D006](experiments/D006-tile-cache.md) reject · -5.357%, 0/5. The cache hint that helps decode is harmful during prefill. The tile helpers issue narrow reads that share cache sectors across lanes and nearby work. The observed regression argues for keeping these lines cacheable. No cache-hit counter was measured.
