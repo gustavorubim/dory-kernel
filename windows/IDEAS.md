@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A37. Revisit 042 using one CUDA integer OR reduction to build the live row mask without hand-extracting ballot bits.
+
 - 🔴 F18. [053](experiments/053-third-epoch.md) −1.84%, 0/5. +1.51 to +1.75% on 48 varied prompts, matching the +1.65% forecast. No extra memory. Keep seven_all deployed.
 
 - ⬜ F18. Compare the 10,500-step trainer champion against deployed weights. The new model gained on both seeds with no extra memory.
