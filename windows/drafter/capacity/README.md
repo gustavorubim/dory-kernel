@@ -10,7 +10,7 @@ The plan changed at 16:09, before any of these runs started: averaging finished 
 
 | Run | Change | Prediction |
 |---|---|---|
-| `more_text` | Today's shape, 10,000 steps at seven guesses from `soup_top`, on 7,803 new questions by real people as well (42% more text) | +3 to +4% tokens per second over today's drafter, most of it on real people's questions. `soup_top` alone gives +2.0% |
+| `more_text` | Today's shape, 10,000 steps at seven guesses from `soup_top`, on 7,803 new questions by real people as well (36% more text) | +3 to +4% tokens per second over today's drafter, most of it on real people's questions. `soup_top` alone gives +2.0% |
 | `deep4` | The same with four layers. The two new ones start as doing nothing | +1.5% words over `more_text`, but the layers cost 0.15 ms, which is 1.5% of a pass: no gain in speed |
 | `size_1x` | 31 million numbers, 4,000 steps from nothing on all text | The base of the ladder |
 | `size_2x` | 72 million: 1,024 wide, 2 layers | +1.5% words. It needs +5.3% to pay for itself |
@@ -55,3 +55,15 @@ Networks that were tuned from the same start usually lie in one valley, and the 
 | 15% and 35% beyond the average of 6, away from the start ([ExPO](https://arxiv.org/abs/2404.16792)) | 265.2, 265.1 | +2.0% | 2.668, 2.667 |
 
 The average of 6 gains 0.5% over the mean of its six parts (+1.50%), and the average of the four longest 0.3% over theirs (+1.37%). Which parts matters little, and going further than the average brings nothing. I chose the mix on the same texts that score it, so expect a little less than +2.03% elsewhere. On 48 other questions both engines wrote the same texts as before with 1.4% (invented) and 2.0% (real people) more words per pass.
+
+## More text
+
+`more_text` keeps today's shape and starts from the average of six. It reads 9.6 million tokens instead of 7.1, for 10,000 steps or 22 minutes. The new part is Dory's answers to 7,803 questions by real people that no earlier network saw.
+
+| Tokens per second, estimated | All | Dory's old questions | Invented | Real people |
+|---|---:|---:|---:|---:|
+| Deployed: `seven_all` | 260.0 | 274.8 | 269.9 | 235.3 |
+| `soup_top`, its start | 265.3 (+2.0%) | 281.1 | 275.5 | 239.3 |
+| **`more_text`** | **269.5 (+3.7%)** | 284.5 | 280.2 | 243.8 |
+
+I had predicted +3 to +4%, and most of it on real people's questions. The first part is right. The second is not: the gain is 3.5, 3.8 and 3.6%, the same for all three kinds. More text by real people also helped where the questions are invented.
