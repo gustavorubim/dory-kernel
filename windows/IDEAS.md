@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A31. [047](experiments/047-dense-widths.md) +0.76% paired, 5/5 wins and zero changed logits. The two known dense widths avoid division but add a constraint on future models. Explore a simpler common implementation of piece assignment.
+
 - ⬜ A31. [046](experiments/046-piece-quotient.md) made division cheaper. In the dense loop, only 256 and 3072 input columns occur. Test using those dimensions directly.
 
 - 🔴 A30. [046](experiments/046-piece-quotient.md) +0.57%, 5/5 with no material memory cost. Keep the bounded exact division on its branch for review.
