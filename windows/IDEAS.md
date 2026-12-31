@@ -6,6 +6,14 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+**041–050 review, 04:43 Eastern.** The [chart](experiments/chart.html) shows three accepted changes and seven rejected. Best official score 6.460 on e82293f. The separate checkpoint gave 298.41 tok/s on speed and 205.40 tok/s on holdout, up from 201.90 on 037. Holdout prefill was 1959.29 tok/s at 2.873 GB compared with 1799.43 tok/s and 5.127 GB for the reference at 65.76 decode tok/s.
+
+1. The first few guesses now cost about 0.17 ms. Specializing the scratch and computation to the surviving row let the benefit of 040 reach 041.
+2. The best trainer candidate after 19 decisions gained 0.99% in simulation but lost 3.10% on the official workload. Keep the trainer and engine leaders separate. The higher copy-confidence threshold on 043 also varied considerably by workload.
+3. Changes to integer arithmetic in the matrix loop can improve both simplicity and speed. Partial sums and narrow weight offsets met both goals. A future layout should avoid adding host assumptions like 047 unless it gives a larger benefit.
+
+Continue alternating trainer and inference. Next investigate the adapter inputs and output projection costs. Keep comparing logits and checking long-context memory.
+
 - 🟢 A34. [050](experiments/050-weight-offsets.md) +0.38%, 5/5. Using narrow indices and typed loads cut two lines and 16 bytes of wide stack. Matched 16.8 million logits.
 
 - ⬜ A34. Apply the bounded offsets from 029 to verification weights. Preserve 64-bit pointers and narrow only element indices inside individual matrices.
