@@ -755,7 +755,7 @@ struct Engine {
         for (int at = 0, T; at < int(prompt.size()); at += T) {
             const int left = int(prompt.size()) - at;
             T = std::min<int>(CHUNK, left);
-            if (left > T && left - T <= FEW) T -= FEW;      // taking notes needs more than a few tokens
+            if (left > T && left - T <= T / 2) T -= T / 4;  // avoid a short final pass and leave enough tokens for notes
             Pass p = prepare(&prompt[at], T);
             if (T > FEW) {
                 p.notes = T - (left == T);
