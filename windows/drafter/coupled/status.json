@@ -1,6 +1,6 @@
 {
   "version": "windows-seven-v2-p051",
-  "completed": 22,
+  "completed": 23,
   "decisions": [
     "prefix65",
     "soft75",
@@ -23,7 +23,8 @@
     "hard_labels",
     "high_drop",
     "pass_starts",
-    "third_epoch"
+    "third_epoch",
+    "mild_input"
   ],
   "trainer": "third_epoch",
   "config": {
