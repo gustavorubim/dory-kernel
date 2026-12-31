@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ F17. Test the [trainer winner](drafter/coupled/status.json) longer7 on 041. Same shape and weights format, 7,000 fine-tuning steps instead of 4,000. Estimated +0.99% on selection.
+
 - 🔴 F15. [043](experiments/043-copy-tail.md) −0.10% official, 1/5. Discounting short copy tails gained 1.44–1.81% on varied and 3.14–4.22% at full context with no memory change. Keep as a separate result.
 
 - 🔴 A28. [042](experiments/042-row-mask.md) +0.26% in 4/5 rounds, two extra lines. The single ballot reduced stack in the wide verifier. Investigate the larger cost of reading and multiplying weights across the entire projection.
