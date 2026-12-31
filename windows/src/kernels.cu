@@ -613,13 +613,24 @@ FN void attention(const Op &op, const Pass &p, float *shared) {
         for (int from = 0; from < n; from += PAST) {
             const ushort4 *block = (const ushort4 *)p.past[from / PAST] + head / (QHEADS / KVHEADS) * PAST * 32 + lane();
             const ushort4 *kc = block + op.keys / 8, *vc = block + op.values / 8;
-            for (int j = warp(); j < PAST && from + j < n; j += warps()) {
-                const float4 k = half4(kc + j * 32), v = half4(vc + j * 32);
-                const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
-                const float keep = expf(top - new_top), e = expf(score - new_top);
-                sum = sum * keep + e;
-                acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
-                top = new_top;
+            constexpr int AHEAD = 4;
+            const int count = min(n - from, PAST);
+            for (int j = warp(); j < count; j += warps() * AHEAD) {
+                ushort4 keys[AHEAD], values[AHEAD];
+                UNROLL for (int a = 0; a < AHEAD; a++) {
+                    const int at = min(j + a * warps(), count - 1) * 32;
+                    keys[a] = kc[at];
+                    values[a] = vc[at];
+                }
+                UNROLL for (int a = 0; a < AHEAD; a++) {
+                    if (j + a * warps() >= count) break;
+                    const float4 k = half4(&keys[a]), v = half4(&values[a]);
+                    const float score = sum_lanes(q.x * k.x + q.y * k.y + q.z * k.z + q.w * k.w), new_top = fmaxf(top, score);
+                    const float keep = expf(top - new_top), e = expf(score - new_top);
+                    sum = sum * keep + e;
+                    acc = {acc.x * keep + e * v.x, acc.y * keep + e * v.y, acc.z * keep + e * v.z, acc.w * keep + e * v.w};
+                    top = new_top;
+                }
             }
         }
         __syncthreads();
