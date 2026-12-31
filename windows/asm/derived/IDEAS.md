@@ -53,3 +53,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D021](experiments/D021-fold-tile-scale.md) merge · 0.078%, 5/5. All pairs were marginally positive, but the median lay below noise. Reuse the exponent adjustment as a simplification. This reduces repeated operations while retaining the same scale range.
 
 - [D022](experiments/D022-dense-scale.md) merge · -0.003%, 2/5. Merging the two scale multipliers gave an essentially flat paired score. It shortens the live calculation without discarding any subnormal scales. Do not claim a decode gain.
+
+- [D023](experiments/D023-tile-spacing.md) merge · 0.115%, 5/5. Aligning the warps at row strip entry restored the prefill performance lost by deleting all waits. The simpler version won five pairs but did not clear the speed noise threshold. It demonstrates that the first wait matters much more than checking frequently inside the strip.
