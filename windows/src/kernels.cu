@@ -163,6 +163,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
         if (begins && (job + 1) * across <= to) store(job, mine);
         else if (speaks) UNROLL for (int h = 0; h < HALVES; h++) unfinished(warp(), begins, h) = mine[h];
     }
+    if (across == 1) return; // each warp owns complete jobs, with no shared reads or writes
     __syncthreads();
     // The second warp of a shared job adds up.
     const int job = from / across;
