@@ -102,10 +102,12 @@ FN int first_job(const Part &p, int jobs, int core) { return int(fminf(jobs, fma
 // bytes. Every warp of a core takes the same number of consecutive pieces. Whole jobs would not do: there are only a few
 // more or fewer than there are warps, and then most warps have nothing to do in the last round.
 // If several warps share a job, they leave their sums in shared memory and one of them adds up, always in the same order.
-template <typename F, int NT, int R> FN void matrix(const Op &op, int tokens, float *shared) {
+template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *shared) {
+    constexpr int NT = PASS == CHUNK ? 4 : PASS, R = PASS == 8 ? 8 : 4;  // decode always fits in one token group
     enum { WARPS = threads<NT> / 32, HALVES = (R * NT + 31) / 32, SUMS = R * NT / HALVES, EACH = 32 / SUMS, APART = SUMS / R };      // known to the compiler, or else it has to do real divisions
-    const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / R, all = groups * ((tokens + NT - 1) / NT);
-    const Part part = tokens <= FEW ? op.part : Part{};
+    const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / R;
+    const int all = PASS == CHUNK ? groups * ((tokens + NT - 1) / NT) : groups;
+    const Part part = PASS == CHUNK ? Part{} : op.part;
     const int top = first_job(part, all, blockIdx.x), pieces = (first_job(part, all, blockIdx.x + 1) - top) * across;
     if (!pieces) return;
     auto start = [&](int w) { return pieces < WARPS ? min(w, pieces) : pieces * w / WARPS; };
@@ -115,12 +117,14 @@ template <typename F, int NT, int R> FN void matrix(const Op &op, int tokens, fl
     const int r = lane() / EACH % R, t = lane() / EACH / R;
     const bool speaks = lane() % EACH == 0;     // the others have the same sum
     auto unfinished = [&](int w, int job, int h) -> float & { return shared[((w * 2 + (start(w) < job * across)) * HALVES + h) * SUMS + lane() / EACH]; };
+    auto first_row = [&](int job) { return (PASS == CHUNK ? (top + job) % groups : top + job) * R; };
+    auto first_token = [&](int job) { return PASS == CHUNK ? (top + job) / groups * NT : 0; };
     auto store = [&](int job, const float *sums) {
-        const int row = (top + job) % groups * R + r;
+        const int row = first_row(job) + r;
         uint32_t rows = 0;
         UNROLL for (int h = 0; h < HALVES; h++) {
             float o = sums[h];
-            const int token = (top + job) / groups * NT + t + h * APART;
+            const int token = first_token(job) + t + h * APART;
             const bool real = speaks && token < tokens;
             if (real) o = finish(op, o * (F::POST * op.scale), row, token * op.out_stride + row);
             if (op.live) {
@@ -135,37 +139,26 @@ template <typename F, int NT, int R> FN void matrix(const Op &op, int tokens, fl
     UNROLL for (int t = 0; t < NT; t++)
         UNROLL for (int r = 0; r < R; r++) acc[t][r] = 0;
     for (int n = from; n < to; n++) {
-        const int job = n / across, row = (top + job) % groups * R, i = min(n % across * 32 + lane(), reads - 1);
-        const float *x = op.in + size_t((top + job) / groups * NT) * op.in_stride;
-        const float pre = n % across * 32 + lane() < reads ? F::PRE : 0;
+        const int job = n / across, row = first_row(job);
+        const int read = (n - job * across) * 32 + lane(), i = min(read, reads - 1);
+        const float *x = op.in + size_t(first_token(job)) * op.in_stride;
+        const float pre = read < reads ? F::PRE : 0;
+        constexpr int STEP = NT > 4 ? 4 : F::N;  // limit live inputs to four per token on wide passes
         F piece[R];
-        if constexpr (NT > 4) {         // so many inputs don't fit in the registers at once
-            float size[R];
-            UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, size_t(row + r) * reads + i);
-            UNROLL for (int r = 0; r < R; r++) size[r] = piece[r].scale * pre;
-            UNROLL for (int g = 0; g < F::N; g += 4) {
-                float in[NT][4];
-                UNROLL for (int t = 0; t < NT; t++) *(float4 *)in[t] = *(const float4 *)(x + t * op.in_stride + i * F::N + g);
-                UNROLL for (int r = 0; r < R; r++)
-                    UNROLL for (int j = 0; j < 4; j++) {
-                        const float exact = piece[r].weight(g + j) * size[r];
-                        UNROLL for (int t = 0; t < NT; t++) acc[t][r] += exact * in[t][j];
-                    }
-            }
-        } else {
-            float in[NT][F::N];
-            UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, size_t(row + r) * reads + i);
+        UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, size_t(row + r) * reads + i);
+        UNROLL for (int g = 0; g < F::N; g += STEP) {
+            float in[NT][STEP];
             UNROLL for (int t = 0; t < NT; t++)
-                UNROLL for (int j = 0; j < F::N; j += 4) *(float4 *)&in[t][j] = *(const float4 *)(x + t * op.in_stride + i * F::N + j);
+                UNROLL for (int j = 0; j < STEP; j += 4) *(float4 *)&in[t][j] = *(const float4 *)(x + t * op.in_stride + i * F::N + g + j);
             UNROLL for (int r = 0; r < R; r++) {
-                const float size = piece[r].scale * pre;
-                UNROLL for (int j = 0; j < F::N; j++) {
-                    const float exact = piece[r].weight(j) * size;      // they have few digits
+                const float scale = piece[r].scale * pre;
+                UNROLL for (int j = 0; j < STEP; j++) {
+                    const float exact = piece[r].weight(g + j) * scale;
                     UNROLL for (int t = 0; t < NT; t++) acc[t][r] += exact * in[t][j];
                 }
             }
         }
-        if (n + 1 < to && (n + 1) % across) continue;
+        if (n + 1 < to && n + 1 < (job + 1) * across) continue;
         float mine[HALVES];
         UNROLL for (int h = 0; h < HALVES; h++) mine[h] = sums_of_lanes<SUMS>(acc[h * APART]);
         UNROLL for (int t = 0; t < NT; t++)
@@ -1268,9 +1261,9 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
                     else skip_zeros<Mxfp8, NT>(op, shared, n);
                     break;
                 }
-            if (op.format == NVFP4) matrix<Nvfp4, NT == CHUNK ? 4 : NT, NT == 8 ? 8 : 4>(op, tokens, shared);
-            else if (op.format == MXFP8) matrix<Mxfp8, NT == CHUNK ? 4 : NT, NT == 8 ? 8 : 4>(op, tokens, shared);
-            else matrix<Bf16, NT == CHUNK ? 4 : NT, NT == 8 ? 8 : 4>(op, tokens, shared);
+            if (op.format == NVFP4) matrix<Nvfp4, NT>(op, tokens, shared);
+            else if (op.format == MXFP8) matrix<Mxfp8, NT>(op, tokens, shared);
+            else matrix<Bf16, NT>(op, tokens, shared);
             break;
         case NORM: norm<threads<NT, CHOOSE>>(op, op.in + (op.scoring ? p.score_from * WIDTH : 0), tokens, shared); break;
         case ADD: share(tokens * WIDTH / 32, [&](int i) {
