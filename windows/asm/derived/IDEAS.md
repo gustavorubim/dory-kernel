@@ -47,3 +47,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D018](experiments/D018-sparse-fp8.md) merge · -0.006%, 2/5. The new sparse FP8 path is 378 lines shorter. This small fraction of decode provided no measurable speed improvement. Retain the simplification for the pinned model only. Other weights require repeating the scale checks before use.
 
 - [D019](experiments/D019-hoist-descriptors.md) reject · -2.181%, 0/5. Keeping every matrix pointer live made decode slower in all five pairs. The backend could overlap repeated descriptor reads with integer division in the incumbent. The larger register lifetime and different schedule cost more than those reads. Skip narrower variations until the instruction schedule changes substantially.
+
+- [D020](experiments/D020-readonly-stream.md) reject · -0.070%, 1/5. Marking the fixed streaming weights read-only gave no reliable improvement. One pair had a slower trial, but even the other four were near a tie. D003's no-allocation policy stays in place.
