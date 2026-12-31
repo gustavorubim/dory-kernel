@@ -16,7 +16,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parents[1]
-ROOT = HERE.parents[3]
+# The research worktrees share the primary checkout's model and frozen control.
+# When running the accepted export on main, windows/asm is already in that checkout.
+CHECKOUT = HERE.parents[1]
+ROOT = (CHECKOUT.parents[1] if CHECKOUT.parent.name == "worktrees"
+        and (CHECKOUT / ".git").is_file() else CHECKOUT)
 CONTROL = ROOT / "worktrees/win-asm-control"
 BUILD = HERE / "build"
 REV = "1022f2125dbb58931cb9a438278eeb9f5e541c6c"
