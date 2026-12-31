@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A36. [052](experiments/052-whole-jobs.md) +0.13%, 5/5. No clear effect on separate varied questions. The broader evenly divided condition was slower.
+
 - ⬜ A36. Adapter up projections fit one piece. Check whether these matrices can avoid the shared reduction and the associated two barriers.
 
 - 🟢 A35. [051](experiments/051-head-indices.md) −0.016%, 1/5. Accepted as a simplification. The head stack fell to 80 bytes but the body still sets the peak.
