@@ -1,0 +1,245 @@
+{
+  "version": "windows-seven-v2-p055",
+  "comparisons": [
+    {
+      "name": "prefix65",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.003322441243553853,
+      "original_verdict": "reject",
+      "gain": 0.0033342386525945233,
+      "control_tps": 260.3327328043109,
+      "tps": 261.20044749448647
+    },
+    {
+      "name": "soft75",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.000840928919916939,
+      "original_verdict": "reject",
+      "gain": 0.0008284651841048429,
+      "control_tps": 260.00550911794716,
+      "tps": 260.2209146299268
+    },
+    {
+      "name": "sharper",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.00046613051395572036,
+      "original_verdict": "reject",
+      "gain": 0.00046884779699918333,
+      "control_tps": 260.00550911794716,
+      "tps": 260.1274121281047
+    },
+    {
+      "name": "more_real1",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": -0.0017439093826174812,
+      "original_verdict": "reject",
+      "gain": -0.0017533039957986496,
+      "control_tps": 260.00550911794716,
+      "tps": 259.549640419881
+    },
+    {
+      "name": "tv20",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.0014063127642884865,
+      "original_verdict": "reject",
+      "gain": 0.0014140920372129884,
+      "control_tps": 260.3327328043109,
+      "tps": 260.7008316079731
+    },
+    {
+      "name": "long90",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": -0.0017284322699782084,
+      "original_verdict": "reject",
+      "gain": -0.0017256332968781374,
+      "control_tps": 260.00550911794716,
+      "tps": 259.55683495404145
+    },
+    {
+      "name": "hard75",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.00041705472633712937,
+      "original_verdict": "reject",
+      "gain": 0.0004157292145485769,
+      "control_tps": 260.00550911794716,
+      "tps": 260.11360100403107
+    },
+    {
+      "name": "cool_soft",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.000931703577063514,
+      "original_verdict": "reject",
+      "gain": 0.0009334514250507464,
+      "control_tps": 260.00550911794716,
+      "tps": 260.2482116309543
+    },
+    {
+      "name": "real_only_once",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.0010667599221952373,
+      "original_verdict": "reject",
+      "gain": 0.0010772997133010609,
+      "control_tps": 260.3327328043109,
+      "tps": 260.6128119188567
+    },
+    {
+      "name": "prefix50",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p037",
+      "original_gain": 0.0035506989445063253,
+      "original_verdict": "reject",
+      "gain": 0.003566867745929514,
+      "control_tps": 260.3327328043109,
+      "tps": 261.26090646262463
+    },
+    {
+      "name": "tv50",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p041",
+      "original_gain": 0.0027902624986215763,
+      "original_verdict": "reject",
+      "gain": 0.002786439170598065,
+      "control_tps": 260.3327328043109,
+      "tps": 261.0579411566196
+    },
+    {
+      "name": "state_hint",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p041",
+      "original_gain": 0.0001522340180566406,
+      "original_verdict": "reject",
+      "gain": 0.00014274136879666166,
+      "control_tps": 260.00550911794716,
+      "tps": 260.04262266021334
+    },
+    {
+      "name": "longer7",
+      "against": "deployed",
+      "original_version": "windows-seven-v2-p041",
+      "original_gain": 0.00987522917300554,
+      "original_verdict": "merge",
+      "gain": 0.009857443739770488,
+      "control_tps": 260.00550911794716,
+      "tps": 262.56849879610763
+    },
+    {
+      "name": "rate_quarter",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p041",
+      "original_gain": -0.005073247847689033,
+      "original_verdict": "reject",
+      "gain": -0.005069033295817538,
+      "control_tps": 262.56849879610763,
+      "tps": 261.2375303332774
+    },
+    {
+      "name": "prefix35",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p041",
+      "original_gain": 0.0013420446288501253,
+      "original_verdict": "reject",
+      "gain": 0.0013324039946807087,
+      "control_tps": 262.56849879610763,
+      "tps": 262.9183461127809
+    },
+    {
+      "name": "clean_input",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p041",
+      "original_gain": 0.0035863480244346935,
+      "original_verdict": "reject",
+      "gain": 0.0035867557949660345,
+      "control_tps": 262.664520984506,
+      "tps": 263.60662345203696
+    },
+    {
+      "name": "low_drop",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p041",
+      "original_gain": 0.0004674979499641463,
+      "original_verdict": "reject",
+      "gain": 0.0004691410493404824,
+      "control_tps": 262.56849879610763,
+      "tps": 262.6916804571566
+    },
+    {
+      "name": "tv80",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p048",
+      "original_gain": 0.003933800858555214,
+      "original_verdict": "reject",
+      "gain": 0.003929744866532747,
+      "control_tps": 262.664520984506,
+      "tps": 263.69664151431726
+    },
+    {
+      "name": "hard_labels",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p048",
+      "original_gain": -0.0020858037972993904,
+      "original_verdict": "reject",
+      "gain": -0.0020825180073985594,
+      "control_tps": 262.56849879610763,
+      "tps": 262.0216951691892
+    },
+    {
+      "name": "high_drop",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p050",
+      "original_gain": -0.001845285566256627,
+      "original_verdict": "reject",
+      "gain": -0.0018437416466865475,
+      "control_tps": 262.56849879610763,
+      "tps": 262.08439031976934
+    },
+    {
+      "name": "pass_starts",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p051",
+      "original_gain": -9.544531755778518e-05,
+      "original_verdict": "reject",
+      "gain": -9.349403434244508e-05,
+      "control_tps": 262.56849879610763,
+      "tps": 262.543950207864
+    },
+    {
+      "name": "third_epoch",
+      "against": "longer7",
+      "original_version": "windows-seven-v2-p051",
+      "original_gain": 0.006770904565496116,
+      "original_verdict": "merge",
+      "gain": 0.006803996152921488,
+      "control_tps": 262.664520984506,
+      "tps": 264.4516968501475
+    },
+    {
+      "name": "mild_input",
+      "against": "third_epoch",
+      "original_version": "windows-seven-v2-p051",
+      "original_gain": 0.0033148505865859823,
+      "original_verdict": "reject",
+      "gain": 0.003327056573456333,
+      "control_tps": 264.4516968501475,
+      "tps": 265.33138736540303
+    },
+    {
+      "name": "tv95",
+      "against": "third_epoch",
+      "original_version": "windows-seven-v2-p054",
+      "original_gain": -0.00047050265919634793,
+      "original_verdict": "reject",
+      "gain": -0.00048229643528030497,
+      "control_tps": 264.334572821397,
+      "tps": 264.20708519920385
+    }
+  ]
+}

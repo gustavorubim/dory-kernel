@@ -1,6 +1,6 @@
 {
-  "version": "windows-seven-v2-p054",
-  "completed": 24,
+  "version": "windows-seven-v2-p055",
+  "completed": 25,
   "decisions": [
     "prefix65",
     "soft75",
@@ -25,7 +25,8 @@
     "pass_starts",
     "third_epoch",
     "mild_input",
-    "tv95"
+    "tv95",
+    "rate750"
   ],
   "trainer": "third_epoch",
   "config": {

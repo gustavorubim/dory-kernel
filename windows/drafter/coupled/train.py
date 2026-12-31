@@ -17,7 +17,7 @@ P.A = ROOT / 'build/trainer-v2/arena'
 RUNS = P.A / 'runs'
 CONTROL = dict(sets="old,big0,big1,real0,real1", ahead=7, init="all512",
                options=dict(layers=2, steps=4000, rate=.0005, every=500))
-END = dt.datetime(2026, 12, 31, 15, tzinfo=dt.timezone.utc)
+END = dt.datetime(2026, 12, 31, 14, tzinfo=dt.timezone.utc)
 
 
 def train(name, config, seed, frozen=False, report=False):
