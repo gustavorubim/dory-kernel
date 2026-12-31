@@ -13,3 +13,23 @@ With roughly 180 matrices, 10 pieces and 65 saved cycles per piece the estimate 
 The 38,535,216 quotient cases all matched. Compared with D007, kernel slots fell by 88, 80 and 40 for one, four and eight rows. Eight-row local reads rose from 103 to 118 and writes from 72 to 78. Its stack grew from 264 to 296 bytes, costing an extra 2 MiB in the process.
 
 Store the same 48 exact reciprocal multipliers in a 196-byte device constant table including zero padding. Each warp uses a uniform d, so this removes the remaining general division at the price of a cached constant lookup. With 180 projections, 16 warps and 40 saved issue cycles per warp over 24.75M cycles, estimate +0.47% decode. Expect unchanged prefill, memory within 2 MiB and score +0.4%. Check the table for every d and assembled stack usage.
+
+## Result
+
+**REJECT** at ef3057962, attempt 2. The paired score changed by -0.338% with 2/5 wins. The one-batch speed threshold was 1.000%. Decision basis was insufficient evidence. The weighted score was 6.774552.
+
+| Median | Incumbent | Trial |
+|---|---:|---:|
+| Decode tokens/s | 306.986 | 306.116 |
+| Prefill tokens/s | 2181.009 | 2186.691 |
+| Counted GB | 2.867876 | 2.872148 |
+
+Paired ratios 0.996508, 1.004859, 0.989777, 0.996622, 1.000775. The change from the frozen D000 control score was 4.335%. Use the same-session comparison for the verdict.
+
+Quality gave mean KL 8.24700e-8, top-1 100.00% and token gap 0. Matched 240 greedy outputs and 128 more at full context. Across 12 samples the process reached 2880507904 dedicated bytes and 81788928 shared bytes, with at least 7974 MiB free. See [the ledger](ledger.jsonl).
+
+All 48 table entries passed the integer floor check. Each decode kernel shed another 48 instruction slots compared with the first attempt. The eight-row stack remained at 296 bytes and total counted memory grew by about 4 MB over the incumbent. The code preserves the exact integer result across the full range tested above.
+
+## Lesson
+
+Both ways to share the quotient reduced instructions but won only two pairs apiece. General division has low leverage here. Keeping a multiplier live also increased local memory traffic on the wide path. Retain the original division.
