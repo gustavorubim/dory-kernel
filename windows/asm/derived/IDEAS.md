@@ -11,3 +11,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D001](experiments/D001-global-loads.md) reject · -0.229%, 1/5. Resolving the address space did not reduce instruction count, spills or bytes requested. The change fell well short of the predicted 3.1%. Test how the cache treats the data next.
 
 - [D002](experiments/D002-stream-weights.md) reject · 2.748%, 5/5. Bypassing allocation on dense weights consistently helped, with 15/15 paired wins across the three variants. Scales added no clear benefit over attempt 2. All three are below 3.158%. Keep the rejected branches for the owner and investigate integer address costs separately.
+
+- [D003](experiments/D003-confirm-streaming.md) merge · 2.773%, 5/5. The fixed streaming policy won all five fresh pairs. Including its original comparison, this exact code won 10 of 10 at gains of 2.80% and 2.77%. Keeping the activation working set reusable is a better direction than generic address conversion alone.
