@@ -826,9 +826,9 @@ struct Engine {
         chosen.tokens = chosen.scored = 1;
         launch(on_gpu, ops.data(), ready, early, chosen, true, true);
         if (profile) add_times(previous.tokens, ready, early);
-        static constexpr float kPass[] = {1, 1.09f, 1.12f, 1.15f, 1.51f, 1.51f, 1.51f, 1.51f};
+        static constexpr float kPass[] = {1, 1.03f, 1.05f, 1.07f, 1.43f, 1.46f, 1.47f, 1.49f};
         static_assert(std::size(kPass) == GUESSES + 1);
-        static constexpr float kPerPass = 1.4f;
+        static constexpr float kPerPass = 3.0f;
         int words[GUESSES];
         float sure[GUESSES];
         int count = 3;
