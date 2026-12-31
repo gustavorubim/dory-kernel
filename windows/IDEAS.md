@@ -4,6 +4,11 @@
 
 Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
+## Windows CUDA and ASM · 31 December 2026
+
+- 🟢 A40. [057](experiments/057-stream-weights.md) combined the D003 weight streaming policy and D005 aligned input loads in CUDA. The official Windows judge measured +4.07% across five wins. Decode rose 2.11% and prefill 7.87% with `seven_all`.
+- The [ASM review](asm/derived/experiments/review-D030.md) compares D029 to fixed CUDA 055. Keep this comparison separate from CUDA 057's official result. The [coupled trainer](drafter/coupled/README.md) retains profile 055 until a new profile is measured.
+
 ## Windows overnight inference climb · 30–31 December
 
 **31 December closeout.** See the [final review](experiments/review-20261231.md), [direct paired measurements](experiments/paired-20261231.json) and [25 trainer decisions](drafter/coupled/review-025.md). Use 055 (1022f21) with seven_all for the assembly comparison. It beat 037 in 15/15 fresh pairs at +1.66% median paired score with effectively flat memory. Frozen holdout 205.64 tok/s. First establish full parity, then profile the roughly 3 ms verification jump at five tokens.
