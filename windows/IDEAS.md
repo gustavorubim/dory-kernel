@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A34. Apply the bounded offsets from 029 to verification weights. Preserve 64-bit pointers and narrow only element indices inside individual matrices.
+
 - 🔴 A33. [049](experiments/049-replay-updates.md) +0.09%, 4/5. Decay alone was exact but flat. Cached update and gate prototypes showed state differences and were dropped.
 
 - ⬜ A33. Replay the exact recurrent updates produced during verification. The [048 timing](drafter/coupled/p048.json) shows replay time rising to .306 ms at seven accepted proposals. Save update factors in place of old inputs.
