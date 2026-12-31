@@ -1,0 +1,142 @@
+[
+  {
+    "name": "prefix65",
+    "track": "prefix",
+    "source": "Medusa, arXiv 2401.10774, ablation of geometric loss weights",
+    "why": "A wrong early proposal cancels the rest. At decay .65 the first three receive 76% of loss instead of 62%. If this recovers .015 tokens per pass, .015 / 2.605 gives +0.58%.",
+    "expect": "+0.58% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "position_decay": 0.65
+      }
+    }
+  },
+  {
+    "name": "soft75",
+    "track": "loss",
+    "source": "Hinton et al., Distilling the Knowledge in a Neural Network, arXiv 1503.02531",
+    "why": "Give the teacher distribution three quarters of cross entropy. If better ranking adds .020 accepted tokens per pass at fixed cost, the gain is .77%.",
+    "expect": "+0.77% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "mix": 0.75
+      }
+    }
+  },
+  {
+    "name": "sharper",
+    "track": "calibration",
+    "source": "Hinton et al., arXiv 1503.02531, teacher temperature ablation",
+    "why": "Use 1.5 times the teacher logits. Better top-one separation may add .018 words per pass with .1% more time in wide passes.",
+    "expect": "+0.59% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "sharp": 1.5
+      }
+    }
+  },
+  {
+    "name": "more_real1",
+    "track": "data",
+    "source": "SpecForge, arXiv 2603.18567, ablation of the mix of teacher-generated answers",
+    "why": "Repeat just the real1 training shard. A 2% gain on real questions at the cost of .2% on each other kind would net about .47%.",
+    "expect": "+0.47% estimated score with no extra inference memory",
+    "change": {
+      "sets": "old,big0,big1,real0,real1,real1"
+    }
+  },
+  {
+    "name": "tv20",
+    "track": "acceptance",
+    "source": "DSpark, arXiv 2607.05147, total variation term",
+    "why": "A 20% total variation term emphasizes overlap with teacher probabilities. A .018 longer accepted prefix gives .69% if verification width holds.",
+    "expect": "+0.69% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "tv": 0.2
+      }
+    }
+  },
+  {
+    "name": "long90",
+    "track": "prefix",
+    "source": "Medusa, arXiv 2401.10774, ablation of geometric loss weights",
+    "why": "Longer successful prefixes matter most when width eight is paid. Another .12 tokens in 18% of passes would buy .83%, before extra extension costs.",
+    "expect": "+0.83% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "position_decay": 0.9
+      }
+    }
+  },
+  {
+    "name": "hard75",
+    "track": "loss",
+    "source": "Hinton et al., arXiv 1503.02531, hard and soft target mixture",
+    "why": "The engine verifies greedy output. A 75% hard target might recover .014 tokens per pass with unchanged cost.",
+    "expect": "+0.54% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "mix": 0.25
+      }
+    }
+  },
+  {
+    "name": "cool_soft",
+    "track": "calibration",
+    "source": "Hinton et al., arXiv 1503.02531, teacher temperature ablation",
+    "why": "Multiply the teacher logits by .75 to preserve alternative answers. Fewer overconfident extensions could save .04 ms on a roughly 10 ms pass.",
+    "expect": "+0.4% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "sharp": 0.75
+      }
+    }
+  },
+  {
+    "name": "real_only_once",
+    "track": "data",
+    "source": "SpecForge, arXiv 2603.18567, ablation of training data proportions",
+    "why": "Use real1 as the only real training shard. Repeating more invented answers could gain 1% on two kinds but lose 1.5% on the third.",
+    "expect": "+0.17% estimated score with no extra inference memory",
+    "change": {
+      "sets": "old,big0,big1,real1"
+    }
+  },
+  {
+    "name": "prefix50",
+    "track": "prefix",
+    "source": "Medusa, arXiv 2401.10774, geometric loss weighting",
+    "why": "Halving weight at each step puts 88% in the first three. A gain of .03 tokens on short passes and a loss of .06 on long ones net .53%.",
+    "expect": "+0.53% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "position_decay": 0.5
+      }
+    }
+  },
+  {
+    "name": "tv50",
+    "track": "acceptance",
+    "source": "DSpark, arXiv 2607.05147, total variation term",
+    "why": "A half share of total variation may recover .03 tokens per pass, with .3% extra verification cost for more confident predictions.",
+    "expect": "+0.85% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "tv": 0.5
+      }
+    }
+  },
+  {
+    "name": "state_hint",
+    "track": "features",
+    "source": "EAGLE, arXiv 2401.15077, hidden feature prediction ablation",
+    "why": "Apply the existing future-state auxiliary loss at .1. A .10 longer accepted prefix on 18% of passes would give .69% at fixed width.",
+    "expect": "+0.69% estimated score with no extra inference memory",
+    "change": {
+      "options": {
+        "foresee": 0.1
+      }
+    }
+  }
+]

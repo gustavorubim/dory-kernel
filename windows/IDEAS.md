@@ -6,6 +6,14 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+**035–040 review, 21:49 Eastern.** Accepted [036](experiments/036-shared-attention.md) and [037](experiments/037-decode-index.md). Best official score 6.365. The [chart](experiments/chart.html) tracks all verdicts. In the checkpoint run 037 decoded at 292.86 tok/s on speed and 201.90 on holdout. Holdout prefill was 1942.30 tok/s and memory 2.873 GB. The reference on holdout gave 65.59, 1784.93 and 5.127 GB. These results are for reporting only.
+
+1. Shared KV reads saved the most at long context. One shared loop removed more code than adding a separate read-ahead path.
+2. Decode fits a single token group. Expressing that fact in the hottest matrix loop paid more than precomputing job boundaries.
+3. The dedicated drafter gained 0.85% with 16 more lines. Keep the branch and revisit the one-row scratch layout only after the [trainer series](drafter/coupled/README.md). The [profile](drafter/coupled/p037.json) puts the greatest cost at the transition from four to five verification rows.
+
+**Capacity check.** Three 3968 + 128 token sequences completed at 177.53, 189.06 and 201.78 decode tok/s. Prefill was 2095.73, 2102.86 and 2101.56 tok/s. Process peaks across 28 samples were 2876.31 MB dedicated and 81.79 MB shared. At least 7734 MiB of board memory remained free. Treat these as sampled peaks. A nonzero shared counter alone cannot establish paging.
+
 - 🔴 A7. [040](experiments/040-resume-drafter.md) +0.85% with 5/5 wins, +0.2 MB and 16 extra lines. Retain for a coupled follow-up with simpler one-row scratch. The first trainer calibration uses 037.
 
 - 🔴 A27. [039](experiments/039-job-bounds.md) precomputed exact matrix boundaries. +0.18%, 4/5, added a pointer and a table. Simpler reciprocal versions changed assignments at rounding boundaries.

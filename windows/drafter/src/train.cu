@@ -686,7 +686,11 @@ int main(int argc, char **argv) {
         return b;
     };
     float share[WORDS];                  // how much each word counts
-    for (int w = 0; w < WORDS; w++) share[w] = powf(0.8f, float(w));
+    const float position_decay = float(number("--position_decay", .8));
+    for (int w = 0; w < WORDS; w++) share[w] = powf(position_decay, float(w));
+    // Optional inference-policy evaluation. Each position predicts from its own earlier guesses.
+    bool rollout = false;
+    std::vector<int> token(N), next_token(N), eligible(N);
     auto fill = [&](Batch &b, const std::vector<Text> &from, size_t &next) {
         int n = 0;
         b.from.clear();
@@ -707,6 +711,11 @@ int main(int argc, char **argv) {
             const bool known_starts = elsewhere != 1 && t.id >= 0 && !starts[t.id].empty();
             for (int i = 0; i < take; i++) {
                 b.first[n + i] = n;
+                if (rollout) {
+                    token[n + i] = t.ids[i];
+                    next_token[n + i] = t.ids[i + 1];
+                    eligible[n + i] = i >= t.prompt - 1;
+                }
                 const float counts = !known_starts || starts[t.id][i] ? 1 : elsewhere;
                 for (int w = 0; w <= WORDS; w++) {
                     b.word[w][n + i] = i + 1 + w <= t.n ? row[t.ids[i + 1 + w]] : -1;
@@ -758,7 +767,7 @@ int main(int argc, char **argv) {
             if (i && !block) ahead(x.a, s[i - 1].n3, *step[i]);
             if (i && aux) ahead(x.a, s[i - 1].in[layers - 1].u, *F[i], true);
             if (block && i) { copy(x.a, s[0].a, wideN); ALL(add_row, wideN)(x.a, P.x + i * DIM); }
-            else ALL(look_up, wideN)(x.a, E.x, word[i]);
+            else ALL(look_up, wideN)(x.a, E.x, rollout && i ? guess + (i - 1) * N : word[i]);
             copy(x.z, x.a, wideN);
             if (block == 4) {
                 if (i == 0) ALL(add_row, wideN)(x.z, P.x);
@@ -938,6 +947,8 @@ int main(int argc, char **argv) {
     // The result that counts is the number of words per pass, on average over the two kinds of texts.
     auto test = [&](const std::vector<Text> *kinds, const char *dump, Result *results) {
         static Batch b = new_batch();
+        FILE *policy = rollout ? fopen((out + (kinds == held ? ".policy" : ".report")).c_str(), "wb") : nullptr;
+        if (rollout && (!policy || block || among)) exit(1);
         FILE *f = dump ? fopen(dump, "wb") : nullptr, *f2 = dump ? fopen((dump + std::string(".all")).c_str(), "wb") : nullptr;
         double sum = 0;
         int used = 0;
@@ -951,6 +962,16 @@ int main(int argc, char **argv) {
             for (size_t next = 0; next < held.size(); batches++) {
                 fill(b, held, next);
                 run(b, false, r.loss, 0);
+                if (policy) for (int i = 0; i < b.used; i++) {
+                    if (guesses[i] < 0 || guesses[i] >= words) exit(1);
+                    const int head[] = {b.first[i] == i ? 1 + kind : 0, eligible[i], token[i], next_token[i], known[guesses[i]]};
+                    fwrite(head, 4, 5, policy);
+                    for (int w = 0; w < WORDS; w++) {
+                        const int j = w * N + i;
+                        const float v = guesses[j] == b.word[w + 1][i] ? sures[j] : -sures[j];
+                        fwrite(&v, 4, 1, policy);
+                    }
+                }
                 for (int k = 0; k < 2; k++) { const auto [p, w] = follow(b, guesses, k ? int(WORDS) : std::min(3, int(WORDS)), [](int, int) {}); passes[k] += p; words_[k] += w; }
                 // For simulate.py: for each place and distance, whether the guess is right if all words before it are known, and how sure it is.
                 if (f) for (int i = 0; i < b.used; i++) {
@@ -978,6 +999,7 @@ int main(int argc, char **argv) {
             sum += WORDS > 3 ? (r.few + r.most) / 2 : r.few; used++;
         }
         if (f) { fclose(f); fclose(f2); }
+        if (policy && fclose(policy)) exit(1);
         printf("\n"); fflush(stdout);
         return sum / std::max(1, used);
     };
@@ -1071,5 +1093,12 @@ int main(int argc, char **argv) {
     }
     load();
     printf("texts that decided when to stop: "); test(held, (out + ".odds").c_str(), results); write_down("held", 0, 0);
+    if (opt.count("--policy")) {
+        rollout = true;
+        printf("policy evaluation: "); test(held, nullptr, results);
+        if (!opt.count("--report")) return 0;
+        test(final_texts, nullptr, results);
+        return 0;
+    }
     printf("texts never used before:         "); test(final_texts, (out + ".odds2").c_str(), results); write_down("final", 0, 0);
 }
