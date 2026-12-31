@@ -1,0 +1,9 @@
+# Recovered assembly experiments
+
+1. Resolve generic packed-weight and activation loads in dense verifier loops to global space. The source of each address is a global allocation. Check the emitted LDG and any scheduling change.
+2. Try an explicit streaming cache policy on one-use weights while preserving activation reuse.
+3. Inspect the 264-byte stack in the eight-row body versus eight bytes for four. Shorten live ranges where the assembler spills hot data.
+4. Revisit the weight-scale address quotient with known nonnegative 32-bit indices.
+5. Audit the tensor-core prefill loop for redundant unpacking. It consumes much of prompt time.
+
+D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-row and 3 eight-row passes. The three largest dense groups cost 32.6% of a four-row pass. Keep exact summation order, and use the unchanged judge for decisions.
