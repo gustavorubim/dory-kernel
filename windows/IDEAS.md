@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A39. Combine the exact integer reciprocal from 046 with the operation description. Test whether preparing the divisor once on the host recovers the speed of 047 without specializing two matrix widths.
+
 - 🟢 A38. [055](experiments/055-matrix-barriers.md) −0.14%, 2/5. Simplified sparse barriers only. The dense condition gave no clear benefit.
 
 - ⬜ A38. Avoid a second shared-memory barrier when a matrix is immediately followed by the grid rendezvous. Keep barriers between independent grouped projections.
