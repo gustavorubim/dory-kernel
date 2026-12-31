@@ -1,9 +1,9 @@
 --- a/src/kernels.cu
 +++ b/src/kernels.cu
 @@ -49,6 +49,33 @@
- 
+
  FN float place(uint32_t bits) { return __uint_as_float(bits); }
- 
+
 +// D003. These weight stripes stream once, while the activations stay useful.
 +FN uint2 stream_weight(const uint2 *p) {
 +    uint2 q;
@@ -60,7 +60,7 @@
 +    FN Bf16(const void *w, const void *, int i, bool reuse) : bits(matrix_weight<uint4>(w, i, reuse)) {}
      FN float weight(int j) const { return place((&bits.x)[j / 2] << (1 - j % 2) * 16 & 0xffff0000); }
  };
- 
+
 @@ -138,7 +165,7 @@
          const float pre = read < reads ? F::PRE : 0;
          constexpr int STEP = NT > 4 ? 4 : F::N;  // limit live inputs to four per token on wide passes
@@ -73,14 +73,14 @@
 @@ -271,7 +298,7 @@
  // and what rounding lost, so nothing that matters is lost. A lane holds rows i and i + 8, columns 2j, 2j + 1, 2j + 8 and
  // 2j + 9, and token i or tokens 2j and 2j + 1, where i = lane / 4 and j = lane % 4.
- 
+
 -struct Halves { uint2 value, lost; };       // a lane's share of 8 tokens x 16 columns
 +struct alignas(16) Halves { uint2 value, lost; };       // a lane's share of 8 tokens x 16 columns
- 
+
  // What rounding lost is multiplied by this, to keep small numbers in range. It is as large as it can be: a scaled input is
  // below 2^15, so rounding it loses at most 8, and the weights stay below 28. After BATCH tiles, which are 64 columns, the
 @@ -295,6 +322,14 @@
- 
+
  // Splits the inputs. A block takes 8 tokens. Each token is first scaled by a power of two that puts its largest value
  // near the top of the 16-bit range. The factors that undo this are stored behind the halves.
 +// D005. Each record starts at an aligned arena base plus 16 times the index.
