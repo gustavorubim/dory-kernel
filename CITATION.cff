@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Please cite this software and include the exact Git commit, platform and experiment ID used in your analysis."
+title: "dory-kernel"
+type: software
+authors:
+  - family-names: Rubim
+    given-names: Gustavo
+repository-code: "https://github.com/gustavorubim/dory-kernel"
+abstract: "Independent Metal and CUDA inference engines for Dory 2.0 with paired optimization experiments, performance measurements and correctness checks."
+keywords:
+  - inference
+  - GPU
+  - Metal
+  - CUDA
+  - benchmarking
