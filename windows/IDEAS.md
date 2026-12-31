@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A30. [037](experiments/037-decode-index.md) left one per-piece division in the dense loop. Try a bounded exact integer reciprocal with the same job and column assignments.
+
 - 🔴 A29. [045](experiments/045-active-prefix.md) +0.11%, 5/5. Parallel counts preserved the order with no extra memory. The bulk of the sparse path remains.
 
 - ⬜ A29. Parallelize the count and prefix of active feed-forward columns. The sparse path in 020 reads the same counts in all lanes. Preserve all column assignments and order.
