@@ -49,6 +49,34 @@ template <typename F> FN void share(int n, F work) {
 
 FN float place(uint32_t bits) { return __uint_as_float(bits); }
 
+// Reads weights without storing them in the core's L1 cache. A short pass reads them only once, and they would push out the
+// inputs, which it reads again for every row.
+FN uint2 stream_weight(const uint2 *p) {
+    uint2 q;
+    asm("ld.global.L1::no_allocate.v2.u32 {%0,%1}, [%2];" : "=r"(q.x), "=r"(q.y) : "l"(p));
+    return q;
+}
+FN uint4 stream_weight(const uint4 *p) {
+    uint4 q;
+    asm("ld.global.L1::no_allocate.v4.u32 {%0,%1,%2,%3}, [%4];"
+        : "=r"(q.x), "=r"(q.y), "=r"(q.z), "=r"(q.w) : "l"(p));
+    return q;
+}
+FN unsigned stream_weight(const unsigned *p) {
+    unsigned q;
+    asm("ld.global.L1::no_allocate.u32 %0, [%1];" : "=r"(q) : "l"(p));
+    return q;
+}
+FN unsigned stream_weight(const unsigned char *p) {
+    unsigned q;
+    asm("ld.global.L1::no_allocate.u8 %0, [%1];" : "=r"(q) : "l"(p));
+    return q;
+}
+template <typename T> FN T matrix_weight(const void *w, int i, bool reuse) {
+    const T *p = static_cast<const T *>(w) + i;
+    return reuse ? *p : stream_weight(p);
+}
+
 struct Nvfp4 {
     enum { N = 16, SHARE = 16 };        // weights per read, and columns per scale
     static constexpr float PRE = 0x1p100f, POST = 0x1p26f;
@@ -56,7 +84,7 @@ struct Nvfp4 {
     float scale;
     FN void load_unit(const void *w, int i) { bits.x = ((const uint32_t *)w)[i]; }
     FN Nvfp4() {}
-    FN Nvfp4(const void *w, const void *s, int i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i])) {}
+    FN Nvfp4(const void *w, const void *s, int i, bool reuse) : bits(matrix_weight<uint2>(w, i, reuse)), scale(size(((const uint8_t *)s)[i])) {}
     FN static float size(uint32_t b) { return place(b << 20) * 0x1p120f; }
     FN float weight(int j) const { return place(int((j < 8 ? bits.x : bits.y) << (7 - j % 8) * 4) >> 6 & 0x81c00000); }
 };
@@ -68,7 +96,7 @@ struct Mxfp8 {
     float scale;
     FN void load_unit(const void *w, int i) { bits = ((const uint2 *)w)[i]; }
     FN Mxfp8() {}
-    FN Mxfp8(const void *w, const void *s, int i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i / 4])) {}
+    FN Mxfp8(const void *w, const void *s, int i, bool reuse) : bits(matrix_weight<uint2>(w, i, reuse)), scale(size(((const uint8_t *)s)[i / 4])) {}
     FN static float size(uint32_t b) { return place(b << 23); }
     FN float weight(int j) const { return place(int((j < 4 ? bits.x : bits.y) << (3 - j % 4) * 8) >> 4 & 0x87f00000); }
 };
@@ -79,7 +107,7 @@ struct Bf16 {
     static constexpr float scale = 1;
     uint4 bits;
     FN Bf16() {}
-    FN Bf16(const void *w, const void *, int i) : bits(((const uint4 *)w)[i]) {}
+    FN Bf16(const void *w, const void *, int i, bool reuse) : bits(matrix_weight<uint4>(w, i, reuse)) {}
     FN float weight(int j) const { return place((&bits.x)[j / 2] << (1 - j % 2) * 16 & 0xffff0000); }
 };
 
@@ -138,7 +166,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
         const float pre = read < reads ? F::PRE : 0;
         constexpr int STEP = NT > 4 ? 4 : F::N;  // limit live inputs to four per token on wide passes
         F piece[R];
-        UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, (row + r) * reads + i);
+        UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, (row + r) * reads + i, PASS == CHUNK);
         UNROLL for (int g = 0; g < F::N; g += STEP) {
             float in[NT][STEP];
             UNROLL for (int t = 0; t < NT; t++)
@@ -271,7 +299,7 @@ FN void gather(const Op &op, int tokens) {
 // and what rounding lost, so nothing that matters is lost. A lane holds rows i and i + 8, columns 2j, 2j + 1, 2j + 8 and
 // 2j + 9, and token i or tokens 2j and 2j + 1, where i = lane / 4 and j = lane % 4.
 
-struct Halves { uint2 value, lost; };       // a lane's share of 8 tokens x 16 columns
+struct alignas(16) Halves { uint2 value, lost; };      // a lane's share of 8 tokens x 16 columns, read in one piece
 
 // What rounding lost is multiplied by this, to keep small numbers in range. It is as large as it can be: a scaled input is
 // below 2^15, so rounding it loses at most 8, and the weights stay below 28. After BATCH tiles, which are 64 columns, the
@@ -295,6 +323,7 @@ FN uint32_t times(uint32_t a, uint32_t b) {
 
 // Splits the inputs. A block takes 8 tokens. Each token is first scaled by a power of two that puts its largest value
 // near the top of the 16-bit range. The factors that undo this are stored behind the halves.
+static_assert(sizeof(Halves) == 16 && alignof(Halves) == 16);
 FN int half_index(const Op &op, int group, int tile = 0) { return (group * (op.cols / 16) + tile) * 32; }
 FN void split(const Op &op, int tokens, float *shared) {
     enum { AHEAD = 16, TILES = 4 };      // how many numbers, or groups of 16 columns, a lane asks for before it waits
@@ -785,7 +814,9 @@ template <int NT, int WARPS, int ROWS = (NT == 8 ? 2 : ::ROWS)> FN void head(con
             uint32_t low[ROWS], step[ROWS];
             UNROLL for (int r = 0; r < ROWS; r++) {
                 const int at = (i * ROWS + r) * BLOCKS + b;
-                high[r] = rough.high[at]; low[r] = rough.low[at]; step[r] = rough.steps[at];
+                high[r] = stream_weight(rough.high + at);
+                low[r] = stream_weight(rough.low + at);
+                step[r] = stream_weight(rough.steps + at);
             }
             float sum[ROWS][NT];
             UNROLL for (int r = 0; r < ROWS; r++)
