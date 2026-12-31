@@ -30,6 +30,48 @@
 	setp.ge.u64 	%p1, %rd2, %rd20;
 	@%p1 bra 	$L__BB13_10;
 
+
+	// turn() launches weights, then scales in one stream. The weight grid
+	// only reads ready. The scale grid only reads pending. No grid races.
+	.reg .pred %copy_ok, %copy_weight, %copy_scale, %first_byte, %publish;
+	.reg .b32 %slot, %copied_byte, %complete;
+	.reg .b64 %key_base, %slot_base, %copy_src, %copy_dst, %copy_off, %slot_key;
+	setp.ne.u32 %copy_ok, %r2, 3072;
+	@%copy_ok bra.uni COPY_DONE;
+	setp.eq.u32 %copy_weight, %r3, 12288;
+	setp.eq.u32.and %copy_weight, %r1, 0, %copy_weight;
+	setp.eq.u64.and %copy_weight, %rd20, 18874368, %copy_weight;
+	setp.eq.u32 %copy_scale, %r3, 768;
+	setp.eq.u32.and %copy_scale, %r1, 1, %copy_scale;
+	setp.eq.u64.and %copy_scale, %rd20, 2359296, %copy_scale;
+	or.pred %copy_ok, %copy_weight, %copy_scale;
+	@!%copy_ok bra.uni COPY_DONE;
+	setp.eq.u64 %first_byte, %rd2, 0;
+	@%copy_weight ld.global.u32 %slot, [row_ready];
+	@%copy_scale ld.global.u32 %slot, [row_pending];
+	and.pred %publish, %first_byte, %copy_weight;
+	@%publish st.global.u32 [row_pending], %slot;
+	setp.ge.u32 %copy_ok, %slot, 8;
+	@%copy_ok bra.uni COPY_DONE;
+
+	mul.wide.u32 %copy_off, %slot, 21233664;
+	mov.u64 %slot_base, row_cache;
+	add.u64 %slot_base, %slot_base, %copy_off;
+	@%copy_scale add.u64 %slot_base, %slot_base, 18874368;
+	add.u64 %copy_src, %rd1, %rd2;
+	add.u64 %copy_dst, %slot_base, %rd2;
+	ld.global.u8 %copied_byte, [%copy_src];
+	st.global.u8 [%copy_dst], %copied_byte;
+	@!%first_byte bra COPY_DONE;
+
+	mov.u64 %key_base, row_keys;
+	mul.wide.u32 %slot_key, %slot, 16;
+	add.u64 %slot_key, %key_base, %slot_key;
+	@%copy_weight st.global.u64 [%slot_key], %rd18;
+	@%copy_scale st.global.u64 [%slot_key+8], %rd18;
+	add.u32 %complete, %slot, 1;
+	@%copy_scale st.global.u32 [row_ready], %complete;
+COPY_DONE:
 	setp.eq.s32 	%p2, %r1, 0;
 	cvta.to.global.u64 	%rd23, %rd18;
 	add.s64 	%rd3, %rd23, %rd2;

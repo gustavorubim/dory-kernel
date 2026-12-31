@@ -19,3 +19,9 @@
 // _ZZ3runILi4ELb0EEvPK2Opii4PassPjjE6shared has been demoted
 // _ZZ3runILi8ELb0EEvPK2Opii4PassPjjE6shared has been demoted
 // _ZZ3runILi256ELb0EEvPK2Opii4PassPjjE6shared has been demoted
+// Eight immutable 3072 x 12288 NVFP4 matrices, packed by row for prefill.
+// Each 21,233,664 byte slot holds weights and then the original scale bytes.
+.global .align 256 .b8 row_cache[169869312];
+.global .align 16 .u64 row_keys[16];
+.global .u32 row_ready = 0;
+.global .u32 row_pending = 8;

@@ -10,6 +10,9 @@
 .maxntid 512, 1, 1
 .minnctapersm 1
 {
+	.reg .pred %row_hit;
+	.reg .b32 %row_idx, %ready;
+	.reg .b64 %row_w, %row_s, %offset, %match_w, %match_s, %keys;
 	.reg .pred 	%p<978>;
 	.reg .b16 	%rs<217>;
 	.reg .f32 	%f<8948>;
@@ -342,17 +345,26 @@ $L__BB12_603:
 	bra.uni 	$L__BB12_604;
 
 $L__BB12_495:
+	ld.u64 %row_w, [%rd10+40];
+	ld.u64 %row_s, [%rd10+48];
+ROW_TILES:
 	{ // callseq 3, 0
 	.reg .b32 temp_param_reg;
 	.param .b64 param0;
 	st.param.b64 	[param0+0], %rd10;
 	.param .b32 param1;
 	st.param.b32 	[param1+0], %r45;
+	.param .b64 param2;
+	st.param.b64 [param2], %row_w;
+	.param .b64 param3;
+	st.param.b64 [param3], %row_s;
 	call.uni
 	_Z5tilesI9Nvfp4TileEvRK2Opi,
 	(
 	param0,
-	param1
+	param1,
+	param2,
+	param3
 	);
 	} // callseq 3
 	bra.uni 	$L__BB12_731;
@@ -12384,6 +12396,32 @@ $L__BB12_493:
 	bra.uni 	$L__BB12_731;
 
 $L__BB12_492:
+
+	// The same global Op applies to every lane. Only use a complete pair
+	// of cached weight and scale arrays. Otherwise keep the turned reader.
+	ld.u64 %row_w, [%rd10+40];
+	ld.u64 %row_s, [%rd10+48];
+	ld.global.u32 %ready, [row_ready];
+	mov.u64 %keys, row_keys;
+	mov.u32 %row_idx, 0;
+ROW_SEARCH:
+	setp.ge.u32 %row_hit, %row_idx, %ready;
+	@%row_hit bra.uni ROW_MISS;
+	ld.global.v2.u64 {%match_w, %match_s}, [%keys];
+	setp.eq.u64 %row_hit, %row_w, %match_w;
+	setp.eq.u64.and %row_hit, %row_s, %match_s, %row_hit;
+	@%row_hit bra.uni ROW_FOUND;
+	add.u64 %keys, %keys, 16;
+	add.u32 %row_idx, %row_idx, 1;
+	bra.uni ROW_SEARCH;
+ROW_FOUND:
+	mov.u64 %row_w, row_cache;
+	mul.wide.u32 %offset, %row_idx, 21233664;
+	add.u64 %row_w, %row_w, %offset;
+	cvta.global.u64 %row_w, %row_w;
+	add.u64 %row_s, %row_w, 18874368;
+	bra.uni ROW_TILES;
+ROW_MISS:
 	{ // callseq 1, 0
 	.reg .b32 temp_param_reg;
 	.param .b64 param0;

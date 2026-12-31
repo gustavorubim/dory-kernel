@@ -1,6 +1,8 @@
 .func _Z5tilesI9Nvfp4TileEvRK2Opi(
 	.param .b64 _Z5tilesI9Nvfp4TileEvRK2Opi_param_0,
-	.param .b32 _Z5tilesI9Nvfp4TileEvRK2Opi_param_1
+	.param .b32 _Z5tilesI9Nvfp4TileEvRK2Opi_param_1,
+	.param .b64 tile_weights,
+	.param .b64 tile_scales
 )
 {
 	// Byte times 0x1001 puts nibble starts at 0 and 16. Unselected bits are masked out.
@@ -122,7 +124,7 @@ $L__BB2_7:
 	mul.lo.s32 	%r428, %r805, %r802;
 	cvt.s64.s32 	%rd42, %r804;
 	add.s64 	%rd43, %rd40, %rd42;
-	ld.global.u64 	%rd44, [%rd1+-96];
+	ld.param.u64 	%rd44, [tile_weights];
 	shl.b64 	%rd45, %rd43, 3;
 	add.s64 	%rd46, %rd44, %rd45;
 	ld.v4.u32 	{%r429, %r430, %r474, %r475}, [%rd46];
@@ -134,7 +136,7 @@ $L__BB2_7:
 	shr.u32 	%r438, %r433, %r9;
 	shr.u32 	%r439, %r430, %r9;
 	shr.u32 	%r440, %r434, %r9;
-	ld.global.u64 	%rd49, [%rd1+-88];
+	ld.param.u64 	%rd49, [tile_scales];
 	add.s64 	%rd50, %rd49, %rd43;
 	ld.u8 	%r441, [%rd50];
 	add.s64 	%rd51, %rd50, %rd41;
