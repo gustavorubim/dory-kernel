@@ -34,3 +34,43 @@ The branch also takes the kernels of [059](059-paired-unpack.md), which won five
 | Questions with fewer, equal, more passes | 1, 2, 1 | 32, 9, 7 |
 
 The judge writes 4 × 96 words, in 123 passes, so a single pass is worth 0.8%. I drew 100,000 sets of four from the 48 questions, to see what a test of that size can tell about a drafter that really gains 4.9%. Nine in ten sets say something between 0.0 and +10.4%. In 7% of them the gain is zero or less, and in 29% it is below the bar of +3.2%.
+
+## Result
+
+**Attempt 2: reject. +2.3%, five wins in five rounds, and a merge needs +3.2%.** The first prediction, +5.8%, was wrong for the judge. The second, +2.1%, was right.
+
+| | 057 | 060 | |
+|---|---:|---:|---:|
+| Decode, tokens/s | 306.1 | 311.1 | +1.6% |
+| Prefill, tokens/s | 2,173 | 2,221 | +2.2% |
+| Memory, GB | 2.868 | 2.868 | 0 |
+| Score | 6.77 | 6.92 | +2.3% |
+
+The gates see no difference: KL 8.2e-8, top-1 100%, token gap 0.
+
+On 48 questions that the judge doesn't use, 128 words each, median of three rounds, with the assembly engine next to it:
+
+| Tokens per second | Invented questions | Real people's questions | Words per pass |
+|---|---:|---:|---:|
+| C++ 057, on `main` | 245.2 | 255.0 | 2.350, 2.462 |
+| **C++ with 059 and the new drafter** | **257.6** (+5.1%) | **268.0** (+5.1%) | 2.444, 2.579 |
+| Assembly D029, on `main` | 249.3 | 259.5 | 2.350, 2.462 |
+| **Assembly with the new drafter** | **258.2** (+3.6%) | **268.5** (+3.5%) | 2.444, 2.579 |
+
+All 48 texts are the same in all four.
+
+## Why
+
+The new drafter needs 4.7% fewer passes on varied questions (1,801 → 1,717) and exactly as many as before on the judge's four (123 → 123). What the judge saw is 059 once more.
+
+Both engines gain from the drafter, a little less than the extra words per pass (+3.5% for +4.0 to +4.8%). The passes that take more words over also check more guesses, and they take longer: 9.43 → 9.47 and 9.49 → 9.61 ms in the assembly engine.
+
+## Lesson
+
+More text helped where more size did not. The same training with four layers instead of two made only 0.4% more words per pass, and those layers cost 1.3%.
+
+A test with four questions can't resolve a drafter that gains 5%. It is a fair test for a kernel, because every pass gets faster by the same share, but a drafter changes how many passes there are, and that number depends on the text. The gate stays as it is. Whether drafters should get a test with more questions is for the owner to decide.
+
+The weights are kept on this branch, in `windows/src/guesser.bin`.
+
+**Sources:** [model soups](https://arxiv.org/abs/2203.05482), [DSpark](https://arxiv.org/abs/2607.05147) for the loss, and [059](059-paired-unpack.md) for the kernels.
