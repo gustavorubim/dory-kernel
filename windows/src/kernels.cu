@@ -42,12 +42,23 @@ template <typename F> FN void share(int n, F work) {
 }
 
 // ---------- number formats ----------
-// Each reads N weights at a time. Small floats become a 32-bit float by moving their bits into place: up until the sign is
-// in the top bit, and down again until the size is where it belongs, which fills the gap with copies of the sign. That gives
-// the right value times a power of two, even for zero and the smallest numbers, because the GPU handles 32-bit floats below
-// 2^-126 at full speed. PRE keeps the sums clear of that range, and POST puts the size right at the end.
+// Each reads N weights at a time. Small floats become 16-bit floats, two at a time: weights j and j + 2 for j % 4 < 2. The
+// GPU has an instruction for FP8, and NVFP4's bits are moved into place, which gives the right value times a power of two,
+// even for zero and the smallest numbers. PRE and POST put the size right without rounding.
 
 FN float place(uint32_t bits) { return __uint_as_float(bits); }
+FN float2 widen(uint32_t v) { return __half22float2(*(const __half2 *)&v); }
+FN float one_of(uint32_t two, bool second) { return second ? widen(two).y : widen(two).x; }
+FN uint32_t times(uint32_t a, uint32_t b) {
+    const __half2 v = __hmul2(*(const __half2 *)&a, *(const __half2 *)&b);
+    return *(const uint32_t *)&v;
+}
+// Bytes j and j + 2 as FP8 numbers.
+FN uint32_t two_fp8(uint32_t bytes, int j) {
+    uint32_t v;
+    asm("cvt.rn.f16x2.e4m3x2 %0, %1;" : "=r"(v) : "h"(uint16_t(__byte_perm(bytes, 0, j ? 0x4431 : 0x4420))));
+    return v;
+}
 
 // Reads weights without storing them in the core's L1 cache. A short pass reads them only once, and they would push out the
 // inputs, which it reads again for every row.
@@ -79,26 +90,32 @@ template <typename T> FN T matrix_weight(const void *w, int i, bool reuse) {
 
 struct Nvfp4 {
     enum { N = 16, SHARE = 16 };        // weights per read, and columns per scale
-    static constexpr float PRE = 0x1p100f, POST = 0x1p26f;
+    static constexpr float PRE = 0x1p-12f, POST = 0x1p26f;
     uint2 bits;
     float scale;
     FN void load_unit(const void *w, int i) { bits.x = ((const uint32_t *)w)[i]; }
     FN Nvfp4() {}
     FN Nvfp4(const void *w, const void *s, int i, bool reuse) : bits(matrix_weight<uint2>(w, i, reuse)), scale(size(((const uint8_t *)s)[i])) {}
     FN static float size(uint32_t b) { return place(b << 20) * 0x1p120f; }
-    FN float weight(int j) const { return place(int((j < 8 ? bits.x : bits.y) << (7 - j % 8) * 4) >> 6 & 0x81c00000); }
+    FN uint32_t two(int j) const {
+        const uint32_t q = j < 8 ? bits.x : bits.y, bytes = j % 2 ? q >> 3 & 0x0e0e0e0e | q & 0x80808080 : q << 1 & 0x0e0e0e0e | q << 4 & 0x80808080;
+        return __byte_perm(bytes, 0, j % 8 < 4 ? 0x1404 : 0x3424);
+    }
+    FN float weight(int j) const { return one_of(two(j & ~2), j & 2); }
+    FN float scaled(int j, uint32_t s) const { return one_of(times(two(j & ~2), two_fp8(s, j % 2)), j & 2); }
 };
 
 struct Mxfp8 {
     enum { N = 8, SHARE = 32 };
-    static constexpr float PRE = 0x1p100f, POST = 0x1p20f;
+    static constexpr float PRE = 0x1p-20f, POST = 0x1p20f;
     uint2 bits;
     float scale;
     FN void load_unit(const void *w, int i) { bits = ((const uint2 *)w)[i]; }
     FN Mxfp8() {}
     FN Mxfp8(const void *w, const void *s, int i, bool reuse) : bits(matrix_weight<uint2>(w, i, reuse)), scale(size(((const uint8_t *)s)[i / 4])) {}
     FN static float size(uint32_t b) { return place(b << 23); }
-    FN float weight(int j) const { return place(int((j < 4 ? bits.x : bits.y) << (3 - j % 4) * 8) >> 4 & 0x87f00000); }
+    FN float weight(int j) const { return one_of(two_fp8(j < 4 ? bits.x : bits.y, j % 2), j & 2); }
+    FN float scaled(int j, uint32_t s) const { return weight(j) * size(s >> j % 4 * 8 & 255); }
 };
 
 struct Bf16 {
@@ -260,7 +277,7 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, in
             }
             UNROLL for (int a = 0; a < AHEAD; a++)
                 UNROLL for (int m = 0; m < 8; m++) {
-                    const float exact = piece[a].weight(m) * F::size((m < 4 ? s[a].x : s[a].y) >> m % 4 * 8 & 255) * F::PRE;
+                    const float exact = piece[a].scaled(m, m < 4 ? s[a].x : s[a].y) * F::PRE;
                     UNROLL for (int t = 0; t < NT; t++) acc[t][m] += exact * (&x[a][t / 4].x)[t % 4];
                 }
         }
@@ -315,11 +332,6 @@ FN void multiply(uint2 &sum, const uint4 &w, const uint2 &x) {
     asm("mma.sync.aligned.m16n8k16.row.col.f16.f16.f16.f16 {%0,%1}, {%2,%3,%4,%5}, {%6,%7}, {%0,%1};"
         : "+r"(sum.x), "+r"(sum.y) : "r"(w.x), "r"(w.y), "r"(w.z), "r"(w.w), "r"(x.x), "r"(x.y));
 }
-FN float2 widen(uint32_t v) { return __half22float2(*(const __half2 *)&v); }
-FN uint32_t times(uint32_t a, uint32_t b) {
-    const __half2 v = __hmul2(*(const __half2 *)&a, *(const __half2 *)&b);
-    return *(const uint32_t *)&v;
-}
 
 // Splits the inputs. A block takes 8 tokens. Each token is first scaled by a power of two that puts its largest value
 // near the top of the 16-bit range. The factors that undo this are stored behind the halves.
@@ -370,19 +382,21 @@ FN void split(const Op &op, int tokens, float *shared) {
     }
 }
 
-// How a lane loads its 2 x 4 weights of a 16 x 16 tile, and unpacks them into 16-bit floats, again by moving their bits.
+// How a lane loads its 2 x 4 weights of a 16 x 16 tile, and unpacks them into 16-bit floats, again by moving their bits:
+// two() takes a pair that starts 16 bits apart.
 // `row` and row + 8 are its rows. There are two versions: for matrices stored by row, and by column.
 // `size` makes two copies of a block's scale, as a power of two that is right for 16 bits, and `post` corrects for it.
 // FP8 scales are measured from the largest one, `top`. Nothing is lost if none is more than 2^11 times smaller.
 struct Nvfp4Tile {
     FN static float post(const Op &op) { return 0x1p7f * op.scale; }
     FN static uint32_t size(const Op &op, uint32_t b) { return times(b * 0x00800080u, 0x78007800u); }
-    FN static uint32_t two(uint32_t b) { return (b & 7) << 9 | (b & 8) << 12 | (b & 0x70) << 21 | (b & 0x80) << 24; }
+    FN static uint32_t two(uint32_t b) { return b << 9 & 0x0e000e00 | b << 12 & 0x80008000; }
+    FN static uint32_t apart(uint32_t b) { return two(b & 15 | b << 12); }
     FN static uint4 load(const Op &op, int row, int b, int j) {
         const uint2 *q = (const uint2 *)op.w + row * (op.cols / 16) + b, u = q[0], v = q[8 * (op.cols / 16)];
         return {u.x >> j * 8, v.x >> j * 8, u.y >> j * 8, v.y >> j * 8};
     }
-    FN static uint4 unpack(uint4 q) { return {two(q.x), two(q.y), two(q.z), two(q.w)}; }
+    FN static uint4 unpack(uint4 q) { return {apart(q.x), apart(q.y), apart(q.z), apart(q.w)}; }
     FN static uint2 scales(const Op &op, int row, int b) {
         const uint8_t *s = (const uint8_t *)op.s + row * (op.cols / 16) + b;
         return {s[0], s[8 * (op.cols / 16)]};
@@ -391,12 +405,13 @@ struct Nvfp4Tile {
 struct Mxfp8Tile {
     FN static float post(const Op &op) { return ldexpf(1, op.top - 123); }
     FN static uint32_t size(const Op &op, uint32_t b) { return (b + 19 - op.top) * 0x04000400u; }
-    FN static uint32_t two(uint32_t b) { return (b & 0x7f) << 7 | (b & 0x80) << 8 | (b & 0x7f00) << 15 | (b & 0x8000) << 16; }
+    FN static uint32_t two(uint32_t b) { return b << 7 & 0x3f803f80 | b << 8 & 0x80008000; }
+    FN static uint32_t apart(uint32_t b) { return two(__byte_perm(b, 0, 0x4140)); }
     FN static uint4 load(const Op &op, int row, int b, int j) {
         const uint16_t *q = (const uint16_t *)op.w + row * (op.cols / 2) + b * 8 + j, *v = q + 8 * (op.cols / 2);
         return {q[0], v[0], q[4], v[4]};
     }
-    FN static uint4 unpack(uint4 q) { return {two(q.x), two(q.y), two(q.z), two(q.w)}; }
+    FN static uint4 unpack(uint4 q) { return {apart(q.x), apart(q.y), apart(q.z), apart(q.w)}; }
     FN static uint2 scales(const Op &op, int row, int b) {
         const uint8_t *s = (const uint8_t *)op.s + row * (op.cols / 32) + b / 2;
         return {s[0], s[8 * (op.cols / 32)]};
@@ -413,12 +428,12 @@ template <typename T> FN uint4 turned_load(const Op &op, int row, int b, int j) 
 }
 struct Nvfp4Turned : Nvfp4Tile {
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint8_t>(op, row, b, j); }
-    FN static uint4 unpack(uint4 q) { return {two((q.x & 15) | q.y << 4), two(q.x >> 4 | (q.y & 240)), two((q.z & 15) | q.w << 4), two(q.z >> 4 | (q.w & 240))}; }
+    FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 4), two(b), two(b >> 4)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Nvfp4>(op, row, b); }
 };
 struct Mxfp8Turned : Mxfp8Tile {
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint16_t>(op, row, b, j); }
-    FN static uint4 unpack(uint4 q) { return {two((q.x & 255) | q.y << 8), two(q.x >> 8 | (q.y & 0xff00)), two((q.z & 255) | q.w << 8), two(q.z >> 8 | (q.w & 0xff00))}; }
+    FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 8), two(b), two(b >> 8)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Mxfp8>(op, row, b); }
 };
 
@@ -487,6 +502,7 @@ FN int spread(int c) { return c / 1024 * 1024 + c / 4 % 8 * 128 + c / 32 % 32 * 
 // y = x / rms(x) * mul + add + in2 * mix. A whole block per token.
 template <int THREADS> FN void norm(const Op &op, const float *x, int tokens, float *shared) {
     enum { EACH = WIDTH / THREADS };
+    if (blockIdx.x >= tokens) return;       // most cores have nothing to do in a short pass
     float mul[EACH], add[EACH], mix[EACH], in[EACH], in2[EACH];
     UNROLL for (int j = 0; j < EACH; j++) {
         const int i = threadIdx.x + j * THREADS;
