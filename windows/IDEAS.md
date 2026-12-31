@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+**31 December closeout.** See the [final review](experiments/review-20261231.md), [direct paired measurements](experiments/paired-20261231.json) and [25 trainer decisions](drafter/coupled/review-025.md). Use 055 (1022f21) with seven_all for the assembly comparison. It beat 037 in 15/15 fresh pairs at +1.66% median paired score with effectively flat memory. Frozen holdout 205.64 tok/s. First establish full parity, then profile the roughly 3 ms verification jump at five tokens.
+
 - 🔴 A39. [056](experiments/056-host-reciprocal.md) −0.23%, 1/5. Fifteen additional pairs were effectively flat. Host setup failed to reproduce 046 despite reusing descriptor padding.
 
 - ⬜ A39. Combine the exact integer reciprocal from 046 with the operation description. Test whether preparing the divisor once on the host recovers the speed of 047 without specializing two matrix widths.

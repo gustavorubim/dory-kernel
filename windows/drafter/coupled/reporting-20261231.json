@@ -1,0 +1,47 @@
+{
+  "version": "windows-seven-v2-p055",
+  "decisions": 25,
+  "selection_windows": 458,
+  "reporting_windows": 456,
+  "seed": 1,
+  "runs": [
+    {
+      "name": "deployed",
+      "net_sha256": "9832a39f5c90bc26e8f647a33e1fad7c0e188ba4dd6a702c7cb33709f883e33a",
+      "reporting": {
+        "score": 2.1813122710880317,
+        "estimated_tps": 254.1076259774201,
+        "delta_mb": 0.0,
+        "words": 2.53300773613921,
+        "extended": 0.16412160603823112,
+        "copied": 0.13405950386887003,
+        "wide": 0.16892831142121864,
+        "kinds_tps": [
+          264.0047219393475,
+          267.7776945522687,
+          230.540461440644
+        ]
+      }
+    },
+    {
+      "name": "third_epoch",
+      "net_sha256": "e774aaffd1c50203f89607ddd68ef3823f8c89c956181b68a1052e9fceb0a426",
+      "reporting": {
+        "score": 2.2067714745832285,
+        "estimated_tps": 257.07344515204636,
+        "delta_mb": 0.0,
+        "words": 2.5699990047652794,
+        "extended": 0.17301604027919995,
+        "copied": 0.13119144747521785,
+        "wide": 0.17559277492187644,
+        "kinds_tps": [
+          267.52634140453466,
+          270.53013200650736,
+          233.1638620450971
+        ]
+      }
+    }
+  ],
+  "paired_gain": 0.01167150794163807,
+  "paired_text_noise": 0.001585895298810026
+}

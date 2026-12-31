@@ -1,0 +1,103 @@
+{
+  "source": "1022f21",
+  "command": "uv run windows/bench/run.py holdout",
+  "frozen": true,
+  "runs": [
+    {
+      "round": 1,
+      "set": "speed",
+      "engine": "llama.cpp",
+      "decode": 65.37719553605713,
+      "prefill": 1730.1190134260903,
+      "memory": 5.12948224
+    },
+    {
+      "round": 1,
+      "set": "speed",
+      "engine": "ours",
+      "decode": 298.3714962233778,
+      "prefill": 2005.3347678313207,
+      "memory": 2.867974144
+    },
+    {
+      "round": 1,
+      "set": "holdout",
+      "engine": "llama.cpp",
+      "decode": 65.80340792025692,
+      "prefill": 1784.516213862164,
+      "memory": 5.126660096
+    },
+    {
+      "round": 1,
+      "set": "holdout",
+      "engine": "ours",
+      "decode": 205.64255017098895,
+      "prefill": 1953.7882476778411,
+      "memory": 2.872991744
+    },
+    {
+      "round": 2,
+      "set": "speed",
+      "engine": "llama.cpp",
+      "decode": 65.50013003498684,
+      "prefill": 1814.2469231010214,
+      "memory": 5.129015296
+    },
+    {
+      "round": 2,
+      "set": "speed",
+      "engine": "ours",
+      "decode": 298.1686559617179,
+      "prefill": 2010.3345836302092,
+      "memory": 2.867851264
+    },
+    {
+      "round": 2,
+      "set": "holdout",
+      "engine": "llama.cpp",
+      "decode": 65.4955013896835,
+      "prefill": 1759.1071399144469,
+      "memory": 5.126725632
+    },
+    {
+      "round": 2,
+      "set": "holdout",
+      "engine": "ours",
+      "decode": 204.89258694963553,
+      "prefill": 1953.9188207214538,
+      "memory": 2.873204736
+    },
+    {
+      "round": 3,
+      "set": "speed",
+      "engine": "llama.cpp",
+      "decode": 65.57456938130422,
+      "prefill": 1830.7954363362567,
+      "memory": 5.129162752
+    },
+    {
+      "round": 3,
+      "set": "speed",
+      "engine": "ours",
+      "decode": 299.2272063646829,
+      "prefill": 2018.3993939636453,
+      "memory": 2.868006912
+    },
+    {
+      "round": 3,
+      "set": "holdout",
+      "engine": "llama.cpp",
+      "decode": 65.78345796021839,
+      "prefill": 1773.3499185769394,
+      "memory": 5.126897664
+    },
+    {
+      "round": 3,
+      "set": "holdout",
+      "engine": "ours",
+      "decode": 205.8378428995464,
+      "prefill": 1956.153634980056,
+      "memory": 2.873094144
+    }
+  ]
+}
