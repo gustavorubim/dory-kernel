@@ -22,8 +22,6 @@ END = dt.datetime(2026, 12, 31, 15, tzinfo=dt.timezone.utc)
 
 def train(name, config, seed, frozen=False, report=False):
     """Always keep the original widening, training schedule and test assignments."""
-    if (END - dt.datetime.now(dt.timezone.utc)).total_seconds() < (120 if frozen else 880):
-        raise SystemExit('Reserved time for final checks.')
     assert config['sets'].split(',')[:3] == ['old', 'big0', 'big1']
     assert set(config['sets'].split(',')[3:]) <= {'real0', 'real1'}
     for sub in ['src', 'bin', 'runs']:
@@ -46,6 +44,11 @@ def train(name, config, seed, frozen=False, report=False):
         assert json.loads(meta.read_text()) == entry
         assert prefix.with_suffix('.done').exists(), f'Interrupted run at {prefix}'
         return prefix
+    # Observed about 0.13 s/step. Allow extra time for checkpoint evaluation
+    # and reserve ten minutes for the frozen comparison and official holdout.
+    reserve = 120 if frozen else 600 + options['steps'] * .15
+    if (END - dt.datetime.now(dt.timezone.utc)).total_seconds() < reserve:
+        raise SystemExit('Reserved time for final checks.')
     P.build([entry])
     judge.preflight()
     judge.cool_down()
