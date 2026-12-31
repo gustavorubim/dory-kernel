@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A27. [039](experiments/039-job-bounds.md) precomputed exact matrix boundaries. +0.18%, 4/5, added a pointer and a table. Simpler reciprocal versions changed assignments at rounding boundaries.
+
 - 🔴 A26. [038](experiments/038-walk-jobs.md) replacing the quotient with a counter changed paired score by +0.01% and increased stack. Nested loops lost up to 1.7%.
 
 - 🟢 A25. [037](experiments/037-decode-index.md) +1.56% paired, 5/5, seven lines removed. Decode has one token group. The remaining division by pieces per row is on the critical path for dense matrices. Compare a short list of column sizes with walking the pieces in order.
