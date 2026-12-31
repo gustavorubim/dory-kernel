@@ -14,6 +14,7 @@
 	.reg .b16 	%rs<210>;
 	.reg .f32 	%f<6408>;
 	.reg .b32 	%r<3475>;
+	.reg .b64 	%dense_global;
 	.reg .b64 	%rd<578>;
 	// demoted variable
 	.shared .align 16 .b8 _ZZ3runILi4ELb0EEvPK2Opii4PassPjjE6shared[8320];
@@ -443,7 +444,8 @@ $L__BB10_321:
 	ld.global.u64 	%rd378, [%rd4+29];
 	mul.wide.s32 	%rd379, %r2456, 8;
 	add.s64 	%rd380, %rd378, %rd379;
-	ld.v2.u32 	{%r2457, %r2458}, [%rd380];
+	cvta.to.global.u64 	%dense_global, %rd380;
+	ld.global.L1::no_allocate.v2.u32 	{%r2457, %r2458}, [%dense_global];
 	shr.s32 	%r2461, %r2456, 31;
 	shr.u32 	%r2462, %r2461, 30;
 	add.s32 	%r2463, %r2456, %r2462;
@@ -455,7 +457,8 @@ $L__BB10_321:
 	shl.b32 	%r2466, %r2465, 23;
 	add.s32 	%r2467, %r2456, %r376;
 	add.s64 	%rd384, %rd380, %rd43;
-	ld.v2.u32 	{%r2468, %r2469}, [%rd384];
+	cvta.to.global.u64 	%dense_global, %rd384;
+	ld.global.L1::no_allocate.v2.u32 	{%r2468, %r2469}, [%dense_global];
 	shr.s32 	%r2472, %r2467, 31;
 	shr.u32 	%r2473, %r2472, 30;
 	add.s32 	%r2474, %r2467, %r2473;
@@ -466,7 +469,8 @@ $L__BB10_321:
 	shl.b32 	%r2477, %r2476, 23;
 	add.s32 	%r2478, %r2467, %r376;
 	add.s64 	%rd387, %rd384, %rd43;
-	ld.v2.u32 	{%r2479, %r2480}, [%rd387];
+	cvta.to.global.u64 	%dense_global, %rd387;
+	ld.global.L1::no_allocate.v2.u32 	{%r2479, %r2480}, [%dense_global];
 	shr.s32 	%r2483, %r2478, 31;
 	shr.u32 	%r2484, %r2483, 30;
 	add.s32 	%r2485, %r2478, %r2484;
@@ -477,7 +481,8 @@ $L__BB10_321:
 	shl.b32 	%r2488, %r2487, 23;
 	add.s32 	%r2489, %r2478, %r376;
 	add.s64 	%rd390, %rd387, %rd43;
-	ld.v2.u32 	{%r2490, %r2491}, [%rd390];
+	cvta.to.global.u64 	%dense_global, %rd390;
+	ld.global.L1::no_allocate.v2.u32 	{%r2490, %r2491}, [%dense_global];
 	shr.s32 	%r2494, %r2489, 31;
 	shr.u32 	%r2495, %r2494, 30;
 	add.s32 	%r2496, %r2489, %r2495;
@@ -1092,7 +1097,8 @@ $L__BB10_373:
 	ld.global.u64 	%rd423, [%rd4+29];
 	mul.wide.s32 	%rd424, %r2738, 8;
 	add.s64 	%rd425, %rd423, %rd424;
-	ld.v2.u32 	{%r2739, %r2740}, [%rd425];
+	cvta.to.global.u64 	%dense_global, %rd425;
+	ld.global.L1::no_allocate.v2.u32 	{%r2739, %r2740}, [%dense_global];
 	ld.global.u64 	%rd426, [%rd4+37];
 	add.s64 	%rd427, %rd426, %rd422;
 	ld.u8 	%r2743, [%rd427];
@@ -1102,7 +1108,8 @@ $L__BB10_373:
 	add.s32 	%r2745, %r2738, %r412;
 	cvt.s64.s32 	%rd428, %r2745;
 	add.s64 	%rd429, %rd425, %rd52;
-	ld.v2.u32 	{%r2746, %r2747}, [%rd429];
+	cvta.to.global.u64 	%dense_global, %rd429;
+	ld.global.L1::no_allocate.v2.u32 	{%r2746, %r2747}, [%dense_global];
 	add.s64 	%rd430, %rd426, %rd428;
 	ld.u8 	%r2750, [%rd430];
 	shl.b32 	%r2751, %r2750, 20;
@@ -1111,7 +1118,8 @@ $L__BB10_373:
 	add.s32 	%r2752, %r2745, %r412;
 	cvt.s64.s32 	%rd431, %r2752;
 	add.s64 	%rd432, %rd429, %rd52;
-	ld.v2.u32 	{%r2753, %r2754}, [%rd432];
+	cvta.to.global.u64 	%dense_global, %rd432;
+	ld.global.L1::no_allocate.v2.u32 	{%r2753, %r2754}, [%dense_global];
 	add.s64 	%rd433, %rd426, %rd431;
 	ld.u8 	%r2757, [%rd433];
 	shl.b32 	%r2758, %r2757, 20;
@@ -1120,7 +1128,8 @@ $L__BB10_373:
 	add.s32 	%r2759, %r2752, %r412;
 	cvt.s64.s32 	%rd434, %r2759;
 	add.s64 	%rd435, %rd432, %rd52;
-	ld.v2.u32 	{%r2760, %r2761}, [%rd435];
+	cvta.to.global.u64 	%dense_global, %rd435;
+	ld.global.L1::no_allocate.v2.u32 	{%r2760, %r2761}, [%dense_global];
 	add.s64 	%rd436, %rd426, %rd434;
 	ld.u8 	%r2764, [%rd436];
 	shl.b32 	%r2765, %r2764, 20;
@@ -2023,13 +2032,17 @@ $L__BB10_425:
 	ld.global.u64 	%rd466, [%rd4+29];
 	mul.wide.s32 	%rd467, %r3100, 16;
 	add.s64 	%rd468, %rd466, %rd467;
-	ld.v4.u32 	{%r3101, %r3102, %r3103, %r3104}, [%rd468];
+	cvta.to.global.u64 	%dense_global, %rd468;
+	ld.global.L1::no_allocate.v4.u32 	{%r3101, %r3102, %r3103, %r3104}, [%dense_global];
 	add.s64 	%rd469, %rd468, %rd61;
-	ld.v4.u32 	{%r3109, %r3110, %r3111, %r3112}, [%rd469];
+	cvta.to.global.u64 	%dense_global, %rd469;
+	ld.global.L1::no_allocate.v4.u32 	{%r3109, %r3110, %r3111, %r3112}, [%dense_global];
 	add.s64 	%rd470, %rd469, %rd61;
-	ld.v4.u32 	{%r3117, %r3118, %r3119, %r3120}, [%rd470];
+	cvta.to.global.u64 	%dense_global, %rd470;
+	ld.global.L1::no_allocate.v4.u32 	{%r3117, %r3118, %r3119, %r3120}, [%dense_global];
 	add.s64 	%rd471, %rd470, %rd61;
-	ld.v4.u32 	{%r3125, %r3126, %r3127, %r3128}, [%rd471];
+	cvta.to.global.u64 	%dense_global, %rd471;
+	ld.global.L1::no_allocate.v4.u32 	{%r3125, %r3126, %r3127, %r3128}, [%dense_global];
 	shl.b32 	%r3133, %r3099, 3;
 	ld.global.u64 	%rd472, [%rd4+45];
 	mul.wide.s32 	%rd473, %r3133, 4;

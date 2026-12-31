@@ -11,6 +11,7 @@
 .minnctapersm 1
 {
 	.local .align 16 .b8 	__local_depot7[32];
+	.reg .b64 	%stream_ptr;
 	.reg .b64 	%SP;
 	.reg .b64 	%SPL;
 	.reg .pred 	%p<1770>;
@@ -3949,7 +3950,8 @@ $L__BB7_176:
 	ld.u64 	%rd215, [%rd10];
 	mul.wide.s32 	%rd216, %r2220, 16;
 	add.s64 	%rd217, %rd215, %rd216;
-	ld.v4.u32 	{%r2221, %r2222, %r2223, %r2224}, [%rd217];
+	cvta.to.global.u64 	%stream_ptr, %rd217;
+	ld.global.L1::no_allocate.v4.u32 	{%r2221, %r2222, %r2223, %r2224}, [%stream_ptr];
 	mov.u32 	%r2227, 1;
 	mov.u32 	%r2229, 2;
 	ld.u64 	%rd218, [%rd10+8];
@@ -3957,9 +3959,12 @@ $L__BB7_176:
 	add.s64 	%rd220, %rd218, %rd219;
 	ld.u64 	%rd221, [%rd10+16];
 	add.s64 	%rd222, %rd221, %rd214;
-	ld.u8 	%r2231, [%rd222];
-	ld.v4.u32 	{%r2232, %r2233, %r2234, %r2235}, [%rd217+1536];
-	ld.u8 	%r2240, [%rd222+96];
+	cvta.to.global.u64 	%stream_ptr, %rd222;
+	ld.global.L1::no_allocate.u8 	%r2231, [%stream_ptr];
+	cvta.to.global.u64 	%stream_ptr, %rd217;
+	ld.global.L1::no_allocate.v4.u32 	{%r2232, %r2233, %r2234, %r2235}, [%stream_ptr+1536];
+	cvta.to.global.u64 	%stream_ptr, %rd222;
+	ld.global.L1::no_allocate.u8 	%r2240, [%stream_ptr+96];
 	ld.global.u64 	%rd223, [%rd4+53];
 	shl.b64 	%rd224, %rd11, 4;
 	add.s64 	%rd225, %rd223, %rd224;
@@ -3973,7 +3978,8 @@ $L__BB7_176:
 	ld.v4.f32 	{%f1737, %f1738, %f1739, %f1740}, [%rd225+86016];
 	shl.b32 	%r2241, %r2221, 19;
 	and.b32  	%r2242, %r2241, 7864320;
-	ld.u32 	%r2243, [%rd220];
+	cvta.to.global.u64 	%stream_ptr, %rd220;
+	ld.global.L1::no_allocate.u32 	%r2243, [%stream_ptr];
 	shl.b32 	%r2244, %r2243, 18;
 	and.b32  	%r2245, %r2244, 262144;
 	or.b32  	%r2246, %r2242, %r2245;
@@ -4046,7 +4052,8 @@ $L__BB7_176:
 	add.f32 	%f1788, %f1787, 0f00000000;
 	shl.b32 	%r2269, %r2232, 19;
 	and.b32  	%r2270, %r2269, 7864320;
-	ld.u32 	%r2271, [%rd220+384];
+	cvta.to.global.u64 	%stream_ptr, %rd220;
+	ld.global.L1::no_allocate.u32 	%r2271, [%stream_ptr+384];
 	shl.b32 	%r2272, %r2271, 18;
 	and.b32  	%r2273, %r2272, 262144;
 	or.b32  	%r2274, %r2270, %r2273;
@@ -5189,10 +5196,14 @@ $L__BB7_176:
 	mul.f32 	%f2960, %f2896, 0f42000000;
 	sub.f32 	%f2961, %f2960, %f2956;
 	fma.rn.f32 	%f2962, %f2961, %f2903, 0f00000000;
-	ld.v4.u32 	{%r2632, %r2633, %r2634, %r2635}, [%rd217+512];
-	ld.u8 	%r2640, [%rd222+32];
-	ld.v4.u32 	{%r2641, %r2642, %r2643, %r2644}, [%rd217+2048];
-	ld.u8 	%r2649, [%rd222+128];
+	cvta.to.global.u64 	%stream_ptr, %rd217;
+	ld.global.L1::no_allocate.v4.u32 	{%r2632, %r2633, %r2634, %r2635}, [%stream_ptr+512];
+	cvta.to.global.u64 	%stream_ptr, %rd222;
+	ld.global.L1::no_allocate.u8 	%r2640, [%stream_ptr+32];
+	cvta.to.global.u64 	%stream_ptr, %rd217;
+	ld.global.L1::no_allocate.v4.u32 	{%r2641, %r2642, %r2643, %r2644}, [%stream_ptr+2048];
+	cvta.to.global.u64 	%stream_ptr, %rd222;
+	ld.global.L1::no_allocate.u8 	%r2649, [%stream_ptr+128];
 	ld.v4.f32 	{%f2963, %f2964, %f2965, %f2966}, [%rd225+4096];
 	ld.v4.f32 	{%f2971, %f2972, %f2973, %f2974}, [%rd225+16384];
 	ld.v4.f32 	{%f2979, %f2980, %f2981, %f2982}, [%rd225+28672];
@@ -5203,7 +5214,8 @@ $L__BB7_176:
 	ld.v4.f32 	{%f3019, %f3020, %f3021, %f3022}, [%rd225+90112];
 	shl.b32 	%r2650, %r2632, 19;
 	and.b32  	%r2651, %r2650, 7864320;
-	ld.u32 	%r2652, [%rd220+128];
+	cvta.to.global.u64 	%stream_ptr, %rd220;
+	ld.global.L1::no_allocate.u32 	%r2652, [%stream_ptr+128];
 	shl.b32 	%r2653, %r2652, 18;
 	and.b32  	%r2654, %r2653, 262144;
 	or.b32  	%r2655, %r2651, %r2654;
@@ -5272,7 +5284,8 @@ $L__BB7_176:
 	add.f32 	%f3070, %f3069, 0f00000000;
 	shl.b32 	%r2675, %r2641, 19;
 	and.b32  	%r2676, %r2675, 7864320;
-	ld.u32 	%r2677, [%rd220+512];
+	cvta.to.global.u64 	%stream_ptr, %rd220;
+	ld.global.L1::no_allocate.u32 	%r2677, [%stream_ptr+512];
 	shl.b32 	%r2678, %r2677, 18;
 	and.b32  	%r2679, %r2678, 262144;
 	or.b32  	%r2680, %r2676, %r2679;
@@ -6415,10 +6428,14 @@ $L__BB7_176:
 	mul.f32 	%f4242, %f4178, 0f42000000;
 	sub.f32 	%f4243, %f4242, %f4238;
 	fma.rn.f32 	%f4244, %f4243, %f4185, %f2962;
-	ld.v4.u32 	{%r3038, %r3039, %r3040, %r3041}, [%rd217+1024];
-	ld.u8 	%r3046, [%rd222+64];
-	ld.v4.u32 	{%r3047, %r3048, %r3049, %r3050}, [%rd217+2560];
-	ld.u8 	%r3055, [%rd222+160];
+	cvta.to.global.u64 	%stream_ptr, %rd217;
+	ld.global.L1::no_allocate.v4.u32 	{%r3038, %r3039, %r3040, %r3041}, [%stream_ptr+1024];
+	cvta.to.global.u64 	%stream_ptr, %rd222;
+	ld.global.L1::no_allocate.u8 	%r3046, [%stream_ptr+64];
+	cvta.to.global.u64 	%stream_ptr, %rd217;
+	ld.global.L1::no_allocate.v4.u32 	{%r3047, %r3048, %r3049, %r3050}, [%stream_ptr+2560];
+	cvta.to.global.u64 	%stream_ptr, %rd222;
+	ld.global.L1::no_allocate.u8 	%r3055, [%stream_ptr+160];
 	ld.v4.f32 	{%f4245, %f4246, %f4247, %f4248}, [%rd225+8192];
 	ld.v4.f32 	{%f4253, %f4254, %f4255, %f4256}, [%rd225+20480];
 	ld.v4.f32 	{%f4261, %f4262, %f4263, %f4264}, [%rd225+32768];
@@ -6429,7 +6446,8 @@ $L__BB7_176:
 	ld.v4.f32 	{%f4301, %f4302, %f4303, %f4304}, [%rd225+94208];
 	shl.b32 	%r3056, %r3038, 19;
 	and.b32  	%r3057, %r3056, 7864320;
-	ld.u32 	%r3058, [%rd220+256];
+	cvta.to.global.u64 	%stream_ptr, %rd220;
+	ld.global.L1::no_allocate.u32 	%r3058, [%stream_ptr+256];
 	shl.b32 	%r3059, %r3058, 18;
 	and.b32  	%r3060, %r3059, 262144;
 	or.b32  	%r3061, %r3057, %r3060;
@@ -6498,7 +6516,8 @@ $L__BB7_176:
 	add.f32 	%f4352, %f4351, 0f00000000;
 	shl.b32 	%r3081, %r3047, 19;
 	and.b32  	%r3082, %r3081, 7864320;
-	ld.u32 	%r3083, [%rd220+640];
+	cvta.to.global.u64 	%stream_ptr, %rd220;
+	ld.global.L1::no_allocate.u32 	%r3083, [%stream_ptr+640];
 	shl.b32 	%r3084, %r3083, 18;
 	and.b32  	%r3085, %r3084, 262144;
 	or.b32  	%r3086, %r3082, %r3085;
