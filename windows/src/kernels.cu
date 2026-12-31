@@ -520,7 +520,7 @@ template <int NT> FN void gdp(const Op &op, const Pass &p) {
         UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) S[n][j] = state[n * 4 * KDIM + j];
         // Takes in token t of x. What the state then answers to its query ends up in have.
         float have[SETS];
-        auto step = [&](const float *x, const float *decays, const float *opens, int t) {
+        auto step = [&](const float *x, const float *decays, const float *opens, int t, bool replay) {
             x += t * CONV;
             const float *key = x + 9216 + khead * KDIM + part * 8;
             float k[STEPS + 1][8], v[SETS][STEPS], open[STEPS];       // the last key is the query
@@ -529,7 +529,7 @@ template <int NT> FN void gdp(const Op &op, const Pass &p) {
             UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int m = 0; m < STEPS; m++) v[n][m] = x[m * WIDTH + head * VDIM + row + n * 4];
             UNROLL for (int m = 0; m < STEPS; m++) { open[m] = opens[(t * STEPS + m) * VHEADS + head]; }
             const float z = decays[t * VHEADS + head] + bias;
-            const float decay = expf(-rate * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
+            const float decay = replay ? decays[t * VHEADS + head] : expf(-rate * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
             UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) S[n][j] *= decay;
             // have = S . k / |k|, and inv = 1 / |k|.
             float inv;
@@ -550,9 +550,9 @@ template <int NT> FN void gdp(const Op &op, const Pass &p) {
             along(k[STEPS]);
         };
         const float *kept = (const float *)op.kept;
-        for (int t = 1; t <= p.replayed; t++) step(kept, kept + FEW * CONV, kept + FEW * (CONV + VHEADS), t);
+        for (int t = 1; t <= p.replayed; t++) step(kept, kept + FEW * CONV, kept + FEW * (CONV + VHEADS), t, true);
         for (int t = 0; t < p.tokens; t++) {
-            step(op.in, op.in2, op.in3, t);
+            step(op.in, op.in2, op.in3, t, false);
             if (part == 0) UNROLL for (int n = 0; n < SETS; n++) ((float *)op.out)[t * WIDTH + head * VDIM + row + n * 4] = have[n] * 0.125f;
             if (t + 1 == p.stored) UNROLL for (int n = 0; n < SETS; n++) UNROLL for (int j = 0; j < 8; j++) state[n * 4 * KDIM + j] = S[n][j];
         }
@@ -563,7 +563,11 @@ template <int NT> FN void gdp(const Op &op, const Pass &p) {
 FN void keep(const Op &op, int tokens) {
     float *to = (float *)op.out;
     share(tokens * CONV / 32, [&](int i) { to[i * 32 + lane()] = op.in[i * 32 + lane()]; });
-    share(tokens * VHEADS / 32, [&](int i) { to[FEW * CONV + i * 32 + lane()] = op.in2[i * 32 + lane()]; });
+    share(tokens * VHEADS / 32, [&](int i) {
+        const int at = i * 32 + lane(), head = at % VHEADS;
+        const float z = op.in2[at] + op.add[head];
+        to[FEW * CONV + at] = expf(-op.mul[head] * (fmaxf(z, 0) + log1pf(expf(-fabsf(z)))));
+    });
     share(tokens * STEPS * VHEADS / 32, [&](int i) { to[FEW * (CONV + VHEADS) + i * 32 + lane()] = op.in3[i * 32 + lane()]; });
 }
 

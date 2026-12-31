@@ -497,7 +497,7 @@ struct Engine {
             g.kept = kept;
             together([&] {
                 Op &keep = add(KEEP, scratch, kept);
-                keep.in2 = ga; keep.in3 = gb;
+                keep.in2 = ga; keep.in3 = gb; keep.mul = l.rate; keep.add = l.bias;
                 add(GATE, z, o).mul = l.gnorm;
             });
             mat(l.o, o, WIDTH, io, WIDTH, gate, io);
