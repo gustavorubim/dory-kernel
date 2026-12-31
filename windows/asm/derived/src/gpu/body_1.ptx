@@ -13,7 +13,7 @@
 	// Dense E4M3 pairs convert at their true exponent. PRE is now 2^-20.
 	.reg .b16 %mx_low_pair, %mx_high_pair, %mx_lo, %mx_hi;
 	.reg .b32 %mx_pair;
-	// Dense FP4 uses half exponent -14 and PRE 2^-12. The product retains 2^-26.
+	// Dense FP4 uses half exponent -14 and raw scales times 2^108. Products retain 2^-26.
 	.reg .b16 %lo, %hi_even, %hi_odd;
 	.reg .b32 %pair, %even, %odd, %mag, %sign;
 	// Eight sparse weights use the dense half encoding. Pair their scale bytes before widening.
@@ -750,7 +750,6 @@ $L__BB9_313:
 	ld.u8 	%r1844, [%rd364];
 	shl.b32 	%r1845, %r1844, 20;
 	mov.b32 	%f2581, %r1845;
-	mul.f32 	%f2582, %f2581, 0f7B800000;
 	add.s32 	%r1846, %r1839, %r286;
 	cvt.s64.s32 	%rd365, %r1846;
 	add.s64 	%rd366, %rd362, %rd52;
@@ -760,7 +759,6 @@ $L__BB9_313:
 	ld.u8 	%r1851, [%rd367];
 	shl.b32 	%r1852, %r1851, 20;
 	mov.b32 	%f2583, %r1852;
-	mul.f32 	%f2584, %f2583, 0f7B800000;
 	add.s32 	%r1853, %r1846, %r286;
 	cvt.s64.s32 	%rd368, %r1853;
 	add.s64 	%rd369, %rd366, %rd52;
@@ -770,7 +768,6 @@ $L__BB9_313:
 	ld.u8 	%r1858, [%rd370];
 	shl.b32 	%r1859, %r1858, 20;
 	mov.b32 	%f2585, %r1859;
-	mul.f32 	%f2586, %f2585, 0f7B800000;
 	add.s32 	%r1860, %r1853, %r286;
 	cvt.s64.s32 	%rd371, %r1860;
 	add.s64 	%rd372, %rd369, %rd52;
@@ -780,7 +777,6 @@ $L__BB9_313:
 	ld.u8 	%r1865, [%rd373];
 	shl.b32 	%r1866, %r1865, 20;
 	mov.b32 	%f2587, %r1866;
-	mul.f32 	%f2588, %f2587, 0f7B800000;
 	shl.b32 	%r1867, %r1838, 4;
 	ld.global.u64 	%rd374, [%rd4+45];
 	mul.wide.s32 	%rd375, %r1867, 4;
@@ -789,8 +785,8 @@ $L__BB9_313:
 	ld.v4.f32 	{%f2597, %f2598, %f2599, %f2600}, [%rd376+16];
 	ld.v4.f32 	{%f2605, %f2606, %f2607, %f2608}, [%rd376+32];
 	ld.v4.f32 	{%f2613, %f2614, %f2615, %f2616}, [%rd376+48];
-	selp.f32 	%f2621, 0f39800000, 0f00000000, %p424;
-	mul.f32 	%f2622, %f2621, %f2582;
+	selp.f32 	%f2621, 0f75800000, 0f00000000, %p424;
+	mul.f32 	%f2622, %f2621, %f2581;
 	shl.b32 	%mag, %r1840, 1;
 	and.b32 	%mag, %mag, 0x0e0e0e0e;
 	shl.b32 	%sign, %r1840, 4;
@@ -869,7 +865,7 @@ $L__BB9_313:
 	cvt.f32.f16 	%f2668, %hi_odd;
 	mul.f32 	%f2669, %f2622, %f2668;
 	fma.rn.f32 	%f3327, %f2616, %f2669, %f2667;
-	mul.f32 	%f2670, %f2621, %f2584;
+	mul.f32 	%f2670, %f2621, %f2583;
 	shl.b32 	%mag, %r1847, 1;
 	and.b32 	%mag, %mag, 0x0e0e0e0e;
 	shl.b32 	%sign, %r1847, 4;
@@ -948,7 +944,7 @@ $L__BB9_313:
 	cvt.f32.f16 	%f2716, %hi_odd;
 	mul.f32 	%f2717, %f2670, %f2716;
 	fma.rn.f32 	%f3326, %f2616, %f2717, %f2715;
-	mul.f32 	%f2718, %f2621, %f2586;
+	mul.f32 	%f2718, %f2621, %f2585;
 	shl.b32 	%mag, %r1854, 1;
 	and.b32 	%mag, %mag, 0x0e0e0e0e;
 	shl.b32 	%sign, %r1854, 4;
@@ -1027,7 +1023,7 @@ $L__BB9_313:
 	cvt.f32.f16 	%f2764, %hi_odd;
 	mul.f32 	%f2765, %f2718, %f2764;
 	fma.rn.f32 	%f3325, %f2616, %f2765, %f2763;
-	mul.f32 	%f2766, %f2621, %f2588;
+	mul.f32 	%f2766, %f2621, %f2587;
 	shl.b32 	%mag, %r1861, 1;
 	and.b32 	%mag, %mag, 0x0e0e0e0e;
 	shl.b32 	%sign, %r1861, 4;
