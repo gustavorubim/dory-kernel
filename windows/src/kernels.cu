@@ -198,7 +198,6 @@ template <int NT> FN int list_columns(const Op &op, int tokens, float *shared) {
     __syncthreads();
     int at = 0, total = 0;
     for (int k = 0; k < warps(); k++) { if (k < warp()) at += count[k]; total += count[k]; }
-    __syncthreads();
     const int lo = total * blockIdx.x / gridDim.x, n = total * (blockIdx.x + 1) / gridDim.x - lo;
     UNROLL for (int j = 0; j < EACH; j++) {
         const int number = at + __popc(live[j] & ((1u << lane()) - 1)) - lo;
@@ -237,13 +236,13 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, in
                     UNROLL for (int t = 0; t < NT; t++) acc[t][m] += exact * (&x[a][t / 4].x)[t % 4];
                 }
         }
-    __syncthreads();        // everyone is done with the list, so its memory is free
     if (SETS > 1) {
+        __syncthreads();    // reuse the list for partial sums
         if (set == 1) UNROLL for (int m = 0; m < 8; m++) shared[u * 8 + m] = acc[0][m];
         __syncthreads();
         if (set == 0) UNROLL for (int m = 0; m < 8; m++) acc[0][m] += shared[u * 8 + m];
-        __syncthreads();
     }
+    // The barrier before gather protects shared memory.
     // Neighbouring lanes write neighbouring numbers. If each lane wrote its 8 in a row, this would take 7 times as long.
     float *mine = (float *)op.state + blockIdx.x * SCORED * WIDTH + warp() % SPAN * 256 + lane();
     if (set == 0)
