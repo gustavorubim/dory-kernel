@@ -27,11 +27,8 @@
 	and.b32  	%r2, %r1, 31;
 	add.s64 	%rd1, %rd39, 136;
 	ld.global.u64 	%rd2, [%rd39+136];
-	ld.global.u32 	%r52, [%rd39+12];
-	shr.s32 	%r53, %r52, 31;
-	shr.u32 	%r54, %r53, 28;
-	add.s32 	%r55, %r52, %r54;
-	shr.s32 	%r3, %r55, 4;
+	// Only 3072 x 12288 mixer down projections use this turned layout.
+	mov.u32 	%r3, 192;
 	mul.lo.s32 	%r56, %r3, %r51;
 	mov.u32 	%r57, %ctaid.x;
 	add.s32 	%r58, %r57, 1;
@@ -43,7 +40,7 @@
 	setp.ge.s32 	%p9, %r926, %r4;
 	@%p9 bra 	$L__BB1_139;
 
-	ld.global.u32 	%r62, [%rd1+-120];
+	mov.u32 	%r62, 12288;
 	shl.b32 	%r64, %r1, 1;
 	and.b32  	%r8, %r64, 6;
 	shr.s32 	%r65, %r62, 31;
@@ -64,7 +61,7 @@ $L__BB1_2:
 	sub.s32 	%r71, %r11, %r70;
 	shl.b32 	%r72, %r71, 4;
 	or.b32  	%r13, %r72, %r9;
-	ld.global.u32 	%r73, [%rd1+-120];
+	mov.u32 	%r73, 12288;
 	setp.lt.s32 	%p10, %r73, 16;
 	mov.f32 	%f561, 0f00000000;
 	mov.f32 	%f562, %f561;
@@ -111,27 +108,16 @@ $L__BB1_6:
 	bra.uni 	$L__BB1_7;
 
 $L__BB1_8:
-	ld.global.u32 	%r687, [%rd1+-120];
-	shr.s32 	%r688, %r687, 31;
-	shr.u32 	%r689, %r688, 28;
-	add.s32 	%r690, %r687, %r689;
-	shr.s32 	%r928, %r690, 4;
+	mov.u32 	%r928, 768;
 	bra.uni 	$L__BB1_9;
 
 $L__BB1_7:
 	shl.b32 	%r925, %r12, 2;
 	cvt.u32.u64 	%r404, %rd4;
-	ld.global.u32 	%r405, [%rd1+-124];
-	shr.u32 	%r406, %r405, 31;
-	add.s32 	%r407, %r405, %r406;
-	shr.s32 	%r408, %r407, 1;
+	mov.u32 	%r408, 1536;
 	shl.b32 	%r409, %r408, 3;
 	mul.lo.s32 	%r410, %r408, 9;
-	ld.global.u32 	%r411, [%rd1+-120];
-	shr.s32 	%r412, %r411, 31;
-	shr.u32 	%r413, %r412, 28;
-	add.s32 	%r414, %r411, %r413;
-	shr.s32 	%r928, %r414, 4;
+	mov.u32 	%r928, 768;
 	mul.lo.s32 	%r415, %r928, %r925;
 	shl.b32 	%r416, %r927, 4;
 	or.b32  	%r417, %r416, %r8;
