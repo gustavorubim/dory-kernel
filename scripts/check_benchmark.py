@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "docs"))
@@ -81,18 +82,68 @@ def check_snapshot(platform, snapshot, readme):
     base, attempts, last, revisions = charts.parse(source)
     svg = charts.render(PLATFORMS[platform], snapshot, base, attempts, last, revisions)
     require(svg == read(f"docs/figures/hill-climb-{platform}.svg"), f"{platform}: stale snapshot SVG")
-    wins = sum(r["verdict"] == "merge" for r in attempts)
-    metrics = [f"{base['metrics'][k]:,.2f} → **{last['metrics'][k]:,.2f}**"
-               for k in ("decode", "prefill", "memory")]
-    for i, key in enumerate(("decode", "prefill")):
-        metrics[i] += f" ({last['metrics'][key] / base['metrics'][key]:.2f}×)"
-    cells = metrics + [f"**{last['score']:.2f}×**", f"{wins} / {len(attempts)}"]
-    require(f"]({platform}/experiments/chart.html) | " + " | ".join(cells) + " |" in readme,
-            f"{platform}: README results differ from snapshot")
+    check_table(readme, f"{platform}/experiments/chart.html", base["metrics"], attempts,
+                last["metrics"], last["score"])
     binary = git("show", f"{snapshot}:{platform}/src/guesser.bin")
     require(hashlib.sha256(binary).hexdigest() in read("docs/PROVENANCE.md"),
             f"{platform}: missing snapshot drafter digest")
     return source
+
+
+def check_table(readme, chart, base, attempts, last, score):
+    wins = sum(r["verdict"] == "merge" for r in attempts)
+    metrics = [f"{base[k]:,.2f} → **{last[k]:,.2f}**"
+               for k in ("decode", "prefill", "memory")]
+    for i, key in enumerate(("decode", "prefill")):
+        metrics[i] += f" ({last[key] / base[key]:.2f}×)"
+    cells = metrics + [f"**{score:.2f}×**", f"{wins} / {len(attempts)}"]
+    require(f"]({chart}) | " + " | ".join(cells) + " |" in readme,
+            f"{chart}: README results differ from snapshot")
+
+
+def check_series(directory, snapshot, base):
+    ledger = f"{directory}/ledger.jsonl"
+    source = read(ledger)
+    for revision in (snapshot, base):
+        if revision and git("ls-tree", revision, "--", ledger):
+            previous = git("show", f"{revision}:{ledger}").decode()
+            require(source.startswith(previous), f"{ledger}: earlier rows changed relative to {revision}")
+    return [json.loads(line) for line in source.splitlines()]
+
+
+def check_assembly(snapshot, readme, base):
+    directory = "windows/asm/derived/experiments"
+    rows = check_series(directory, snapshot, base)
+    pinned = list(map(json.loads, git("show", f"{snapshot}:{directory}/ledger.jsonl").splitlines()))
+    winner = next(r for r in reversed(pinned) if r["verdict"] == "merge")
+    baseline, *_ = charts.parse(git("show", f"{snapshot}:windows/experiments/ledger.jsonl").decode())
+    duel = winner["duel"]
+    check_table(readme, "docs/figures/hill-climb-assembly.html", baseline["metrics"],
+                pinned[1:], duel["candidate"], duel["score"])
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run([sys.executable, str(ROOT / "docs/snapshot_assembly.py"), snapshot,
+                        "--out", folder], check=True)
+        for suffix in ("html", "svg"):
+            name = f"hill-climb-assembly.{suffix}"
+            require((Path(folder) / name).read_text(encoding="utf-8") == read(f"docs/figures/{name}"),
+                    f"assembly: stale {name}")
+    print(f"assembly: {len(rows)} rows including D000, snapshot winner {winner['id']}")
+    return {r["revision"] for r in rows}
+
+
+def check_trainer(snapshot, base):
+    directory = "windows/drafter/coupled"
+    rows = check_series(directory, snapshot, base)
+    status = json.loads(read(f"{directory}/status.json"))
+    profile = json.loads(read(f"{directory}/active.json"))["profile"]
+    winner = next(r for r in reversed(rows) if r["verdict"] == "merge")
+    require(status["completed"] == len(rows) and status["decisions"] == [r["name"] for r in rows],
+            "trainer: decision history differs from status")
+    require(status["trainer"] == winner["name"] and status["config"] == winner["config"],
+            "trainer: selected configuration differs from the last promotion")
+    require(status["version"] == json.loads(read(f"{directory}/{profile}"))["version"],
+            "trainer: active timing profile differs from status")
+    print(f"trainer: {len(rows)} decisions, {winner['name']} selected, profile {profile}")
 
 
 def check_links():
@@ -112,12 +163,13 @@ def main():
     parser.add_argument("--models", type=Path, help="Also hash the downloaded models under this directory")
     args = parser.parse_args()
     readme = read("README.md")
-    snapshot = re.search(r"/commit/([0-9a-f]{40})\)", readme)
+    snapshot = re.search(r"^Benchmark snapshot `([0-9a-f]{40})`", readme, re.M)
     require(snapshot, "README snapshot commit missing")
     require(hashlib.sha256(read("bench/prompts.json").encode()).hexdigest() == PROMPTS,
             "Frozen v1 prompt IDs changed")
     check_links()
-    commits = set()
+    commits = check_assembly(snapshot[1], readme, args.base)
+    check_trainer(snapshot[1], args.base)
     for platform in PLATFORMS:
         ledger = f"{platform}/experiments/ledger.jsonl"
         source = read(ledger)

@@ -1,8 +1,8 @@
 # How to inspect an experiment
 
-Each machine has its own sequence. [Mac #027](../mac/experiments/027-four-small-gains.md) and [Windows #027](../windows/experiments/027-lean-head.md) are different experiments. A branch may have several attempts. The first three digits identify the idea. The chart follows ledger order.
+Use the [team guide](ENGINES.md) to identify the accepted builds and trainer. Each series has its own sequence. [Mac #027](../mac/experiments/027-four-small-gains.md) and [Windows #027](../windows/experiments/027-lean-head.md) are different experiments. A branch may have several attempts. The first three digits identify the idea. The chart follows ledger order.
 
-Use **Mac Inference · Metal** for the Mac ledger and **Windows Inference · CUDA** for the Windows ledger. The [Windows Inference · Assembly](figures/hill-climb-assembly.html) plot follows the D-series, which tunes the PTX extracted from [CUDA #055](../windows/experiments/review-20261231.md). Its reassembled starting point is D000. The D-series has its own decisions and a separate local ledger. To refresh the plot and table from a committed research revision, run `python docs/snapshot_assembly.py REVISION` in a documentation checkout with that revision available locally. The [three-proposal](../windows/drafter/README.md) and [seven-proposal](../windows/drafter/coupled/README.md) drafter studies record training decisions separately from measured inference results.
+Use **Mac Inference · Metal** for the Mac ledger and **Windows Inference · CUDA** for the Windows ledger. The [Windows Inference · Assembly](figures/hill-climb-assembly.html) plot follows the D-series, which tunes the PTX extracted from [CUDA #055](../windows/experiments/review-20261231.md). Its reassembled starting point is D000. The D-series has its own decisions and a [separate ledger](../windows/asm/derived/experiments/ledger.jsonl) on main. For ASM, match `id` and `attempt`, inspect `base` and `revision` and read `duel` for paired results. The [D030 review](../windows/asm/derived/experiments/review-D030.md) uses #055 as its comparison. To refresh the plot and table from a committed research revision, run `python docs/snapshot_assembly.py REVISION` in a documentation checkout with that revision available locally. The [three-proposal](../windows/drafter/README.md) and [seven-proposal](../windows/drafter/coupled/README.md) drafter studies record training decisions separately from measured inference results.
 
 ## Follow a result back to the code
 
@@ -28,7 +28,7 @@ The [Windows #023](../windows/experiments/023-grouped-attention.md) and [Windows
 
 ## Suggested reading
 
-The [31 December Windows review](../windows/experiments/review-20261231.md) explains why #055 remains the reference after #056. It separates the official results from repeated comparisons and the reserved prompts.
+The [31 December Windows review](../windows/experiments/review-20261231.md) explains why #055 was the reference after #056. [CUDA #057](../windows/experiments/057-stream-weights.md) subsequently won five pairs and is the accepted C++/CUDA version. The earlier reserved measurements still describe #055.
 
 | Question | Experiments |
 | --- | --- |

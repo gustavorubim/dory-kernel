@@ -1,25 +1,23 @@
 # Reproduce the inference benchmark
 
-Run commands from the root of a full Git clone. The two engines require different machines. The records and charts can be checked on either machine without downloading model weights.
+Start at the root of a full Git checkout containing the [team snapshot](docs/ENGINES.md). Metal needs a Mac. C++/CUDA and ASM use the Windows PC. Both platforms can verify the records, trainer selection and all three charts without downloading model weights.
 
 ## Verify the record without a GPU
 
 Use Git and Python 3.11 or newer. On macOS substitute `python3` for `python`.
 
 ```sh
-git clone https://github.com/gustavorubim/dory-kernel.git
-cd dory-kernel
 python scripts/check_benchmark.py
 python -m unittest discover -s tests -p "test_benchmark.py"
 ```
 
-The checker recalculates scores from the last preceding baseline, checks frozen prompt IDs, compares both HTML payloads with the current ledgers, and verifies the README table, binary hashes and SVGs against its linked snapshot. It also checks local Markdown paths. A shallow clone can be missing the snapshot. Use a full clone with all published branches for the history check.
+The checker recalculates Mac and CUDA scores from the last preceding baseline, checks frozen prompt IDs, and compares the two interactive HTML payloads with their ledgers. It regenerates the ASM snapshot in temporary storage and checks the three README rows and SVGs, deployed weight hashes, trainer decisions, selected configuration, active timing profile and local Markdown paths. The README pins a full Git hash. A shallow clone or a remote checkout can lack the local snapshot or rejected branches.
 
 ```sh
 python scripts/check_benchmark.py --strict-history
 ```
 
-The strict check fails if any recorded candidate or parent is unavailable or ambiguous. See [known history gaps](docs/EXPERIMENTS.md#history-and-exceptions). Use `--base <commit>` to check that both ledgers preserved all earlier lines. The optional [chat tests](scripts/CHAT.md) require the Python tokenizers package.
+The strict check also requires the recorded Mac and CUDA candidates and parents and the D-series revisions to be locally available and unambiguous. See [known history gaps](docs/EXPERIMENTS.md#history-and-exceptions). Use `--base <commit>` to check that the three inference ledgers and coupled trainer ledger preserve their earlier lines. The optional [chat tests](scripts/CHAT.md) require the Python tokenizers package.
 
 ## Prepare a measurement machine
 
@@ -27,7 +25,7 @@ Use a clean clone on the default `main` branch. Record `git rev-parse HEAD` befo
 
 ```sh
 git clone --no-checkout . ../dory-snapshot
-git -C ../dory-snapshot switch -C main d51197e44a5b5e49bad6a541af4874bb2b52d0b6
+git -C ../dory-snapshot switch -C main 59d1493de582a920c9cce3e510ae135ecfbf7339
 ```
 
 Run setup and timing commands inside the measurement clone. For a historical clone, run the model hash check from the current checkout with `--models ../dory-snapshot/models`.
@@ -64,6 +62,18 @@ git -C third_party/llama.cpp-dory checkout --detach 98738892f86939ae07284cf42bee
 
 The compiled engine expects `windows/src/guesser.bin` relative to its build directory. Keep the checkout layout intact.
 
+### Windows · ASM
+
+Use the same RTX 4070, CUDA 13.0, Visual Studio 2022 and local Dory model as CUDA. Use a Python interpreter with NumPy and a full Git checkout with the original 055 sources at `1022f21`. From the repository root in PowerShell, export the accepted D-series build and start it when the GPU is free.
+
+```powershell
+$env:PYTHONUTF8 = "1"
+python -B windows/asm/derived/export.py
+python -B windows/asm/derived/launch.py
+```
+
+The [exporter](windows/asm/derived/export.py) restores the original host inputs in ignored build storage and verifies the x64, PTX and cubin identities. The [launcher](windows/asm/derived/launch.py) checks the exact Dory shards, configuration, exported executable and `seven_all` before starting the token JSON stream. Use `--chat 1` for chat. The qualified settings are two loops and a 4,096-token context. The handwritten study in `windows/asm/` has a different target.
+
 ## Check inputs and reference output
 
 ```sh
@@ -90,15 +100,17 @@ Keep port 8099 free, connect the Mac to power and let the machine cool. Run one 
 | Machine | Command |
 | --- | --- |
 | Mac | `uv run bench/run.py holdout` |
-| Windows | `uv run windows/bench/run.py holdout` |
+| Windows C++/CUDA | `uv run windows/bench/run.py holdout` |
 
-The command builds the local engine and prints four results, running llama.cpp and the custom engine on the speed set and then on the reserved set. It leaves the ledgers alone. It does not run a five-round duel or regenerate quality measurements. For a single run, divide the engine's decode rate by llama.cpp's rate **in the same run and on the same set**. For the [Windows #055 comparison](windows/experiments/holdout-20261231.json), group the three runs by prompt set, take the median decode rate for each engine, then divide those medians before rounding. The main results table uses the ledger baseline instead. Record all runs, including slower ones. Report the number of repetitions and variation separately for each set.
+These two commands cover the platform judges. The [D-series evaluator](windows/asm/derived/README.md#research-checkouts-only) has a separate research checkout and pinned 055 control. See the [D029 five-pair comparison](windows/asm/derived/experiments/review-D030.md) for its latest direct measurement.
+
+Each platform command builds the local engine and prints four results, running llama.cpp and the custom engine on the speed set and then on the reserved set. It leaves the ledgers alone. It does not run a five-round duel or regenerate quality measurements. For a single run, divide the engine's decode rate by llama.cpp's rate **in the same run and on the same set**. For the [Windows #055 comparison](windows/experiments/holdout-20261231.json), group the three runs by prompt set, take the median decode rate for each engine, then divide those medians before rounding. The main results table uses the ledger baseline instead. Record all runs, including slower ones. Report the number of repetitions and variation separately for each set.
 
 Use the [snapshot results](README.md#inference-results) as a reference for scale. Different clocks, thermal conditions and prompts affect absolute rates. The [protocol](docs/METHODOLOGY.md) explains the timing, memory and acceptance rules. The commands `baseline`, `noise` and `judge` can change research records. They belong to the [maintainer workflow](AGENTS.md).
 
 ## View the interactive charts
 
-Run `python scripts/prepare_pages.py` and open `build/inference-pages/index.html` in a browser. The two pages share navigation and show the latest accepted score, measured memory and KL in scientific notation. They embed the same records as the committed charts. No server is required.
+Run `python scripts/prepare_pages.py` and open `build/inference-pages/index.html` in a browser. The index links to Metal, CUDA and ASM. All three pages share navigation. The first two embed their current ledgers. The ASM page includes direct comparisons and the D-series attempt table at the pinned snapshot. No server is required.
 
 ## Regenerate charts separately
 
@@ -108,7 +120,8 @@ The committed interactive HTML files follow the local ledgers. Generate copies u
 python -c "from pathlib import Path; Path('build/previews').mkdir(parents=True, exist_ok=True)"
 python bench/chart.py --out build/previews/mac.html
 python bench/chart.py --ledger windows/experiments/ledger.jsonl --out build/previews/windows.html
-python docs/plot_hill_climbs.py --ref d51197e44a5b5e49bad6a541af4874bb2b52d0b6 --out build/previews
+python docs/plot_hill_climbs.py --ref 59d1493de582a920c9cce3e510ae135ecfbf7339 --out build/previews
+python docs/snapshot_assembly.py 59d1493de582a920c9cce3e510ae135ecfbf7339 --out build/previews
 ```
 
-For a publication update after regenerating the tracked HTML, run `python scripts/prepare_pages.py --refresh-charts` in a separate documentation checkout. This applies the platform titles, metric labels and decode multipliers to both tracked charts. Check the embedded records with `python scripts/check_benchmark.py --strict-history` before publishing.
+To refresh the README snapshot in a documentation checkout, pin one commit containing all the result records. Update the README hash and table and the pinned commands here. Run both `docs/` commands above with that commit and omit `--out` to regenerate the tracked previews. After regenerating the Mac and CUDA HTML, run `python scripts/prepare_pages.py --refresh-charts` in a separate documentation checkout. This applies the platform titles, metric labels and decode multipliers to both tracked charts. Check the embedded records with `python scripts/check_benchmark.py --strict-history` before publishing.

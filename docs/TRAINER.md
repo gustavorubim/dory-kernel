@@ -2,7 +2,7 @@
 
 The **drafter** is a small neural network that tries to predict what Dory will say next. Dory 2.0 4B stays frozen. It supplies the training examples and makes every final token decision. The optimization goal is to **emit more verified tokens per second**. A modest predictor can help if it lets the GPU reuse the same model weights across several positions in one pass.
 
-This guide follows the Windows `seven_all` drafter in [CUDA #055](../windows/experiments/055-matrix-barriers.md). The [assembly climb](figures/hill-climb-assembly.html) keeps that drafter fixed while changing the GPU instructions.
+[CUDA #057](../windows/experiments/057-stream-weights.md) and [ASM D029](../windows/asm/derived/experiments/D029-norm-parameters.md) both use the Windows `seven_all` drafter. The [trainer status](../windows/drafter/coupled/status.json) records `third_epoch` as the training winner after 25 decisions. Section 5 explains why the engine kept `seven_all`. See the [team guide](ENGINES.md) and [local trainer commands](../windows/drafter/coupled/README.md#local-commands) before continuing.
 
 ## One pass, worked through
 
@@ -77,4 +77,4 @@ The [trainer runner](../windows/drafter/coupled/runner.py) compares one change a
 
 The [25-decision study](../windows/drafter/coupled/review-025.md) shows why these tests matter. On the reserved reporting windows, `third_epoch` increased the estimate from **2.533 to 2.570 verified tokens per pass**, or **254.11 to 257.07 estimated tok/s**. It then lost all five official speed comparisons in [Windows #053](../windows/experiments/053-third-epoch.md). The other trainer winner, [longer7](../windows/experiments/044-longer-seven.md), also failed the engine gate. **The deployed weights remain `seven_all`.**
 
-Those estimates use the CUDA #055 cost profile and a different prompt mix from the four speed prompts. Before using the trainer to rank candidates for an assembly build, measure that build's own verification widths, drafting costs and replay times. A faster wide verifier can make longer proposals worthwhile even with exactly the same trained weights.
+Those estimates use the CUDA #055 cost profile and a different prompt mix from the four speed prompts. Before using the trainer to rank candidates for CUDA #057 or an assembly build, measure that build's own verification widths, drafting costs and replay times. A faster wide verifier can make longer proposals worthwhile even with exactly the same trained weights.
