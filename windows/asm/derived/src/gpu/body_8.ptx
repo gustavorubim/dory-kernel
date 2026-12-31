@@ -543,7 +543,8 @@ $L__BB11_332:
 	cvt.s64.s32 	%rd377, %r2333;
 	ld.global.u64 	%rd378, [%rd4+37];
 	add.s64 	%rd379, %rd378, %rd377;
-	ld.u8 	%r2334, [%rd379];
+	cvta.to.global.u64 	%dense_global, %rd379;
+	ld.global.L1::no_allocate.u8 	%r2334, [%dense_global];
 	shl.b32 	%r2335, %r2334, 23;
 	add.s32 	%r2336, %r2325, %r402;
 	add.s64 	%rd380, %rd376, %rd43;
@@ -555,7 +556,8 @@ $L__BB11_332:
 	shr.s32 	%r2344, %r2343, 2;
 	cvt.s64.s32 	%rd381, %r2344;
 	add.s64 	%rd382, %rd378, %rd381;
-	ld.u8 	%r2345, [%rd382];
+	cvta.to.global.u64 	%dense_global, %rd382;
+	ld.global.L1::no_allocate.u8 	%r2345, [%dense_global];
 	shl.b32 	%r2346, %r2345, 23;
 	add.s32 	%r2347, %r2336, %r402;
 	add.s64 	%rd383, %rd380, %rd43;
@@ -567,7 +569,8 @@ $L__BB11_332:
 	shr.s32 	%r2355, %r2354, 2;
 	cvt.s64.s32 	%rd384, %r2355;
 	add.s64 	%rd385, %rd378, %rd384;
-	ld.u8 	%r2356, [%rd385];
+	cvta.to.global.u64 	%dense_global, %rd385;
+	ld.global.L1::no_allocate.u8 	%r2356, [%dense_global];
 	shl.b32 	%r2357, %r2356, 23;
 	add.s32 	%r2358, %r2347, %r402;
 	add.s64 	%rd386, %rd383, %rd43;
@@ -579,7 +582,8 @@ $L__BB11_332:
 	shr.s32 	%r2366, %r2365, 2;
 	cvt.s64.s32 	%rd387, %r2366;
 	add.s64 	%rd388, %rd378, %rd387;
-	ld.u8 	%r2367, [%rd388];
+	cvta.to.global.u64 	%dense_global, %rd388;
+	ld.global.L1::no_allocate.u8 	%r2367, [%dense_global];
 	shl.b32 	%r2368, %r2367, 23;
 	add.s32 	%r2369, %r2358, %r402;
 	add.s64 	%rd389, %rd386, %rd43;
@@ -591,7 +595,8 @@ $L__BB11_332:
 	shr.s32 	%r2377, %r2376, 2;
 	cvt.s64.s32 	%rd390, %r2377;
 	add.s64 	%rd391, %rd378, %rd390;
-	ld.u8 	%r2378, [%rd391];
+	cvta.to.global.u64 	%dense_global, %rd391;
+	ld.global.L1::no_allocate.u8 	%r2378, [%dense_global];
 	shl.b32 	%r2379, %r2378, 23;
 	add.s32 	%r2380, %r2369, %r402;
 	add.s64 	%rd392, %rd389, %rd43;
@@ -603,7 +608,8 @@ $L__BB11_332:
 	shr.s32 	%r2388, %r2387, 2;
 	cvt.s64.s32 	%rd393, %r2388;
 	add.s64 	%rd394, %rd378, %rd393;
-	ld.u8 	%r2389, [%rd394];
+	cvta.to.global.u64 	%dense_global, %rd394;
+	ld.global.L1::no_allocate.u8 	%r2389, [%dense_global];
 	shl.b32 	%r2390, %r2389, 23;
 	add.s32 	%r2391, %r2380, %r402;
 	add.s64 	%rd395, %rd392, %rd43;
@@ -615,7 +621,8 @@ $L__BB11_332:
 	shr.s32 	%r2399, %r2398, 2;
 	cvt.s64.s32 	%rd396, %r2399;
 	add.s64 	%rd397, %rd378, %rd396;
-	ld.u8 	%r2400, [%rd397];
+	cvta.to.global.u64 	%dense_global, %rd397;
+	ld.global.L1::no_allocate.u8 	%r2400, [%dense_global];
 	shl.b32 	%r2401, %r2400, 23;
 	add.s32 	%r2402, %r2391, %r402;
 	add.s64 	%rd398, %rd395, %rd43;
@@ -627,7 +634,8 @@ $L__BB11_332:
 	shr.s32 	%r2410, %r2409, 2;
 	cvt.s64.s32 	%rd399, %r2410;
 	add.s64 	%rd400, %rd378, %rd399;
-	ld.u8 	%r2411, [%rd400];
+	cvta.to.global.u64 	%dense_global, %rd400;
+	ld.global.L1::no_allocate.u8 	%r2411, [%dense_global];
 	shl.b32 	%r2412, %r2411, 23;
 	selp.f32 	%f5339, 0f71800000, 0f00000000, %p559;
 	shl.b32 	%r2413, %r2324, 3;
@@ -2231,7 +2239,8 @@ $L__BB11_403:
 	ld.global.L1::no_allocate.v2.u32 	{%r2845, %r2846}, [%dense_global];
 	ld.global.u64 	%rd460, [%rd4+37];
 	add.s64 	%rd461, %rd460, %rd456;
-	ld.u8 	%r2849, [%rd461];
+	cvta.to.global.u64 	%dense_global, %rd461;
+	ld.global.L1::no_allocate.u8 	%r2849, [%dense_global];
 	shl.b32 	%r2850, %r2849, 20;
 	mov.b32 	%f6619, %r2850;
 	mul.f32 	%f6620, %f6619, 0f7B800000;
@@ -2241,7 +2250,8 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd463;
 	ld.global.L1::no_allocate.v2.u32 	{%r2852, %r2853}, [%dense_global];
 	add.s64 	%rd464, %rd460, %rd462;
-	ld.u8 	%r2856, [%rd464];
+	cvta.to.global.u64 	%dense_global, %rd464;
+	ld.global.L1::no_allocate.u8 	%r2856, [%dense_global];
 	shl.b32 	%r2857, %r2856, 20;
 	mov.b32 	%f6621, %r2857;
 	mul.f32 	%f6622, %f6621, 0f7B800000;
@@ -2251,7 +2261,8 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd466;
 	ld.global.L1::no_allocate.v2.u32 	{%r2859, %r2860}, [%dense_global];
 	add.s64 	%rd467, %rd460, %rd465;
-	ld.u8 	%r2863, [%rd467];
+	cvta.to.global.u64 	%dense_global, %rd467;
+	ld.global.L1::no_allocate.u8 	%r2863, [%dense_global];
 	shl.b32 	%r2864, %r2863, 20;
 	mov.b32 	%f6623, %r2864;
 	mul.f32 	%f6624, %f6623, 0f7B800000;
@@ -2261,7 +2272,8 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd469;
 	ld.global.L1::no_allocate.v2.u32 	{%r2866, %r2867}, [%dense_global];
 	add.s64 	%rd470, %rd460, %rd468;
-	ld.u8 	%r2870, [%rd470];
+	cvta.to.global.u64 	%dense_global, %rd470;
+	ld.global.L1::no_allocate.u8 	%r2870, [%dense_global];
 	shl.b32 	%r2871, %r2870, 20;
 	mov.b32 	%f6625, %r2871;
 	mul.f32 	%f6626, %f6625, 0f7B800000;
@@ -2271,7 +2283,8 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd472;
 	ld.global.L1::no_allocate.v2.u32 	{%r2873, %r2874}, [%dense_global];
 	add.s64 	%rd473, %rd460, %rd471;
-	ld.u8 	%r2877, [%rd473];
+	cvta.to.global.u64 	%dense_global, %rd473;
+	ld.global.L1::no_allocate.u8 	%r2877, [%dense_global];
 	shl.b32 	%r2878, %r2877, 20;
 	mov.b32 	%f6627, %r2878;
 	mul.f32 	%f6628, %f6627, 0f7B800000;
@@ -2281,7 +2294,8 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd475;
 	ld.global.L1::no_allocate.v2.u32 	{%r2880, %r2881}, [%dense_global];
 	add.s64 	%rd476, %rd460, %rd474;
-	ld.u8 	%r2884, [%rd476];
+	cvta.to.global.u64 	%dense_global, %rd476;
+	ld.global.L1::no_allocate.u8 	%r2884, [%dense_global];
 	shl.b32 	%r2885, %r2884, 20;
 	mov.b32 	%f6629, %r2885;
 	mul.f32 	%f6630, %f6629, 0f7B800000;
@@ -2291,7 +2305,8 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd478;
 	ld.global.L1::no_allocate.v2.u32 	{%r2887, %r2888}, [%dense_global];
 	add.s64 	%rd479, %rd460, %rd477;
-	ld.u8 	%r2891, [%rd479];
+	cvta.to.global.u64 	%dense_global, %rd479;
+	ld.global.L1::no_allocate.u8 	%r2891, [%dense_global];
 	shl.b32 	%r2892, %r2891, 20;
 	mov.b32 	%f6631, %r2892;
 	mul.f32 	%f6632, %f6631, 0f7B800000;
@@ -2301,7 +2316,8 @@ $L__BB11_403:
 	cvta.to.global.u64 	%dense_global, %rd481;
 	ld.global.L1::no_allocate.v2.u32 	{%r2894, %r2895}, [%dense_global];
 	add.s64 	%rd482, %rd460, %rd480;
-	ld.u8 	%r2898, [%rd482];
+	cvta.to.global.u64 	%dense_global, %rd482;
+	ld.global.L1::no_allocate.u8 	%r2898, [%dense_global];
 	shl.b32 	%r2899, %r2898, 20;
 	mov.b32 	%f6633, %r2899;
 	mul.f32 	%f6634, %f6633, 0f7B800000;
