@@ -1,0 +1,25 @@
+[
+ {
+  "name": "more_data",
+  "about": "today's shape, only more text: 7,800 new questions of real people",
+  "from": "all_data",
+  "sets": "old,big0,big1,real0,real1,real2,real3",
+  "options": {
+   "layers": 2,
+   "steps": 12000,
+   "rate": 0.0005
+  }
+ },
+ {
+  "name": "deep4_gqa",
+  "about": "twice as deep, paid for with GQA: 4 layers, 2 keys",
+  "from": "all_data",
+  "kvh": 2,
+  "sets": "old,big0,big1,real0,real1,real2,real3",
+  "options": {
+   "layers": 4,
+   "steps": 12000,
+   "rate": 0.0005
+  }
+ }
+]
