@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A36. Adapter up projections fit one piece. Check whether these matrices can avoid the shared reduction and the associated two barriers.
+
 - 🟢 A35. [051](experiments/051-head-indices.md) −0.016%, 1/5. Accepted as a simplification. The head stack fell to 80 bytes but the body still sets the peak.
 
 - ⬜ A35. Carry the 050 element indexing into the exact shortlist calculation. The head reads 96 blocks per vocabulary row. Simplify token indexing and check the head stack.
