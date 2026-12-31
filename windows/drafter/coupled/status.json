@@ -1,6 +1,6 @@
 {
   "version": "windows-seven-v2-p041",
-  "completed": 14,
+  "completed": 15,
   "decisions": [
     "prefix65",
     "soft75",
@@ -15,7 +15,8 @@
     "tv50",
     "state_hint",
     "longer7",
-    "rate_quarter"
+    "rate_quarter",
+    "prefix35"
   ],
   "trainer": "longer7",
   "config": {
