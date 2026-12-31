@@ -19,3 +19,18 @@ The branch also takes the kernels of [059](059-paired-unpack.md), which won five
 - So decode ×1.037 × 1.014 = ×1.051, prefill ×1.027, memory ×1.000, and a score of **+5.8%**. The bar is +3.2%.
 
 **If I'm wrong:** the judge asks only four questions, and one pass more or less is 0.8% there. In 053 a drafter that gained 1.7% on many texts lost 1.8% on those four. The same bad luck would leave about +2%.
+
+## Between the attempts
+
+**Attempt 1 was invalid, and that was my mistake.** The branch also changed the assembly engine's export, which insists on finding the old drafter in `windows/src`. An experiment may only change the engine. That change is out again, and has to go to `main` on its own if this branch is ever merged.
+
+**A second prediction, before attempt 2: +2.1%, so a reject.** Between the attempts I ran the assembly engine with both drafters on the judge's questions: 311.98 → 312.31 tokens per second, +0.1%. So on these four questions the new drafter brings nothing, and only 059's +2.0% is left. On 48 other questions it is a different picture:
+
+| | Judge's 4 questions | 48 varied questions |
+|---|---:|---:|
+| Passes with the old drafter | 123 | 1,801 |
+| Passes with the new one | 123 | 1,717 |
+| Gain | 0.0% | **+4.9%** |
+| Questions with fewer, equal, more passes | 1, 2, 1 | 32, 9, 7 |
+
+The judge writes 4 × 96 words, in 123 passes, so a single pass is worth 0.8%. I drew 100,000 sets of four from the 48 questions, to see what a test of that size can tell about a drafter that really gains 4.9%. Nine in ten sets say something between 0.0 and +10.4%. In 7% of them the gain is zero or less, and in 29% it is below the bar of +3.2%.
