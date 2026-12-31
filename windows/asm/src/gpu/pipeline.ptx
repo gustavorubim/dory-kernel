@@ -1,0 +1,114 @@
+.version 9.0
+.target sm_89
+.address_size 64
+#include common.ptx
+
+// One resident block per SM. The host verifies occupancy via the driver.
+.visible .entry pipeline(
+    .param .u64 opbase, .param .u32 first, .param .u32 limit,
+    .param .u64 pdesc, .param .u64 syncword, .param .u32 stage)
+.reqntid 512,1,1
+{
+    .shared .align 16 .b8 scratch[32768];
+    .reg .u64 op,pass,counter,inptr,in2,in3,outptr,weights,scales,fac,plus,mixptr,states,live,kept,halves,stamp;
+    .reg .u32 tid,lane,warp,bid,blocks,gi,gw,stride,wstride,idx,last,tag,epoch,T,pos,scored,score_from,N,rows,cols,ins,outs,mode,tmp,waitbit;
+    .reg .pred take,skip,profile;
+    .reg .f32 factor;
+    .reg .u32 shm;
+    mov.u32 shm,scratch;
+    ld.param.u64 op,[opbase];
+    ld.param.u32 idx,[first];
+    ld.param.u32 last,[limit];
+    ld.param.u64 pass,[pdesc];
+    ld.param.u64 counter,[syncword];
+    ld.param.u32 mode,[stage];
+    #use addr op op idx 176
+    mov.u32 tid,%tid.x;
+    mov.u32 lane,%laneid;
+    shr.u32 warp,tid,5;
+    mov.u32 bid,%ctaid.x;
+    mov.u32 blocks,%nctaid.x;
+    mad.lo.u32 gi,bid,512,tid;
+    mad.lo.u32 gw,bid,16,warp;
+    mul.lo.u32 stride,blocks,512;
+    mul.lo.u32 wstride,blocks,16;
+    mov.u32 epoch,0;
+    ld.global.u32 T,[pass];
+    ld.global.u32 pos,[pass+4];
+    ld.global.u32 score_from,[pass+8];
+    ld.global.u32 scored,[pass+12];
+    ld.global.u64 stamp,[pass+296];
+    setp.ne.u64 profile,stamp,0;
+    setp.eq.and.u32 profile,gi,0,profile;
+    #use addr stamp stamp idx 8
+    .reg .u64 started,ended;
+op_start:
+    @profile mov.u64 started,%clock64;
+    ld.global.u32 tag,[op];
+    ld.global.u8 tmp,[op+11];
+    setp.ne.u32 take,tmp,0;
+    selp.u32 N,scored,T,take;
+    ld.global.u8 waitbit,[op+8];
+    ld.global.u32 rows,[op+12];
+    ld.global.u32 cols,[op+16];
+    ld.global.u32 ins,[op+20];
+    ld.global.u32 outs,[op+24];
+    ld.global.f32 factor,[op+28];
+    ld.global.u64 weights,[op+40];
+    ld.global.u64 scales,[op+48];
+    ld.global.u64 inptr,[op+56];
+    ld.global.u64 in2,[op+64];
+    ld.global.u64 in3,[op+72];
+    ld.global.u64 fac,[op+80];
+    ld.global.u64 plus,[op+88];
+    ld.global.u64 mixptr,[op+96];
+    ld.global.u64 outptr,[op+104];
+    ld.global.u64 states,[op+112];
+    ld.global.u64 live,[op+120];
+    ld.global.u64 kept,[op+128];
+    ld.global.u64 halves,[op+136];
+    setp.eq.u32 take,tag,0; @take bra embed_step;
+    setp.eq.u32 take,tag,1; @take bra split_step;
+    setp.eq.u32 take,tag,2; @take bra matrix_step;
+    setp.eq.u32 take,tag,3; @take bra norm_step;
+    setp.eq.u32 take,tag,4; @take bra add_step;
+    setp.eq.u32 take,tag,5; @take bra update_step;
+    setp.eq.u32 take,tag,6; @take bra conv_step;
+    setp.eq.u32 take,tag,7; @take bra gdp_step;
+    setp.eq.u32 take,tag,8; @take bra gate_step;
+    setp.eq.u32 take,tag,9; @take bra store_step;
+    setp.eq.u32 take,tag,10; @take bra attention_step;
+    setp.eq.u32 take,tag,11; @take bra keep_step;
+    setp.eq.u32 take,tag,12; @take bra next_op; // GDP evaluates these directly.
+    setp.eq.u32 take,tag,13; @take bra head_step;
+    setp.eq.u32 take,tag,14; @take bra rivals_step;
+    setp.eq.u32 take,tag,15; @take bra guess_step;
+    setp.eq.u32 take,tag,16; @take bra matrix_step;
+    setp.eq.u32 take,tag,17; @take bra show_step;
+    setp.eq.u32 take,tag,18; @take bra note_step;
+    trap;
+#include basic.ptx
+#include recurrent.ptx
+#include attention.ptx
+#include matrices.ptx
+#include head.ptx
+#include drafter.ptx
+op_end:
+    bar.sync 0;
+    setp.eq.u32 take,waitbit,0;
+    @take bra next_op;
+    add.u32 tmp,idx,1;
+    setp.ge.u32 take,tmp,last;
+    @take bra next_op;
+    #use rendezvous
+next_op:
+    @profile mov.u64 ended,%clock64;
+    @profile sub.u64 ended,ended,started;
+    @profile st.global.u64 [stamp],ended;
+    add.u32 idx,idx,1;
+    add.u64 op,op,176;
+    add.u64 stamp,stamp,8;
+    setp.lt.u32 take,idx,last;
+    @take bra op_start;
+    ret;
+}

@@ -1,0 +1,52 @@
+.version 9.0
+.target sm_89
+.address_size 64
+
+// Decode one unscaled packed value per thread. Preserve signed zero and
+// subnormals. BF16 is just a bit expansion, including its NaN payloads.
+.visible .entry decode_codes(.param .u64 source, .param .u64 destination)
+{
+    .reg .pred p;
+    .reg .b32 i, block, threads, code, kind, mag, bits, sign;
+    .reg .b64 from, to, offset;
+    .reg .f32 f;
+    mov.u32 block, %ctaid.x;
+    mov.u32 threads, %ntid.x;
+    mov.u32 i, %tid.x;
+    mad.lo.u32 i, block, threads, i;
+    setp.ge.u32 p, i, 65808;
+    @p ret;
+    ld.param.u64 from, [source];
+    ld.param.u64 to, [destination];
+    mul.wide.u32 offset, i, 4;
+    add.u64 from, from, offset;
+    add.u64 to, to, offset;
+    ld.global.u32 code, [from];
+    shr.u32 kind, code, 16;
+    setp.eq.u32 p, kind, 2;
+    @p shl.b32 bits, code, 16;
+    @p bra store_code;
+    setp.eq.u32 p, kind, 1;
+    @p bra mx;
+    and.b32 mag, code, 7;
+    shl.b32 bits, mag, 22;
+    mov.b32 f, bits;
+    mul.rn.f32 f, f, 0f7e800000; // 2^126 restores the E2M1 exponent
+    shl.b32 sign, code, 28;
+    bra signed_code;
+mx:
+    and.b32 mag, code, 127;
+    shl.b32 bits, mag, 20;
+    mov.b32 f, bits;
+    mul.rn.f32 f, f, 0f7b800000; // 2^120 restores the E4M3 exponent
+    setp.eq.u32 p, mag, 127;
+    @p mov.b32 f, 0x7fc00000;
+    shl.b32 sign, code, 24;
+signed_code:
+    and.b32 sign, sign, 0x80000000;
+    mov.b32 bits, f;
+    or.b32 bits, bits, sign;
+store_code:
+    st.global.u32 [to], bits;
+    ret;
+}

@@ -1,0 +1,219 @@
+.version 9.0
+.target sm_89
+.address_size 64
+
+// Convert a down projection to column-major. Each group of 16 output
+// rows interleaves row r and r+8 in the order the tensor tiles consume.
+.visible .entry turn(.param .u64 src, .param .u64 dst, .param .u32 nrow,
+                    .param .u32 ncol, .param .u32 packed) {
+    .reg .u64 a,b,tmp;
+    .reg .u32 i,n,r,c,p,h,w,x,y,q,l,d;
+    .reg .pred yes;
+    mov.u32 i,%ctaid.x;
+    mov.u32 x,%ntid.x;
+    mov.u32 y,%tid.x;
+    mad.lo.u32 i,i,x,y;
+    ld.param.u32 h,[nrow];
+    ld.param.u32 w,[ncol];
+    ld.param.u32 p,[packed];
+    shr.u32 n,h,p;
+    mul.lo.u32 l,n,w;
+    setp.ge.u32 yes,i,l;
+    @yes ret;
+    ld.param.u64 a,[src];
+    ld.param.u64 b,[dst];
+    cvt.u64.u32 tmp,i;
+    add.u64 b,b,tmp;
+    div.u32 c,i,n;
+    mul.lo.u32 r,c,n;
+    sub.u32 r,i,r;
+    setp.eq.u32 yes,p,1;
+    @yes bra nibble;
+    and.b32 x,r,0xfffffff0;
+    and.b32 y,r,15;
+    shr.u32 y,y,1;
+    add.u32 x,x,y;
+    and.b32 q,r,1;
+    mad.lo.u32 r,q,8,x;
+    mad.lo.u32 i,r,w,c;
+    cvt.u64.u32 tmp,i;
+    add.u64 a,a,tmp;
+    ld.global.u8 d,[a];
+    st.global.u8 [b],d;
+    ret;
+nibble:
+    and.b32 x,r,0xfffffff8;
+    add.u32 r,r,x;
+    shr.u32 x,c,1;
+    shr.u32 w,w,1;
+    mad.lo.u32 i,r,w,x;
+    cvt.u64.u32 tmp,i;
+    add.u64 a,a,tmp;
+    mul.wide.u32 tmp,w,8;
+    ld.global.u8 l,[a];
+    add.u64 a,a,tmp;
+    ld.global.u8 q,[a];
+    and.b32 y,c,1;
+    shl.b32 y,y,2;
+    shr.u32 l,l,y;
+    shr.u32 q,q,y;
+    and.b32 l,l,15;
+    shl.b32 q,q,4;
+    or.b32 d,l,q;
+    st.global.u8 [b],d;
+    ret;
+}
+
+// E4M3 magnitudes are monotone in the low seven bits. Only the maximum
+// within a block is needed to select its grid of 32 quantization levels.
+.visible .entry sizes(.param .u64 weights, .param .u64 scales,
+                      .param .u64 codes, .param .u64 peak) {
+    .reg .u64 a,b,c,d,tmp;
+    .reg .u32 i,x,y,j,k,m,s;
+    .reg .f32 v,scale;
+    .reg .pred again;
+    mov.u32 i,%ctaid.x;
+    mov.u32 x,%ntid.x;
+    mov.u32 y,%tid.x;
+    mad.lo.u32 i,i,x,y;
+    setp.ge.u32 again,i,12582912;
+    @again ret;
+    ld.param.u64 a,[weights];
+    ld.param.u64 b,[scales];
+    ld.param.u64 c,[codes];
+    ld.param.u64 d,[peak];
+    cvt.u64.u32 tmp,i;
+    add.u64 b,b,tmp;
+    mul.wide.u32 tmp,i,4;
+    add.u64 c,c,tmp;
+    mul.wide.u32 tmp,i,32;
+    add.u64 a,a,tmp;
+    ld.global.u8 s,[b];
+    mov.u32 j,0;
+    mov.u32 m,0;
+max_loop:
+    ld.global.u8 x,[a];
+    and.b32 x,x,127;
+    max.u32 m,m,x;
+    add.u64 a,a,1;
+    add.u32 j,j,1;
+    setp.lt.u32 again,j,32;
+    @again bra max_loop;
+    shl.b32 m,m,20;
+    mov.b32 v,m;
+    mul.rn.f32 v,v,0f7b800000;
+    shl.b32 s,s,23;
+    mov.b32 scale,s;
+    mul.rn.f32 v,v,scale;
+    mov.b32 k,v;
+    shr.u32 k,k,20;
+    st.global.u32 [c],k;
+    redux.sync.max.u32 k,k,0xffffffff;
+    mov.u32 j,%laneid;
+    setp.eq.u32 again,j,0;
+    @again atom.global.max.u32 x,[d],k;
+    ret;
+}
+
+// One thread owns an entire vocabulary row. Round at load time only.
+// The exact model stays mapped for final verification on the CPU.
+.visible .entry pack_head(.param .u64 weights, .param .u64 scales,
+                          .param .u64 codes, .param .u32 least,
+                          .param .u64 high, .param .u64 low,
+                          .param .u64 steps, .param .u64 lost) {
+    .reg .u64 a,b,c,d,e,h,g,tmp;
+    .reg .u32 i,j,k,l,m,n,q,r,s,u,v,x,y,z;
+    .reg .pred p;
+    .reg .f32 f,delta,err,scale,step,t;
+    mov.u32 i,%ctaid.x;
+    mov.u32 x,%ntid.x;
+    mov.u32 y,%tid.x;
+    mad.lo.u32 i,i,x,y;
+    setp.ge.u32 p,i,131072;
+    @p ret;
+    ld.param.u64 a,[weights];
+    ld.param.u64 b,[scales];
+    ld.param.u64 c,[codes];
+    ld.param.u32 l,[least];
+    ld.param.u64 h,[high];
+    ld.param.u64 d,[low];
+    ld.param.u64 e,[steps];
+    ld.param.u64 g,[lost];
+    mul.wide.u32 tmp,i,4;
+    add.u64 g,g,tmp;
+    mul.wide.u32 tmp,i,96;
+    add.u64 b,b,tmp;
+    add.u64 e,e,tmp;
+    shl.b64 tmp,tmp,2;
+    add.u64 c,c,tmp;
+    add.u64 d,d,tmp;
+    shl.b64 tmp,tmp,2;
+    add.u64 h,h,tmp;
+    shl.b64 tmp,tmp,1;
+    add.u64 a,a,tmp;
+    mov.f32 err,0f00000000;
+    mov.u32 i,0;
+block_loop:
+    ld.global.u32 k,[c];
+    ld.global.u8 s,[b];
+    max.u32 k,k,l;
+    sub.u32 x,k,l;
+    st.global.u8 [e],x;
+    shl.b32 k,k,20;
+    mov.b32 step,k;
+    mul.rn.f32 step,step,0f3d800000;
+    shl.b32 s,s,23;
+    mov.b32 scale,s;
+    mov.u32 j,0;
+    mov.u32 u,0;
+    mov.u32 v,0;
+pack_loop:
+    ld.global.u8 q,[a];
+    and.b32 x,q,127;
+    shl.b32 x,x,20;
+    shl.b32 y,q,24;
+    and.b32 y,y,0x80000000;
+    or.b32 x,x,y;
+    mov.b32 f,x;
+    mul.rn.f32 f,f,0f7b800000;
+    mul.rn.f32 f,f,scale;
+    div.rn.f32 t,f,step;
+    add.rn.f32 t,t,0f41800000;
+    cvt.rmi.s32.f32 r,t;
+    max.s32 r,r,0;
+    min.u32 r,r,31;
+    cvt.rn.f32.u32 t,r;
+    sub.rn.f32 t,t,0f41780000;
+    neg.f32 t,t;
+    fma.rn.f32 delta,t,step,f;
+    fma.rn.f32 err,delta,delta,err;
+    and.b32 x,r,1;
+    shl.b32 x,x,j;
+    or.b32 v,v,x;
+    shr.u32 x,r,1;
+    and.b32 y,j,7;
+    shl.b32 y,y,2;
+    shl.b32 x,x,y;
+    or.b32 u,u,x;
+    add.u64 a,a,1;
+    add.u32 j,j,1;
+    and.b32 z,j,7;
+    setp.eq.u32 p,z,0;
+    @p st.global.u32 [h],u;
+    @p add.u64 h,h,4;
+    @p mov.u32 u,0;
+    setp.lt.u32 p,j,32;
+    @p bra pack_loop;
+    st.global.u32 [d],v;
+    add.u64 b,b,1;
+    add.u64 c,c,4;
+    add.u64 d,d,4;
+    add.u64 e,e,1;
+    add.u32 i,i,1;
+    setp.lt.u32 p,i,96;
+    @p bra block_loop;
+    sqrt.rn.f32 err,err;
+    mul.rn.f32 err,err,0f3f8020c5;
+    st.global.f32 [g],err;
+    ret;
+}

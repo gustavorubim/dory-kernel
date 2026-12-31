@@ -1,0 +1,27 @@
+# Recovered assembly experiments
+
+1. Resolve generic packed-weight and activation loads in dense verifier loops to global space. The source of each address is a global allocation. Check the emitted LDG and any scheduling change.
+2. Try an explicit streaming cache policy on one-use weights while preserving activation reuse.
+3. Inspect the 264-byte stack in the eight-row body versus eight bytes for four. Shorten live ranges where the assembler spills hot data.
+4. Revisit the weight-scale address quotient with known nonnegative 32-bit indices.
+5. Audit the tensor-core prefill loop for redundant unpacking. It consumes much of prompt time.
+
+D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-row and 3 eight-row passes. The three largest dense groups cost 32.6% of a four-row pass. Keep exact summation order, and use the unchanged judge for decisions.
+
+- [D001](experiments/D001-global-loads.md) reject · -0.229%, 1/5. Resolving the address space did not reduce instruction count, spills or bytes requested. The change fell well short of the predicted 3.1%. Test how the cache treats the data next.
+
+- [D002](experiments/D002-stream-weights.md) reject · 2.748%, 5/5. Bypassing allocation on dense weights consistently helped, with 15/15 paired wins across the three variants. Scales added no clear benefit over attempt 2. All three are below 3.158%. Keep the rejected branches for the owner and investigate integer address costs separately.
+
+- [D003](experiments/D003-confirm-streaming.md) merge · 2.773%, 5/5. The fixed streaming policy won all five fresh pairs. Including its original comparison, this exact code won 10 of 10 at gains of 2.80% and 2.77%. Keeping the activation working set reusable is a better direction than generic address conversion alone.
+
+- [D004](experiments/D004-scale-index.md) merge · 0.290%, 4/5. A simpler scale address survived, but the speed effect did not repeat. The reverse-order median was +0.032% with 3/5 wins. This is a simplification only.
+
+- [D005](experiments/D005-load-halves.md) merge · 1.996%, 5/5. The tensor helpers now issue half as many input loads. This improved prefill by 8.18% and paired score by 2.00% with five wins. Prefill improved more than the predicted 3.1%, even though the same bytes crossed the memory interface. The instruction count alone understates the effect of the load issue rate and register scheduling.
+
+- [D006](experiments/D006-tile-cache.md) reject · -5.357%, 0/5. The cache hint that helps decode is harmful during prefill. The tile helpers issue narrow reads that share cache sectors across lanes and nearby work. The observed regression argues for keeping these lines cacheable. No cache-hit counter was measured.
+
+- [D007](experiments/D007-wide-nvfp4.md) merge · -0.339%, 1/5. Two adjacent NVFP4 weights fit in a single aligned read. The shorter source meets the tie rule. Prefill was effectively flat and the score moved down 0.34%, so this is a simplification only. Input loads were a better target in D005.
+
+- [D008](experiments/D008-reciprocal.md) reject · -0.338%, 2/5. Both ways to share the quotient reduced instructions but won only two pairs apiece. General division has low leverage here. Keeping a multiplier live also increased local memory traffic on the wide path. Retain the original division.
+
+- [D009](experiments/D009-wide-scales.md) reject · 0.308%, 4/5. Prefill rose 0.39% and 0.43% in the two orders, a fraction of the predicted 1.8%. The score crossed below parity on reversal, so there is insufficient evidence for a promotion. Test the arithmetic inside every packed weight next.

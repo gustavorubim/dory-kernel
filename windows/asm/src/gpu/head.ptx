@@ -1,0 +1,176 @@
+// A lane scores one 32-column block. It accumulates three such blocks
+// for a complete 3072-component row. The approximate score can nominate
+// a proposal. The final token always goes through the host's exact_score.
+#macro better best id challenger cid
+{
+    .reg .pred gt_,eq_,lt_;
+    setp.gt.f32 gt_,!{challenger},!{best};
+    setp.eq.f32 eq_,!{challenger},!{best};
+    setp.lt.and.u32 lt_,!{cid},!{id},eq_;
+    or.pred gt_,gt_,lt_;
+    @gt_ mov.f32 !{best},!{challenger};
+    @gt_ mov.u32 !{id},!{cid};
+}
+#end
+#macro maxword best id
+{
+    .reg .f32 candidate_;
+    .reg .u32 cid_;
+    #repeat delta 16,8,4,2,1
+    shfl.sync.bfly.b32 candidate_,!{best},!{delta},31,0xffffffff;
+    shfl.sync.bfly.b32 cid_,!{id},!{delta},31,0xffffffff;
+    #use better !{best} !{id} candidate_ cid_
+    #end
+}
+#end
+
+head_step:
+{
+    .reg .u64 high,low,sizes,lost,ptr,xx;
+    .reg .u32 row,t,c,j,b,word,d,q,l,k,scale,ix,winner,h<4>,offset;
+    .reg .f32 x,sum,rank,part,sq,radius,upper,bestval,mult;
+    .reg .pred leader,real;
+    ld.global.u64 high,[weights]; ld.global.u64 low,[weights+8];
+    ld.global.u64 sizes,[weights+16]; ld.global.u64 lost,[weights+24];
+    ld.global.f32 mult,[weights+32];
+    setp.eq.u32 leader,lane,0;
+    mov.u32 t,0;
+head_token:
+    mov.u32 c,tid; mov.f32 sq,0f00000000;
+head_length:
+    mad.lo.u32 j,t,3072,c;
+    #use load x inptr j
+    fma.rn.f32 sq,x,x,sq;
+    add.u32 c,c,512;
+    setp.lt.u32 take,c,3072; @take bra head_length;
+    #use blocksum sq
+    sqrt.rn.f32 sq,sq;
+    mul.rn.f32 sq,sq,0f3f800347;
+    mov.u32 row,gw;
+    mov.f32 bestval,0fff800000; mov.u32 winner,0xffffffff;
+head_row:
+    setp.ge.u32 take,row,131072; @take bra head_reduce;
+    mov.u32 b,lane;
+    mov.f32 rank,0f00000000;
+head_block:
+    mad.lo.u32 ix,row,96,b;
+    #use addr ptr high ix 16
+    ld.global.v4.u32 {h0,h1,h2,h3},[ptr];
+    #use addr ptr low ix 4
+    ld.global.u32 l,[ptr];
+    #use addr ptr sizes ix 1
+    ld.global.u8 scale,[ptr];
+    shl.b32 scale,scale,20;
+    add.u32 scale,scale,0x20000000;
+    mad.lo.u32 ix,t,96,b;
+    #use addr xx inptr ix 128
+    mov.f32 part,0f00000000;
+    #repeat h 0,1,2,3
+    mov.u32 word,h!{h};
+    #repeat n 0,1,2,3,4,5,6,7
+    and.b32 q,word,15;
+    and.b32 d,l,1;
+    mad.lo.u32 q,q,2,d;
+    cvt.rn.f32.u32 sum,q;
+    sub.rn.f32 sum,sum,0f41780000;
+    ld.global.f32 x,[xx];
+    fma.rn.f32 part,x,sum,part;
+    shr.u32 word,word,4;
+    shr.u32 l,l,1;
+    add.u64 xx,xx,4;
+    #end
+    #end
+    mov.b32 sum,scale;
+    fma.rn.f32 rank,part,sum,rank;
+    add.u32 b,b,32;
+    setp.lt.u32 take,b,96; @take bra head_block;
+    #use sum rank
+    mul.rn.f32 rank,rank,mult;
+    #use load radius lost row
+    mad.lo.u32 ix,t,131072,row;
+    fma.rn.f32 upper,radius,sq,rank;
+    add.rn.f32 upper,upper,0f3ba3d70a;
+    #use addr ptr outptr ix 4
+    @leader st.global.f32 [ptr],upper;
+    #use better bestval winner rank row
+    add.u32 row,row,wstride;
+    bra head_row;
+head_reduce:
+    bar.sync 0;
+    mad.lo.u32 offset,warp,8,shm;
+    @leader st.shared.f32 [offset],bestval;
+    @leader st.shared.u32 [offset+4],winner;
+    bar.sync 0;
+    setp.lt.u32 real,lane,16;
+    mad.lo.u32 offset,lane,8,shm;
+    mov.f32 bestval,0fff800000; mov.u32 winner,0xffffffff;
+    @real ld.shared.f32 bestval,[offset];
+    @real ld.shared.u32 winner,[offset+4];
+    #use maxword bestval winner
+    mad.lo.u32 j,t,blocks,bid;
+    #use addr ptr states j 8
+    setp.eq.u32 real,tid,0;
+    @real st.global.f32 [ptr],bestval;
+    @real st.global.u32 [ptr+4],winner;
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,N; @take bra head_token;
+    bra op_end;
+}
+rivals_step:
+{
+    .reg .u32 i,j,t,k,n,word,winner,total;
+    .reg .f32 s,bestval,upper,barrier;
+    .reg .u64 ptr,dst;
+    .reg .pred owner,saveit;
+    mov.u32 i,gi; mul.lo.u32 n,N,3072;
+seen_loop:
+    setp.ge.u32 take,i,n; @take bra rival_init;
+    #use load s in2 i
+    #use save kept i s
+    add.u32 i,i,stride; bra seen_loop;
+rival_init:
+    mov.u32 t,0;
+    setp.eq.u32 owner,tid,0;
+rival_token:
+    mov.u32 i,lane;
+    mov.f32 bestval,0fff800000; mov.u32 winner,0xffffffff;
+rival_best:
+    setp.ge.u32 take,i,blocks; @take bra rival_join;
+    mad.lo.u32 j,t,blocks,i;
+    #use addr ptr states j 8
+    ld.global.f32 s,[ptr]; ld.global.u32 word,[ptr+4];
+    #use better bestval winner s word
+    add.u32 i,i,32; bra rival_best;
+rival_join:
+    #use maxword bestval winner
+    mad.lo.u32 j,t,131072,winner;
+    #use load upper inptr j
+    sub.rn.f32 upper,upper,bestval;
+    fma.rn.f32 barrier,upper,0fbe000000,bestval;
+    mad.lo.u32 j,t,blocks,bid;
+    #use addr dst outptr j 128
+    mov.u32 total,0;
+    bar.sync 0;
+    @owner st.shared.u32 [shm],total;
+    bar.sync 0;
+    mov.u32 i,gi;
+rival_test:
+    setp.ge.u32 take,i,131072; @take bra rival_count;
+    mad.lo.u32 j,t,131072,i;
+    #use load upper inptr j
+    setp.ge.f32 saveit,upper,barrier;
+    @saveit atom.shared.add.u32 k,[shm],1;
+    setp.lt.and.u32 saveit,k,15,saveit;
+    #use addr ptr dst k 8
+    @saveit st.global.f32 [ptr+8],upper;
+    @saveit st.global.u32 [ptr+12],i;
+    add.u32 i,i,stride; bra rival_test;
+rival_count:
+    bar.sync 0;
+    @owner ld.shared.u32 total,[shm];
+    @owner st.global.u32 [dst],total;
+    @owner st.global.f32 [dst+4],barrier;
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,N; @take bra rival_token;
+    bra op_end;
+}

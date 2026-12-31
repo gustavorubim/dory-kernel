@@ -1,0 +1,95 @@
+// Per-loop pages hold 8 KV heads x 256 token rows x 128 halves.
+store_step:
+{
+    .reg .u32 i,n,t,j,h,index,page;
+    .reg .u64 a,base,off;
+    .reg .f32 x;
+    .reg .b16 y;
+    ld.global.u64 off,[op+160];
+    mov.u32 i,gi; mul.lo.u32 n,N,1024;
+store_next:
+    setp.ge.u32 take,i,n; @take bra op_end;
+    shr.u32 t,i,10; add.u32 t,t,pos;
+    shr.u32 page,t,8;
+    #use addr a pass page 8
+    ld.global.u64 base,[a+40];
+    add.u64 base,base,off;
+    and.b32 j,i,127;
+    shr.u32 h,i,7; and.b32 h,h,7;
+    and.b32 t,t,255;
+    mad.lo.u32 t,h,256,t;
+    mad.lo.u32 index,t,128,j;
+    #use load x inptr i
+    cvt.rn.f16.f32 y,x;
+    #use addr a base index 2
+    st.global.b16 [a],y;
+    add.u32 i,i,stride;
+    bra store_next;
+}
+// Online causal softmax. One warp computes one query head and time.
+attention_step:
+{
+    .reg .u32 job,n,h,t,p,i,j,k,m;
+    .reg .u64 a,key,val,b,ko,vo;
+    .reg .b16 kh<4>,vh<4>;
+    .reg .f32 q<4>,v<4>,x<4>,o<4>,y,s,total,top,higher,old,now;
+    ld.global.u64 ko,[op+160];
+    ld.global.u64 vo,[op+168];
+    mov.u32 job,gw; mul.lo.u32 n,N,24;
+attn_job:
+    setp.ge.u32 take,job,n; @take bra op_end;
+    div.u32 t,job,24;
+    rem.u32 h,job,24; div.u32 h,h,3;
+    add.u32 t,t,pos;
+    shl.b32 j,lane,2;
+    mad.lo.u32 i,job,128,j;
+    #use addr a inptr i 4
+    ld.global.v4.f32 {q0,q1,q2,q3},[a];
+    #repeat r 0,1,2,3
+    mul.rn.f32 q!{r},q!{r},0f3db504f3;
+    mov.f32 o!{r},0f00000000;
+    #end
+    mov.f32 top,0fff800000;
+    mov.f32 total,0f00000000;
+    mov.u32 p,0;
+attn_page:
+    shr.u32 k,p,8;
+    #use addr a pass k 8
+    ld.global.u64 b,[a+40];
+    mad.lo.u32 k,h,32768,j;
+    #use addr b b k 2
+    add.u64 key,b,ko; add.u64 val,b,vo;
+    add.u32 m,p,255; min.u32 m,m,t;
+attn_item:
+    ld.global.v4.b16 {kh0,kh1,kh2,kh3},[key];
+    ld.global.v4.b16 {vh0,vh1,vh2,vh3},[val];
+    mov.f32 s,0f00000000;
+    #repeat r 0,1,2,3
+    cvt.f32.f16 x!{r},kh!{r};
+    cvt.f32.f16 v!{r},vh!{r};
+    fma.rn.f32 s,x!{r},q!{r},s;
+    #end
+    #use sum s
+    max.f32 higher,s,top;
+    sub.rn.f32 old,top,higher;
+    sub.rn.f32 now,s,higher;
+    #use exp old old
+    #use exp now now
+    mov.f32 top,higher;
+    fma.rn.f32 total,total,old,now;
+    #repeat r 0,1,2,3
+    mul.rn.f32 y,v!{r},now;
+    fma.rn.f32 o!{r},o!{r},old,y;
+    #end
+    add.u64 key,key,256; add.u64 val,val,256;
+    add.u32 p,p,1;
+    setp.le.u32 take,p,m; @take bra attn_item;
+    setp.le.u32 take,p,t; @take bra attn_page;
+    #repeat r 0,1,2,3
+    div.rn.f32 o!{r},o!{r},total;
+    #end
+    #use addr a outptr i 4
+    st.global.v4.f32 [a],{o0,o1,o2,o3};
+    add.u32 job,job,wstride;
+    bra attn_job;
+}

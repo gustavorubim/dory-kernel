@@ -1,0 +1,33 @@
+include win64.inc
+include layout.inc
+include driver.asm
+include files.asm
+include model.asm
+include memory.asm
+include pack.asm
+include verify.asm
+include select.asm
+include conditioning.asm
+include ops.asm
+include layers.asm
+.code
+begin_fn start
+    call parse_args
+    call read_model
+    call init_values
+    call init_gpu
+    call prepare_module
+    call buffers
+    call record_model
+    mov ecx,-11
+    call GetStdHandle
+    mov rcx,rax
+    lea rdx,ops
+    imul r8d,op_count,OP_BYTES
+    call write_all
+    mov ecx,device_id
+    gpu cuDevicePrimaryCtxRelease_v2
+    xor ecx,ecx
+    call ExitProcess
+end_fn start
+end

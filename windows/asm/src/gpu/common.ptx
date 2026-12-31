@@ -1,0 +1,120 @@
+// Every macro is an explicit sequence of PTX instructions.
+#macro addr dst base index bytes
+{
+    .reg .u64 delta_;
+    mul.wide.u32 delta_, !{index}, !{bytes};
+    add.u64 !{dst}, !{base}, delta_;
+}
+#end
+#macro load dst base i
+{
+    .reg .u64 a_;
+    #use addr a_ !{base} !{i} 4
+    ld.global.f32 !{dst}, [a_];
+}
+#end
+#macro save base i val
+{
+    .reg .u64 a_;
+    #use addr a_ !{base} !{i} 4
+    st.global.f32 [a_], !{val};
+}
+#end
+#macro sum v
+{
+    .reg .f32 x_;
+    #repeat mask 16,8,4,2,1
+    shfl.sync.bfly.b32 x_, !{v}, !{mask}, 31, 0xffffffff;
+    add.rn.f32 !{v}, !{v}, x_;
+    #end
+}
+#end
+#macro blocksum v
+{
+    .reg .pred first_, real_;
+    .reg .u32 a_;
+    #use sum !{v}
+    setp.eq.u32 first_,lane,0;
+    mad.lo.u32 a_,warp,4,shm;
+    bar.sync 0;
+    @first_ st.shared.f32 [a_],!{v};
+    bar.sync 0;
+    setp.lt.u32 real_,lane,16;
+    mov.f32 !{v},0f00000000;
+    mad.lo.u32 a_,lane,4,shm;
+    @real_ ld.shared.f32 !{v},[a_];
+    #use sum !{v}
+}
+#end
+// Reduce x to a small residual about the nearest multiple of log(2).
+#macro exp dst x
+{
+    .reg .f32 v_,r_,n_,f_;
+    max.f32 v_,!{x},0fc3000000;
+    min.f32 v_,v_,0f43000000;
+    mul.rn.f32 n_,v_,0f3fb8aa3b;
+    cvt.rni.f32.f32 n_,n_;
+    fma.rn.f32 r_,n_,0fbf317200,v_;
+    fma.rn.f32 r_,n_,0fb5bfbe8e,r_;
+    mul.rn.f32 f_,r_,0f3fb8aa3b;
+    ex2.approx.f32 f_,f_;
+    max.f32 v_,n_,0fc2fc0000;
+    min.f32 v_,v_,0f42fe0000;
+    sub.rn.f32 r_,n_,v_;
+    ex2.approx.f32 r_,r_;
+    ex2.approx.f32 v_,v_;
+    mul.rn.f32 f_,f_,r_;
+    mul.rn.f32 !{dst},f_,v_;
+}
+#end
+#macro sigmoid dst x
+{
+    .reg .f32 e_;
+    neg.f32 e_,!{x};
+    #use exp e_ e_
+    add.rn.f32 e_,e_,0f3f800000;
+    rcp.rn.f32 !{dst},e_;
+}
+#end
+#macro softplus dst x
+{
+    // log1p(v) = 2 atanh(v/(2+v)), v in [0,1].
+    .reg .f32 z_,soft_,q_,p_,m_;
+    abs.f32 z_,!{x};
+    neg.f32 z_,z_;
+    max.f32 m_,!{x},0f00000000;
+    #use exp soft_ z_
+    add.rn.f32 q_,soft_,0f40000000;
+    div.rn.f32 soft_,soft_,q_;
+    mul.rn.f32 q_,soft_,soft_;
+    mov.f32 p_,0f3d888889;
+    #repeat k 0f3d9d89d9,0f3dba2e8c,0f3de38e39,0f3e124925,0f3e4ccccd,0f3eaaaaab,0f3f800000
+    fma.rn.f32 p_,p_,q_,!{k};
+    #end
+    add.rn.f32 soft_,soft_,soft_;
+    mul.rn.f32 soft_,soft_,p_;
+    add.rn.f32 !{dst},m_,soft_;
+}
+#end
+#macro rendezvous
+{
+    .reg .pred owner_,pending_,late_;
+    .reg .u32 count_,diff_;
+    .reg .u64 clock_,elapsed_;
+    add.u32 epoch,epoch,blocks;
+    bar.sync 0;
+    setp.eq.u32 owner_,tid,0;
+    @owner_ atom.acq_rel.gpu.global.add.u32 count_,[counter],1;
+    mov.u64 clock_,%clock64;
+wait_grid:
+    @owner_ ld.acquire.gpu.global.u32 count_,[counter];
+    sub.u32 diff_,count_,epoch;
+    setp.lt.and.s32 pending_,diff_,0,owner_;
+    mov.u64 elapsed_,%clock64;
+    sub.u64 elapsed_,elapsed_,clock_;
+    setp.gt.and.u64 late_,elapsed_,250000000,pending_;
+    @late_ trap;
+    @pending_ bra wait_grid;
+    bar.sync 0;
+}
+#end
