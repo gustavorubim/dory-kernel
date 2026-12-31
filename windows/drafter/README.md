@@ -1,5 +1,7 @@
 # Windows Drafter · Three Proposals
 
+For a worked example and the full pipeline, see [How Dory learns to draft tokens](../../docs/TRAINER.md).
+
 The [original trainer chart](climb.html) follows the three-proposal study. The drafter guesses tokens and the full model verifies them in one pass. This report also covers the first seven-proposal trials. Its timings and references to unmerged work describe the 30 December 2026 study.
 
 [Windows #025](../experiments/025-conditional-seven.md) later deployed the `seven_all` weights with conditional extension. The [seven-proposal study](coupled/README.md) has its own ledger and timing profiles. Only the [inference judge](../experiments/ledger.jsonl) decides whether a trained candidate replaces the deployed weights.

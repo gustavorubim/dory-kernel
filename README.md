@@ -50,7 +50,7 @@ The [three Windows runs](windows/experiments/holdout-20261231.json) ranged from 
 
 [Full chart and attempt table](docs/figures/hill-climb-assembly.html) · [CUDA #055 starting point](windows/experiments/055-matrix-barriers.md)
 
-We extracted the GPU assembly (PTX) from CUDA #055, checked that rebuilding it reproduced the original GPU binary, then edited the PTX one change at a time. The C++ host and `seven_all` drafter stayed fixed.
+We extracted the GPU assembly (PTX) from CUDA #055, checked that rebuilding it reproduced the original GPU binary, then edited the PTX one change at a time. The C++ host and [`seven_all` drafter](docs/TRAINER.md) stayed fixed.
 
 [![Windows assembly hill climb from CUDA #055. The plot shows the accepted path and rejected attempts through D029 on the RTX 4070.](docs/figures/hill-climb-assembly.svg)](docs/figures/hill-climb-assembly.html)
 
