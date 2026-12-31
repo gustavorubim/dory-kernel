@@ -121,18 +121,20 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     auto first_token = [&](int job) { return PASS == CHUNK ? (top + job) / groups * NT : 0; };
     auto store = [&](int job, const float *sums) {
         const int row = first_row(job) + r;
-        uint32_t rows = 0;
+        bool nonzero = false;
         UNROLL for (int h = 0; h < HALVES; h++) {
             float o = sums[h];
             const int token = first_token(job) + t + h * APART;
             const bool real = speaks && token < tokens;
             if (real) o = finish(op, o * (F::POST * op.scale), row, token * op.out_stride + row);
-            if (op.live) {
-                const uint32_t live = __ballot_sync(~0u, real && o != 0);
-                UNROLL for (int k = 0; k < SUMS; k++) rows |= (live >> k * EACH & 1) << k % R;
-            }
+            nonzero |= real && o != 0;
         }
-        if (op.live && lane() < R / 4) op.live[(row - r) / 4 + lane()] = rows >> lane() * 4 & 15;
+        if (!op.live) return;
+        constexpr uint32_t same_row = NT == 1 ? 1u : 0x01010101u; // votes for a row are eight lanes apart
+        const uint32_t live = __ballot_sync(~0u, nonzero);
+        uint32_t rows = 0;
+        UNROLL for (int k = 0; k < R; k++) rows |= uint32_t((live & (same_row << k * EACH)) != 0) << k;
+        if (lane() < R / 4) op.live[(row - r) / 4 + lane()] = rows >> lane() * 4 & 15;
     };
 
     float acc[NT][R];
