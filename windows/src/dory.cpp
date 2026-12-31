@@ -814,9 +814,9 @@ struct Engine {
     }
 
     // Adds up to `room` guesses of the next words. There are two sources: the guesser, and copying on from the latest
-    // earlier place where the last 3 tokens occurred, or the last 2. A pass takes longer if it checks guesses, so this
-    // picks the number of guesses that should gain the most time, which may be none. The model checks them all, so they
-    // affect the speed but never the answer.
+    // earlier place where the last 3 tokens occurred, or the last 2. Compare expected accepted guesses with the
+    // extra verification time in tokens (3 times the fractional overhead measured in 031). The first token and its
+    // cost are common to every choice. The model checks every guess, so guesses affect speed but never the answer.
     void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) {
         if (!room) return;
         Pass chosen = previous;
@@ -826,9 +826,8 @@ struct Engine {
         chosen.tokens = chosen.scored = 1;
         launch(on_gpu, ops.data(), ready, early, chosen, true, true);
         if (profile) add_times(previous.tokens, ready, early);
-        static constexpr float kPass[] = {1, 1.09f, 1.12f, 1.15f, 1.51f, 1.51f, 1.51f, 1.51f};
-        static_assert(std::size(kPass) == GUESSES + 1);
-        static constexpr float kPerPass = 1.4f;
+        static constexpr float extra_cost[] = {0.09f, 0.15f, 0.21f, 1.29f, 1.38f, 1.41f, 1.47f};
+        static_assert(std::size(extra_cost) == GUESSES);
         int words[GUESSES];
         float sure[GUESSES];
         int count = 3;
@@ -845,12 +844,12 @@ struct Engine {
             }
         }
         std::vector<int> pick;
-        float most = 1 - kPerPass * kPass[0];
+        float most = 0;
         auto consider = [&](const int *guess, int count, auto chance_of) {
-            float all_right = 1, expected = 1;
+            float all_right = 1, expected = 0;
             for (int i = 0; i < std::min(room, count); i++) {
                 expected += all_right *= chance_of(i);
-                if (const float gain = expected - kPerPass * kPass[i + 1]; gain > most) {
+                if (const float gain = expected - extra_cost[i]; gain > most) {
                     most = gain;
                     pick.assign(guess, guess + i + 1);
                 }
