@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A30. [046](experiments/046-piece-quotient.md) +0.57%, 5/5 with no material memory cost. Keep the bounded exact division on its branch for review.
+
 - ⬜ A30. [037](experiments/037-decode-index.md) left one per-piece division in the dense loop. Try a bounded exact integer reciprocal with the same job and column assignments.
 
 - 🔴 A29. [045](experiments/045-active-prefix.md) +0.11%, 5/5. Parallel counts preserved the order with no extra memory. The bulk of the sparse path remains.
