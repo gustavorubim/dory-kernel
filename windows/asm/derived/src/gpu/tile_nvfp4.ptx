@@ -7,6 +7,7 @@
 	.reg .b16 	%rs<17>;
 	.reg .f32 	%f<577>;
 	.reg .b32 	%r<806>;
+	.reg .b64 	%tile_weight;
 	.reg .b64 	%rd<173>;
 
 
@@ -123,11 +124,13 @@ $L__BB2_7:
 	ld.global.u64 	%rd44, [%rd1+-96];
 	shl.b64 	%rd45, %rd43, 3;
 	add.s64 	%rd46, %rd44, %rd45;
-	ld.v2.u32 	{%r429, %r430}, [%rd46];
+	cvta.to.global.u64 	%tile_weight, %rd46;
+	ld.global.L1::no_allocate.v2.u32 	{%r429, %r430}, [%tile_weight];
 	mov.u32 	%r208, 0;
 	mul.wide.s32 	%rd47, %r427, 8;
 	add.s64 	%rd48, %rd46, %rd47;
-	ld.v2.u32 	{%r433, %r434}, [%rd48];
+	cvta.to.global.u64 	%tile_weight, %rd48;
+	ld.global.L1::no_allocate.v2.u32 	{%r433, %r434}, [%tile_weight];
 	shr.u32 	%r437, %r429, %r9;
 	shr.u32 	%r438, %r433, %r9;
 	shr.u32 	%r439, %r430, %r9;
@@ -164,8 +167,10 @@ $L__BB2_7:
 	mul.wide.s32 	%rd58, %r469, 16;
 	add.s64 	%rd59, %rd2, %rd58;
 	ld.v4.u32 	{%r470, %r471, %r472, %r473}, [%rd59];
-	ld.v2.u32 	{%r474, %r475}, [%rd46+8];
-	ld.v2.u32 	{%r478, %r479}, [%rd48+8];
+	cvta.to.global.u64 	%tile_weight, %rd46;
+	ld.global.L1::no_allocate.v2.u32 	{%r474, %r475}, [%tile_weight+8];
+	cvta.to.global.u64 	%tile_weight, %rd48;
+	ld.global.L1::no_allocate.v2.u32 	{%r478, %r479}, [%tile_weight+8];
 	shr.u32 	%r482, %r474, %r9;
 	shr.u32 	%r483, %r478, %r9;
 	shr.u32 	%r484, %r475, %r9;
@@ -176,8 +181,10 @@ $L__BB2_7:
 	ld.v4.u32 	{%r492, %r493, %r494, %r495}, [%rd55+512];
 	ld.v4.u32 	{%r496, %r497, %r498, %r499}, [%rd57+512];
 	ld.v4.u32 	{%r500, %r501, %r502, %r503}, [%rd59+512];
-	ld.v2.u32 	{%r504, %r505}, [%rd46+16];
-	ld.v2.u32 	{%r508, %r509}, [%rd48+16];
+	cvta.to.global.u64 	%tile_weight, %rd46;
+	ld.global.L1::no_allocate.v2.u32 	{%r504, %r505}, [%tile_weight+16];
+	cvta.to.global.u64 	%tile_weight, %rd48;
+	ld.global.L1::no_allocate.v2.u32 	{%r508, %r509}, [%tile_weight+16];
 	shr.u32 	%r512, %r504, %r9;
 	shr.u32 	%r513, %r508, %r9;
 	shr.u32 	%r514, %r505, %r9;
@@ -188,8 +195,10 @@ $L__BB2_7:
 	ld.v4.u32 	{%r522, %r523, %r524, %r525}, [%rd55+1024];
 	ld.v4.u32 	{%r526, %r527, %r528, %r529}, [%rd57+1024];
 	ld.v4.u32 	{%r530, %r531, %r532, %r533}, [%rd59+1024];
-	ld.v2.u32 	{%r534, %r535}, [%rd46+24];
-	ld.v2.u32 	{%r538, %r539}, [%rd48+24];
+	cvta.to.global.u64 	%tile_weight, %rd46;
+	ld.global.L1::no_allocate.v2.u32 	{%r534, %r535}, [%tile_weight+24];
+	cvta.to.global.u64 	%tile_weight, %rd48;
+	ld.global.L1::no_allocate.v2.u32 	{%r538, %r539}, [%tile_weight+24];
 	shr.u32 	%r542, %r534, %r9;
 	shr.u32 	%r543, %r538, %r9;
 	shr.u32 	%r544, %r535, %r9;

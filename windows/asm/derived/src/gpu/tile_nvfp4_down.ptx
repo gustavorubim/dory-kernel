@@ -7,6 +7,7 @@
 	.reg .b16 	%rs<33>;
 	.reg .f32 	%f<577>;
 	.reg .b32 	%r<794>;
+	.reg .b64 	%tile_weight;
 	.reg .b64 	%rd<197>;
 
 
@@ -139,10 +140,12 @@ $L__BB0_7:
 	ld.global.u64 	%rd46, [%rd1+-96];
 	add.s64 	%rd47, %rd46, %rd45;
 	add.s64 	%rd48, %rd47, %rd41;
-	ld.u8 	%r443, [%rd48];
+	cvta.to.global.u64 	%tile_weight, %rd48;
+	ld.global.L1::no_allocate.u8 	%r443, [%tile_weight];
 	add.s64 	%rd49, %rd47, %rd42;
 	add.s64 	%rd50, %rd47, %rd43;
-	ld.u8 	%r444, [%rd50];
+	cvta.to.global.u64 	%tile_weight, %rd50;
+	ld.global.L1::no_allocate.u8 	%r444, [%tile_weight];
 	mad.lo.s32 	%r445, %r432, %r792, %r428;
 	ld.global.u64 	%rd51, [%rd1+-88];
 	mul.wide.s32 	%rd52, %r445, 2;
@@ -185,10 +188,12 @@ $L__BB0_7:
 	add.s64 	%rd63, %rd4, %rd62;
 	add.s64 	%rd64, %rd46, %rd63;
 	add.s64 	%rd65, %rd64, %rd41;
-	ld.u8 	%r483, [%rd65];
+	cvta.to.global.u64 	%tile_weight, %rd65;
+	ld.global.L1::no_allocate.u8 	%r483, [%tile_weight];
 	add.s64 	%rd66, %rd64, %rd42;
 	add.s64 	%rd67, %rd64, %rd43;
-	ld.u8 	%r484, [%rd67];
+	cvta.to.global.u64 	%tile_weight, %rd67;
+	ld.global.L1::no_allocate.u8 	%r484, [%tile_weight];
 	mul.wide.s32 	%rd68, %r432, 2;
 	add.s64 	%rd69, %rd53, %rd68;
 	ld.u16 	%r485, [%rd69];
@@ -205,10 +210,12 @@ $L__BB0_7:
 	add.s64 	%rd71, %rd4, %rd70;
 	add.s64 	%rd72, %rd46, %rd71;
 	add.s64 	%rd73, %rd72, %rd41;
-	ld.u8 	%r507, [%rd73];
+	cvta.to.global.u64 	%tile_weight, %rd73;
+	ld.global.L1::no_allocate.u8 	%r507, [%tile_weight];
 	add.s64 	%rd74, %rd72, %rd42;
 	add.s64 	%rd75, %rd72, %rd43;
-	ld.u8 	%r508, [%rd75];
+	cvta.to.global.u64 	%tile_weight, %rd75;
+	ld.global.L1::no_allocate.u8 	%r508, [%tile_weight];
 	add.s64 	%rd76, %rd69, %rd68;
 	ld.u16 	%r509, [%rd76];
 	and.b32  	%r510, %r509, 255;
@@ -224,10 +231,12 @@ $L__BB0_7:
 	add.s64 	%rd78, %rd4, %rd77;
 	add.s64 	%rd79, %rd46, %rd78;
 	add.s64 	%rd80, %rd79, %rd41;
-	ld.u8 	%r531, [%rd80];
+	cvta.to.global.u64 	%tile_weight, %rd80;
+	ld.global.L1::no_allocate.u8 	%r531, [%tile_weight];
 	add.s64 	%rd81, %rd79, %rd42;
 	add.s64 	%rd82, %rd79, %rd43;
-	ld.u8 	%r532, [%rd82];
+	cvta.to.global.u64 	%tile_weight, %rd82;
+	ld.global.L1::no_allocate.u8 	%r532, [%tile_weight];
 	add.s64 	%rd83, %rd76, %rd68;
 	ld.u16 	%r533, [%rd83];
 	and.b32  	%r534, %r533, 255;
@@ -236,7 +245,8 @@ $L__BB0_7:
 	ld.v4.u32 	{%r540, %r541, %r542, %r543}, [%rd57+1536];
 	ld.v4.u32 	{%r544, %r545, %r546, %r547}, [%rd59+1536];
 	ld.v4.u32 	{%r548, %r549, %r550, %r551}, [%rd61+1536];
-	ld.u8 	%rs1, [%rd47];
+	cvta.to.global.u64 	%tile_weight, %rd47;
+	ld.global.L1::no_allocate.u8 	%rs1, [%tile_weight];
 	shl.b16 	%rs2, %rs1, 9;
 	cvt.u32.u16 	%r552, %rs2;
 	and.b32  	%r553, %r552, 3584;
@@ -260,7 +270,8 @@ $L__BB0_7:
 	shl.b32 	%r570, %r443, 24;
 	and.b32  	%r571, %r570, -2147483648;
 	or.b32  	%r94, %r569, %r571;
-	ld.u8 	%rs3, [%rd49];
+	cvta.to.global.u64 	%tile_weight, %rd49;
+	ld.global.L1::no_allocate.u8 	%rs3, [%tile_weight];
 	shl.b16 	%rs4, %rs3, 9;
 	cvt.u32.u16 	%r572, %rs4;
 	and.b32  	%r573, %r572, 3584;
@@ -342,7 +353,8 @@ $L__BB0_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f493,%f494,%f495,%f496}, {%r90,%r93,%r96,%r99}, {%r476,%r477}, {%f493,%f494,%f495,%f496};
 	// end inline asm
-	ld.u8 	%rs5, [%rd64];
+	cvta.to.global.u64 	%tile_weight, %rd64;
+	ld.global.L1::no_allocate.u8 	%rs5, [%tile_weight];
 	shl.b16 	%rs6, %rs5, 9;
 	cvt.u32.u16 	%r592, %rs6;
 	and.b32  	%r593, %r592, 3584;
@@ -366,7 +378,8 @@ $L__BB0_7:
 	shl.b32 	%r610, %r483, 24;
 	and.b32  	%r611, %r610, -2147483648;
 	or.b32  	%r176, %r609, %r611;
-	ld.u8 	%rs7, [%rd66];
+	cvta.to.global.u64 	%tile_weight, %rd66;
+	ld.global.L1::no_allocate.u8 	%rs7, [%tile_weight];
 	shl.b16 	%rs8, %rs7, 9;
 	cvt.u32.u16 	%r612, %rs8;
 	and.b32  	%r613, %r612, 3584;
@@ -440,7 +453,8 @@ $L__BB0_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f493,%f494,%f495,%f496}, {%r172,%r175,%r178,%r181}, {%r500,%r501}, {%f493,%f494,%f495,%f496};
 	// end inline asm
-	ld.u8 	%rs9, [%rd72];
+	cvta.to.global.u64 	%tile_weight, %rd72;
+	ld.global.L1::no_allocate.u8 	%rs9, [%tile_weight];
 	shl.b16 	%rs10, %rs9, 9;
 	cvt.u32.u16 	%r632, %rs10;
 	and.b32  	%r633, %r632, 3584;
@@ -464,7 +478,8 @@ $L__BB0_7:
 	shl.b32 	%r650, %r507, 24;
 	and.b32  	%r651, %r650, -2147483648;
 	or.b32  	%r258, %r649, %r651;
-	ld.u8 	%rs11, [%rd74];
+	cvta.to.global.u64 	%tile_weight, %rd74;
+	ld.global.L1::no_allocate.u8 	%rs11, [%tile_weight];
 	shl.b16 	%rs12, %rs11, 9;
 	cvt.u32.u16 	%r652, %rs12;
 	and.b32  	%r653, %r652, 3584;
@@ -538,7 +553,8 @@ $L__BB0_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f493,%f494,%f495,%f496}, {%r254,%r257,%r260,%r263}, {%r524,%r525}, {%f493,%f494,%f495,%f496};
 	// end inline asm
-	ld.u8 	%rs13, [%rd79];
+	cvta.to.global.u64 	%tile_weight, %rd79;
+	ld.global.L1::no_allocate.u8 	%rs13, [%tile_weight];
 	shl.b16 	%rs14, %rs13, 9;
 	cvt.u32.u16 	%r672, %rs14;
 	and.b32  	%r673, %r672, 3584;
@@ -562,7 +578,8 @@ $L__BB0_7:
 	shl.b32 	%r690, %r531, 24;
 	and.b32  	%r691, %r690, -2147483648;
 	or.b32  	%r340, %r689, %r691;
-	ld.u8 	%rs15, [%rd81];
+	cvta.to.global.u64 	%tile_weight, %rd81;
+	ld.global.L1::no_allocate.u8 	%rs15, [%tile_weight];
 	shl.b16 	%rs16, %rs15, 9;
 	cvt.u32.u16 	%r692, %rs16;
 	and.b32  	%r693, %r692, 3584;
