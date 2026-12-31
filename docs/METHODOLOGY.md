@@ -31,7 +31,7 @@ Memory uses decimal GB. Compare each engine with its own baseline. The two platf
 
 The [NumPy reference](../tools/reference.py) produces next-token logits. The judge compares one position in eight on each quality sequence, for 256 positions in total. Mean KL divergence must be at most 0.002 nats and top-1 agreement at least 98%.
 
-The judge also re-scores generated tokens on the **first two speed prompts**, chat and code. For each generated token it subtracts that token's log probability from the engine's highest log probability at that position. The maximum allowed gap is 0.1 nats. The snapshot's two #027 candidates both recorded 100% top-1 agreement and a zero gap on these checks. Untested positions, sampling settings and other texts can behave differently.
+The judge also re-scores generated tokens on the **first two speed prompts**, chat and code. For each generated token it subtracts that token's log probability from the engine's highest log probability at that position. The maximum allowed gap is 0.1 nats. The snapshot's Mac #027 and Windows #055 engines both recorded 100% top-1 agreement and a zero gap on these checks. Untested positions, sampling settings and other texts can behave differently.
 
 ## Scoring and decisions
 

@@ -1,6 +1,8 @@
-# The drafter's hill climb
+# Windows Drafter · Three Proposals
 
-A small network, the drafter, guesses the next words. The large model checks them all in one pass, so its text never changes. This climb looks for the best drafter; the engine's own climb then plugs in the champion.
+The [original trainer chart](climb.html) follows the three-proposal study. The drafter guesses tokens and the full model verifies them in one pass. This report also covers the first seven-proposal trials. Its timings and references to unmerged work describe the 30 December 2026 study.
+
+[Windows #025](../experiments/025-conditional-seven.md) later deployed the `seven_all` weights with conditional extension. The [seven-proposal study](coupled/README.md) has its own ledger and timing profiles. Only the [inference judge](../experiments/ledger.jsonl) decides whether a trained candidate replaces the deployed weights.
 
 **Score** = words in the time of one plain pass × (memory of today's engine / memory with this drafter)^0.5.
 - The words are counted by following whole passes through texts that the drafter never learned from. A pass that checks 0, 1, 2 or 3 guesses takes 1, 1.09, 1.12 or 1.15 plain passes, as measured in the engine, plus the drafter's own time. That was measured in the engine's profile at 11:35 on 30 December: a layer takes 0.92% of a plain pass for its three guesses, and everything else 1.23%. Before, the score only counted the bytes, which made layers look too cheap. All earlier tries were scored again (`climb.py again`), and no verdict changed. The ledger keeps the old numbers.

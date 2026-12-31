@@ -27,10 +27,10 @@ Use a clean clone on the default `main` branch. Record `git rev-parse HEAD` befo
 
 ```sh
 git clone --no-checkout . ../dory-snapshot
-git -C ../dory-snapshot switch -C main e8dbe11bbf0a37ea1029d5e0d700dd3380560dfd
+git -C ../dory-snapshot switch -C main d51197e44a5b5e49bad6a541af4874bb2b52d0b6
 ```
 
-Run setup and timing commands inside the measurement clone. For a historical clone, run the model hash check from the current checkout with `--models ../dory-snapshot/models`. The historical clone predates the new verification scripts.
+Run setup and timing commands inside the measurement clone. For a historical clone, run the model hash check from the current checkout with `--models ../dory-snapshot/models`.
 
 Both machines need Git, Python 3.11+, uv, the Hugging Face CLI (`hf`) and CMake. The judge and reference use NumPy via uv. The historical Python dependency versions were not fully recorded. Save the Python, NumPy, OS, driver and compiler versions for new results. Allow space for about 3.52 GB of model files, a 4.64 GB GGUF, build products and model caches. Review [input provenance](docs/PROVENANCE.md) before downloading.
 
@@ -92,7 +92,7 @@ Keep port 8099 free, connect the Mac to power and let the machine cool. Run one 
 | Mac | `uv run bench/run.py holdout` |
 | Windows | `uv run windows/bench/run.py holdout` |
 
-The command builds the local engine and prints four results, running llama.cpp and the custom engine on the speed set and then on the reserved set. It leaves the ledgers alone. It does not run a five-round duel or regenerate quality measurements. For a comparison, divide the engine's decode rate by llama.cpp's rate **in the same run and on the same set**. Record all runs, including slower ones. Report the number of repetitions and variation separately for each set.
+The command builds the local engine and prints four results, running llama.cpp and the custom engine on the speed set and then on the reserved set. It leaves the ledgers alone. It does not run a five-round duel or regenerate quality measurements. For a single run, divide the engine's decode rate by llama.cpp's rate **in the same run and on the same set**. For the [Windows #055 comparison](windows/experiments/holdout-20261231.json), group the three runs by prompt set, take the median decode rate for each engine, then divide those medians before rounding. The main results table uses the ledger baseline instead. Record all runs, including slower ones. Report the number of repetitions and variation separately for each set.
 
 Use the [snapshot results](README.md#inference-results) as a reference for scale. Different clocks, thermal conditions and prompts affect absolute rates. The [protocol](docs/METHODOLOGY.md) explains the timing, memory and acceptance rules. The commands `baseline`, `noise` and `judge` can change research records. They belong to the [maintainer workflow](AGENTS.md).
 
@@ -102,11 +102,13 @@ Run `python scripts/prepare_pages.py` and open `build/inference-pages/index.html
 
 ## Regenerate charts separately
 
-The committed interactive HTML files follow the local ledgers. Generate copies under an existing scratch directory to avoid overwriting them. The SVGs in the README use a pinned Git revision.
+The committed interactive HTML files follow the local ledgers. Generate copies under an existing scratch directory to avoid overwriting them. The SVGs in the README use a pinned Git revision. The following commands leave tracked files untouched.
 
 ```sh
 python -c "from pathlib import Path; Path('build/previews').mkdir(parents=True, exist_ok=True)"
 python bench/chart.py --out build/previews/mac.html
 python bench/chart.py --ledger windows/experiments/ledger.jsonl --out build/previews/windows.html
-python docs/plot_hill_climbs.py --ref e8dbe11bbf0a37ea1029d5e0d700dd3380560dfd --out build/previews
+python docs/plot_hill_climbs.py --ref d51197e44a5b5e49bad6a541af4874bb2b52d0b6 --out build/previews
 ```
+
+For a publication update after regenerating the tracked HTML, run `python scripts/prepare_pages.py --refresh-charts` in a separate documentation checkout. This applies the platform titles, metric labels and decode multipliers to both tracked charts. Check the embedded records with `python scripts/check_benchmark.py --strict-history` before publishing.

@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from statistics import median
 import sys
 import unittest
 
@@ -66,13 +67,30 @@ class RecordTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.verify_ledger(records, "mac")
 
+    def test_reported_windows_comparisons(self):
+        readme = check.read("README.md")
+        report = json.loads(check.read("windows/experiments/holdout-20261231.json"))
+        self.assertTrue(report["frozen"])
+        for group in ("speed", "holdout"):
+            runs = [r for r in report["runs"] if r["set"] == group]
+            baseline = [r["decode"] for r in runs if r["engine"] == "llama.cpp"]
+            engine = [r["decode"] for r in runs if r["engine"] == "ours"]
+            self.assertEqual((len(baseline), len(engine)), (3, 3))
+            b, a = median(baseline), median(engine)
+            self.assertIn(f"{b:.2f} → {a:.2f} tok/s ({a / b:.2f}×)", readme)
+            self.assertIn(f"{min(engine):.2f} to {max(engine):.2f} tok/s", readme)
+
     def test_published_charts_preserve_records(self):
         for machine in ("mac", "windows"):
             with self.subTest(machine=machine):
                 html = prepare_pages.render(machine)
                 data = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S)
                 self.assertEqual(json.loads(data[1]), rows(machine))
+                self.assertIn(f"<title>Dory 2.0 · {prepare_pages.TITLES[machine]}</title>", html)
                 self.assertIn("Latest accepted score", html)
+                self.assertIn("Measured memory", html)
+                self.assertIn("top_.metrics.decode / base.metrics.decode", html)
+                self.assertNotIn("Best so far", html)
                 self.assertIn("kl.toExponential", html)
                 self.assertIn('href="mac.html"', html)
                 self.assertIn('href="windows.html"', html)
