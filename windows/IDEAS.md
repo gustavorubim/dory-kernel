@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🟢 A7. [041](experiments/041-one-row-scratch.md) +0.87%, 5/5 with four fewer lines. Reused 040's dedicated launch and specialized all post-selection scratch and reductions for a single row. Full-context dedicated and shared peaks 2874.22 and 81.79 MB.
+
 **035–040 review, 21:49 Eastern.** Accepted [036](experiments/036-shared-attention.md) and [037](experiments/037-decode-index.md). Best official score 6.365. The [chart](experiments/chart.html) tracks all verdicts. In the checkpoint run 037 decoded at 292.86 tok/s on speed and 201.90 on holdout. Holdout prefill was 1942.30 tok/s and memory 2.873 GB. The reference on holdout gave 65.59, 1784.93 and 5.127 GB. These results are for reporting only.
 
 1. Shared KV reads saved the most at long context. One shared loop removed more code than adding a separate read-ahead path.
