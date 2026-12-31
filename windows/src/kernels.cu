@@ -112,6 +112,9 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     if (!pieces) return;
     auto start = [&](int w) { return pieces < WARPS ? min(w, pieces) : pieces * w / WARPS; };
     const int from = start(warp()), to = start(warp() + 1);
+    // On decode (n + 1) * across <= (VOCAB / 4 * 48 + 1) * 48, so rounding the reciprocal down is exact here.
+    const unsigned inverse = 0xffffffffu / unsigned(across);
+    auto job_of = [&](int n) { return PASS == CHUNK ? n / across : int(__umulhi(n + 1, inverse)); };
 
     // A warp has at most two unfinished sums, those of its first job and of its last. A lane has one row of one token.
     const int r = lane() / EACH % R, t = lane() / EACH / R;
@@ -139,7 +142,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     UNROLL for (int t = 0; t < NT; t++)
         UNROLL for (int r = 0; r < R; r++) acc[t][r] = 0;
     for (int n = from; n < to; n++) {
-        const int job = n / across, row = first_row(job);
+        const int job = job_of(n), row = first_row(job);
         const int read = (n - job * across) * 32 + lane(), i = min(read, reads - 1);
         const float *x = op.in + size_t(first_token(job)) * op.in_stride;
         const float pre = read < reads ? F::PRE : 0;
@@ -168,8 +171,8 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     }
     __syncthreads();
     // The second warp of a shared job adds up.
-    const int job = from / across;
-    if (from % across && start(warp() - 1) <= job * across) {
+    const int job = job_of(from);
+    if (from != job * across && start(warp() - 1) <= job * across) {
         float o[HALVES] = {};
         for (int w = warp() - 1; w < WARPS && start(w) < (job + 1) * across; w++)
             if (start(w) < start(w + 1) && speaks) UNROLL for (int h = 0; h < HALVES; h++) o[h] += unfinished(w, job, h);
