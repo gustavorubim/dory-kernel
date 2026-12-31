@@ -202,9 +202,9 @@ template <int NT> FN int list_columns(const Op &op, int tokens, float *shared) {
     UNROLL for (int j = 0; j < EACH; j++) { live[j] = __ballot_sync(~0u, own >> j & 1); found += __popc(live[j]); }
     if (lane() == 0) count[warp()] = found;
     __syncthreads();
-    int at = 0, total = 0;
-    for (int k = 0; k < warps(); k++) { if (k < warp()) at += count[k]; total += count[k]; }
-    __syncthreads();
+    const int columns = lane() < warps() ? count[lane()] : 0;
+    int at = __reduce_add_sync(~0u, lane() < warp() ? columns : 0);
+    const int total = __reduce_add_sync(~0u, columns);
     const int lo = total * blockIdx.x / gridDim.x, n = total * (blockIdx.x + 1) / gridDim.x - lo;
     UNROLL for (int j = 0; j < EACH; j++) {
         const int number = at + __popc(live[j] & ((1u << lane()) - 1)) - lo;
