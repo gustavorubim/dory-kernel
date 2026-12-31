@@ -3,10 +3,13 @@ import json
 import os
 import subprocess
 import sys
-from evaluate import BUILD, HERE, MODEL, ROOT, build_info, check, exclusive, judge, stage
+from evaluate import BUILD, HERE, MODEL, build_info, check, exclusive, judge, stage
+from inputs import DATA
+from test_formats import check_model
 
 length = int(sys.argv[1]) if len(sys.argv) > 1 else 256
-words = sum(json.loads((ROOT / "build/fresh.json").read_text()), [])*8
+check_model(MODEL)
+words = sum(json.loads(DATA.read_text()), [])*8
 requests = [dict(op="generate", prompt=words[:length], n=min(128,4096-length))]
 with exclusive(judge()), stage(HERE, build_info(HERE, False)) as tree:
     p = subprocess.run([tree / "windows/build/dory.exe", "--model", MODEL, "--loops", "2", "--ctx", "4096"],

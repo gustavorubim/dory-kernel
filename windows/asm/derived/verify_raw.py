@@ -7,8 +7,8 @@ from evaluate import (BUILD, CONTROL, CONTROL_EXE, EXE, HERE, NOTES, check, dige
 from baseline import write_once
 from test_formats import check_model
 from lab import MODEL
+from inputs import DATA
 
-DATA = HERE / "fixtures/development.json"
 # Use the length/position grid from the 047 development study. Do not reuse its
 # mutable data sources. Include extra 5..8-row cases after full 256-token chunks.
 LENGTHS = (1,2,3,4,5,6,7,8,9,15,16,63,127,248,255,256,257,264,511,512,513,520,521,1024,2053,4096)
