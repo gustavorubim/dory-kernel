@@ -3,6 +3,10 @@ import html
 import json
 from evaluate import NOTES, records, judge
 
+def e(s):
+    return html.escape(str(s))
+
+
 data = records()
 j = judge()
 anchor = data[0]["duel"]
@@ -33,10 +37,6 @@ values = [ref] + [r["duel"]["score"] for r in data if "duel" in r]
 high, low = max(values)*1.02, min(values)*.98
 def y(v):
     return round(310-275*(v-low)/(high-low), 1)
-
-
-def e(s):
-    return html.escape(str(s))
 
 
 svg, rows = [], []
