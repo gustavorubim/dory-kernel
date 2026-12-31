@@ -341,6 +341,10 @@ $L__BB9_259:
 	mov.f32 	%f3308, %f3305;
 	mov.u32 	%r2469, %r2467;
 
+	ld.global.u64 	%rd319, [%rd4+29];
+	ld.global.u64 	%rd323, [%rd4+37];
+	ld.global.u64 	%rd334, [%rd4+45];
+
 $L__BB9_261:
 	div.s32 	%r1592, %r2469, %r253;
 	add.s32 	%r264, %r1592, %r254;
@@ -352,14 +356,12 @@ $L__BB9_261:
 	min.s32 	%r1596, %r1595, %r262;
 	shl.b32 	%r266, %r264, 2;
 	mad.lo.s32 	%r1597, %r266, %r252, %r1596;
-	ld.global.u64 	%rd319, [%rd4+29];
 	mul.wide.s32 	%rd320, %r1597, 8;
 	add.s64 	%rd321, %rd319, %rd320;
 	cvta.to.global.u64 	%dense_global, %rd321;
 	ld.global.L1::no_allocate.v2.u32 	{%r1598, %r1599}, [%dense_global];
 	shr.u32 	%r1605, %r1597, 2;
 	cvt.s64.s32 	%rd322, %r1605;
-	ld.global.u64 	%rd323, [%rd4+37];
 	add.s64 	%rd324, %rd323, %rd322;
 	ld.u8 	%r1606, [%rd324];
 	shl.b32 	%r1607, %r1606, 23;
@@ -392,7 +394,6 @@ $L__BB9_261:
 	shl.b32 	%r1640, %r1639, 23;
 	selp.f32 	%f2387, 0f35800000, 0f00000000, %p367;
 	shl.b32 	%r1641, %r1596, 3;
-	ld.global.u64 	%rd334, [%rd4+45];
 	mul.wide.s32 	%rd335, %r1641, 4;
 	add.s64 	%rd336, %rd334, %rd335;
 	ld.v4.f32 	{%f2388, %f2389, %f2390, %f2391}, [%rd336];
@@ -728,6 +729,10 @@ $L__BB9_311:
 	mov.f32 	%f3327, %f3324;
 	mov.u32 	%r2477, %r2475;
 
+	ld.global.u64 	%rd360, [%rd4+29];
+	ld.global.u64 	%rd363, [%rd4+37];
+	ld.global.u64 	%rd374, [%rd4+45];
+
 $L__BB9_313:
 	div.s32 	%r1834, %r2477, %r287;
 	add.s32 	%r298, %r1834, %r288;
@@ -740,12 +745,10 @@ $L__BB9_313:
 	shl.b32 	%r300, %r298, 2;
 	mad.lo.s32 	%r1839, %r300, %r286, %r1838;
 	cvt.s64.s32 	%rd359, %r1839;
-	ld.global.u64 	%rd360, [%rd4+29];
 	mul.wide.s32 	%rd361, %r1839, 8;
 	add.s64 	%rd362, %rd360, %rd361;
 	cvta.to.global.u64 	%dense_global, %rd362;
 	ld.global.L1::no_allocate.v2.u32 	{%r1840, %r1841}, [%dense_global];
-	ld.global.u64 	%rd363, [%rd4+37];
 	add.s64 	%rd364, %rd363, %rd359;
 	ld.u8 	%r1844, [%rd364];
 	shl.b32 	%r1845, %r1844, 20;
@@ -782,7 +785,6 @@ $L__BB9_313:
 	mov.b32 	%f2587, %r1866;
 	mul.f32 	%f2588, %f2587, 0f7B800000;
 	shl.b32 	%r1867, %r1838, 4;
-	ld.global.u64 	%rd374, [%rd4+45];
 	mul.wide.s32 	%rd375, %r1867, 4;
 	add.s64 	%rd376, %rd374, %rd375;
 	ld.v4.f32 	{%f2589, %f2590, %f2591, %f2592}, [%rd376];
@@ -1293,6 +1295,9 @@ $L__BB9_363:
 	mov.f32 	%f3346, %f3343;
 	mov.u32 	%r2485, %r2483;
 
+	ld.global.u64 	%rd399, [%rd4+29];
+	ld.global.u64 	%rd405, [%rd4+45];
+
 $L__BB9_365:
 	div.s32 	%r2156, %r2485, %r321;
 	add.s32 	%r332, %r2156, %r322;
@@ -1304,7 +1309,6 @@ $L__BB9_365:
 	min.s32 	%r2160, %r2159, %r330;
 	shl.b32 	%r334, %r332, 2;
 	mad.lo.s32 	%r2161, %r334, %r320, %r2160;
-	ld.global.u64 	%rd399, [%rd4+29];
 	mul.wide.s32 	%rd400, %r2161, 16;
 	add.s64 	%rd401, %rd399, %rd400;
 	cvta.to.global.u64 	%dense_global, %rd401;
@@ -1320,7 +1324,6 @@ $L__BB9_365:
 	ld.global.L1::no_allocate.v4.u32 	{%r2186, %r2187, %r2188, %r2189}, [%dense_global];
 	selp.f32 	%f2891, 0f3F800000, 0f00000000, %p481;
 	shl.b32 	%r2194, %r2160, 3;
-	ld.global.u64 	%rd405, [%rd4+45];
 	mul.wide.s32 	%rd406, %r2194, 4;
 	add.s64 	%rd407, %rd405, %rd406;
 	ld.v4.f32 	{%f2892, %f2893, %f2894, %f2895}, [%rd407];
