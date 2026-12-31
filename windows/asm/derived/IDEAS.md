@@ -15,3 +15,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D003](experiments/D003-confirm-streaming.md) merge · 2.773%, 5/5. The fixed streaming policy won all five fresh pairs. Including its original comparison, this exact code won 10 of 10 at gains of 2.80% and 2.77%. Keeping the activation working set reusable is a better direction than generic address conversion alone.
 
 - [D004](experiments/D004-scale-index.md) merge · 0.290%, 4/5. A simpler scale address survived, but the speed effect did not repeat. The reverse-order median was +0.032% with 3/5 wins. This is a simplification only.
+
+- [D005](experiments/D005-load-halves.md) merge · 1.996%, 5/5. The tensor helpers now issue half as many input loads. This improved prefill by 8.18% and paired score by 2.00% with five wins. Prefill improved more than the predicted 3.1%, even though the same bytes crossed the memory interface. The instruction count alone understates the effect of the load issue rate and register scheduling.
