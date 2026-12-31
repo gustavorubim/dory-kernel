@@ -234,5 +234,99 @@
         "drop": 0.15
       }
     }
+  },
+  {
+    "name": "pass_starts",
+    "track": "prefix",
+    "source": "Dory trainer, published train.cu at a852a3f, existing --elsewhere loss-weight ablation. Related weighting principle in Sugiyama et al., JMLR 2007.",
+    "why": "The second traversal can use earlier correct prefixes. Halve the weight of positions skipped by a three-guess pass. Recovering .016 words per pass at fixed cost would add .61%.",
+    "expect": "+0.61% estimated score at the same inference size",
+    "change": {
+      "options": {
+        "elsewhere": 0.5
+      }
+    }
+  },
+  {
+    "name": "third_epoch",
+    "track": "schedule",
+    "source": "SGDR, arXiv 1608.03983, duration ablation of the seven-proposal cosine schedule",
+    "why": "The first 3,000 extra updates gained about 1%. Try 10,500 total updates. If marginal returns halve, .013 extra useful tokens per pass would yield .49%.",
+    "expect": "+0.49% estimated score at the same inference size",
+    "change": {
+      "options": {
+        "steps": 10500
+      }
+    }
+  },
+  {
+    "name": "mild_input",
+    "track": "regularization",
+    "source": "Srivastava et al., Dropout, JMLR 2014, input dropout rate ablation",
+    "why": "No input dropout gave a repeatable .36%. Test .03 to retain more signal while regularizing. A .015 longer prefix with .1% extra verification cost would give .47%.",
+    "expect": "+0.47% estimated score at the same inference size",
+    "change": {
+      "options": {
+        "drop_in": 0.03
+      }
+    }
+  },
+  {
+    "name": "tv95",
+    "track": "acceptance",
+    "source": "DSpark, arXiv 2607.05147, total variation mixture ablation",
+    "why": "The .8 share helped both seeds, especially real questions. Increase to .95. A .022 longer prefix after paying .2% extra wide-pass time gives .63%.",
+    "expect": "+0.63% estimated score at the same inference size",
+    "change": {
+      "options": {
+        "tv": 0.95
+      }
+    }
+  },
+  {
+    "name": "rate750",
+    "track": "schedule",
+    "source": "Adam, arXiv 1412.6980, peak learning rate ablation",
+    "why": "A lower rate regressed .50%. A peak of .00075 could move further from the three-proposal solution. A .014 longer prefix would gain .53%.",
+    "expect": "+0.53% estimated score at the same inference size",
+    "change": {
+      "options": {
+        "rate": 0.00075
+      }
+    }
+  },
+  {
+    "name": "teacher_only",
+    "track": "loss",
+    "source": "Hinton et al., arXiv 1503.02531, soft target ablation",
+    "why": "Use only teacher probabilities. Preserving uncertainty could reduce unnecessary wide passes by one percentage point and save .35%.",
+    "expect": "+0.35% estimated score at the same inference size",
+    "change": {
+      "options": {
+        "mix": 1
+      }
+    }
+  },
+  {
+    "name": "real0_heavy",
+    "track": "data",
+    "source": "SpecForge, arXiv 2603.18567, data mix ablation",
+    "why": "Removing real0 hurt performance on real answers on both seeds. Give this training shard double weight. A 1.5% improvement on real questions with .2% losses elsewhere gives roughly .3%.",
+    "expect": "+0.3% estimated score at the same inference size",
+    "change": {
+      "sets": "old,big0,big1,real0,real1,real0"
+    }
+  },
+  {
+    "name": "tiny_decay",
+    "track": "regularization",
+    "source": "AdamW, Loshchilov and Hutter, arXiv 1711.05101, decoupled decay ablation",
+    "why": "Reduce weight decay from .02 to .002. Over thousands of steps less shrinkage may preserve the pretrained features. A .010 longer prefix gives .38%.",
+    "expect": "+0.38% estimated score at the same inference size",
+    "change": {
+      "options": {
+        "decay": 0.002
+      }
+    }
   }
 ]

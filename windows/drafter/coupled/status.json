@@ -1,6 +1,6 @@
 {
   "version": "windows-seven-v2-p048",
-  "completed": 18,
+  "completed": 19,
   "decisions": [
     "prefix65",
     "soft75",
@@ -19,7 +19,8 @@
     "prefix35",
     "clean_input",
     "low_drop",
-    "tv80"
+    "tv80",
+    "hard_labels"
   ],
   "trainer": "longer7",
   "config": {
