@@ -1,0 +1,17 @@
+{
+  "version": "windows-seven-v2-p037",
+  "completed": 0,
+  "decisions": [],
+  "trainer": "deployed",
+  "config": {
+    "sets": "old,big0,big1,real0,real1",
+    "ahead": 7,
+    "init": "all512",
+    "options": {
+      "layers": 2,
+      "steps": 4000,
+      "rate": 0.0005,
+      "every": 500
+    }
+  }
+}
