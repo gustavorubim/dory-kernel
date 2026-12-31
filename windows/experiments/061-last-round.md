@@ -36,3 +36,7 @@ Milliseconds to read a prompt, median of three, on texts that the judge doesn't 
 
 - **All cores on the same tokens.** My first version gave out the jobs in whole rounds over all cores. Prompts of 160 to 600 tokens got 3 to 7% slower. The likely reason is that all 46 cores then ask the L2 cache for the same inputs at the same moment.
 - **Several small rounds at the end** (4 jobs with 4 warps each, then 1 job with 16). That fills the warps best, but every small round fetches all inputs again, 393 KB per core, and 65 to 200 tokens got slower.
+
+## Between the attempts
+
+Attempt 1 was invalid, before anything was measured: the branch started from 060's branch, so 060's note counted as a foreign file. I merged `main` into it. The engine is unchanged.
