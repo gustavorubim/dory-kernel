@@ -475,6 +475,127 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
     }
 }
 
+// ---------- five to eight tokens: tensor cores as well ----------
+// With eight tokens, ordinary arithmetic takes longer than reading 4-bit weights. But few tokens don't pay for an operation of
+// its own that splits the inputs, because all cores would have to wait for it. So each core looks for the largest value of
+// a token itself, and each warp splits the inputs as it reads them.
+// A piece is 16 rows x 512 columns. The lanes read 256 neighbouring bytes of a row at once, as matrix() does: memory delivers
+// 64 or more, and with 8 rows per instruction it took twice as long. But a tensor core wants 8 pairs of rows in the 8 groups
+// of 4 lanes. So the groups then swap their weights, like a matrix is turned: 3 exchanges, each with half of the weights.
+// After that a lane has 8 x 16 columns of rows i and i + 8, and uses 4 of them per instruction. That is not their order in
+// memory, but it is the same for weights and inputs, and that's enough. So a pair can be two weights whose bits are 16 places
+// apart, and one shift moves both to where they belong: columns c and c + 4.
+FN uint32_t pair_of(uint32_t q, int n) { return ((n < 3 ? q << (9 - 4 * n) : q >> 3) & 0x0e000e00) | (q << (12 - 4 * n) & 0x80008000); }
+
+template <int NT> FN void wide_matrix(const Op &op, int tokens, float *shared) {
+    enum { WARPS = threads<NT> / 32, COLS = 512, ACROSS = WIDTH / COLS, LINE = WIDTH / 2, SCALES = WIDTH / 16 };
+    // A core takes a number of rows that is a multiple of 4. Its last strip of 16 may have fewer.
+    const int lo = first_job(op.part, op.rows / 4, blockIdx.x) * 4, hi = first_job(op.part, op.rows / 4, blockIdx.x + 1) * 4;
+    if (lo == hi) return;
+    const int i = lane() / 4, j = lane() % 4;
+    const char *weights = (const char *)op.w + lane() * 8, *scales = (const char *)op.s;     // or else they are read again for each piece
+    const float *in = op.in + min(i, NT - 1) * op.in_stride + j * 16;
+
+    // The size of each token: a warp looks at every WARPS-th group of 128 columns of all of them.
+    uint32_t *sizes = (uint32_t *)shared, most[NT];
+    UNROLL for (int t = 0; t < NT; t++) most[t] = 0;
+    for (int c = warp() * 128 + lane() * 4; c < WIDTH; c += WARPS * 128) {
+        float4 v[NT];
+        UNROLL for (int t = 0; t < NT; t++) v[t] = *(const float4 *)(op.in + t * op.in_stride + c);
+        UNROLL for (int t = 0; t < NT; t++) most[t] = max(most[t], uint32_t(__float_as_int(fmaxf(fmaxf(fabsf(v[t].x), fabsf(v[t].y)), fmaxf(fabsf(v[t].z), fabsf(v[t].w))))));
+    }
+    UNROLL for (int t = 0; t < NT; t++) most[t] = __reduce_max_sync(~0u, most[t]);
+    if (lane() < NT) sizes[warp() * 8 + lane()] = most[lane()];
+    __syncthreads();
+    // 2^up puts the largest value between 2^14 and 2^15.
+    auto up = [&](int t) { uint32_t m = 0; UNROLL for (int w = 0; w < WARPS; w++) m = max(m, sizes[w * 8 + min(t, NT - 1)]); return m ? 14 + 127 - int(m >> 23) : 0; };
+    const float scale = place((127 + up(i)) << 23), undo[2] = {place((127 - up(j * 2)) << 23), place((127 - up(j * 2 + 1)) << 23)};
+    __syncthreads();
+
+    const int pieces = (hi - lo + 15) / 16 * ACROSS;
+    auto start = [&](int w) { return pieces < WARPS ? min(w, pieces) : pieces * w / WARPS; };
+    const int from = start(warp()), to = start(warp() + 1);
+    // A warp has at most two unfinished sums, those of its first strip and of its last. See matrix().
+    auto unfinished = [&](int w, bool begins) -> float4 & { return ((float4 *)shared)[(w * 2 + begins) * 32 + lane()]; };
+    // A lane has rows i and i + 8 of tokens 2j and 2j + 1.
+    auto store = [&](int strip, const float4 &sum) {
+        uint32_t rows = 0;
+        UNROLL for (int k = 0; k < 4; k++) {
+            const int token = j * 2 + k % 2, r = i + k / 2 * 8, row = lo + strip * 16 + r;
+            if (token >= tokens || row >= hi) continue;
+            if (finish(op, (&sum.x)[k] * Nvfp4Tile::post(op) * undo[k % 2], row, token * op.out_stride + row) != 0) rows |= 1u << r;
+        }
+        if (!op.live) return;
+        rows = __reduce_or_sync(~0u, rows);
+        if (lane() < 4 && lo + strip * 16 + lane() * 4 < hi) op.live[lo / 4 + strip * 4 + lane()] = rows >> lane() * 4 & 15;
+    };
+
+    float4 acc = {};
+    for (int n = from; n < to; n++) {
+        const int strip = n / ACROSS, first = lo + strip * 16, left = n % ACROSS * COLS;
+        const char *w = weights + size_t(first) * LINE + left / 2, *s = scales + (first + i) * SCALES + left / 16;
+        uint2 raw[16];
+        uint4 size[2][2];               // 32 scales for each of the two rows
+        UNROLL for (int r = 0; r < 16; r += 4)
+            if (first + r < hi) UNROLL for (int k = 0; k < 4; k++) raw[r + k] = stream_weight((const uint2 *)(w + (r + k) * LINE));
+            else UNROLL for (int k = 0; k < 4; k++) raw[r + k] = {0, 0};
+        UNROLL for (int h = 0; h < 2; h++) UNROLL for (int k = 0; k < 2; k++)
+            size[h][k] = first + i + h * 8 < hi ? *(const uint4 *)(s + h * 8 * SCALES + k * 16) : uint4{0, 0, 0, 0};
+        UNROLL for (int b = 4; b; b /= 2) {
+            const bool second = i & b;
+            UNROLL for (int r = 0; r < 16; r++) {
+                if (r & b) continue;
+                const uint2 give = second ? raw[r] : raw[r + b];
+                const uint2 got = {__shfl_xor_sync(~0u, give.x, b * 4), __shfl_xor_sync(~0u, give.y, b * 4)};
+                if (second) raw[r] = got; else raw[r + b] = got;
+            }
+        }
+        uint2 low = {0, 0};             // what rounding lost, times the weights
+        const float4 *x = (const float4 *)(in + left);
+        UNROLL for (int k = 0; k < 8; k++) {        // 64 columns each
+            float4 v[4];
+            UNROLL for (int m = 0; m < 4; m++) v[m] = x[k * 16 + m];
+            const uint32_t top = Nvfp4Tile::size(op, (&size[0][k / 4].x)[k % 4] >> j * 8 & 255), bottom = Nvfp4Tile::size(op, (&size[1][k / 4].x)[k % 4] >> j * 8 & 255);
+            uint32_t value[2], lost[2];
+            uint4 q;
+            UNROLL for (int p = 0; p < 8; p++) {
+                const int c = p / 4 * 8 + p % 4;
+                const float a = (&v[0].x)[c] * scale, b = (&v[0].x)[c + 4] * scale;
+                const __half2 near = __floats2half2_rn(a, b);
+                const float2 back = __half22float2(near);
+                const __half2 rest = __floats2half2_rn(a - back.x, b - back.y);
+                value[p % 2] = *(const uint32_t *)&near;
+                lost[p % 2] = *(const uint32_t *)&rest;
+                (&q.x)[p % 2 * 2] = times(pair_of(p < 4 ? raw[k].x : raw[k].y, p % 4), top);
+                (&q.x)[p % 2 * 2 + 1] = times(pair_of(p < 4 ? raw[k + 8].x : raw[k + 8].y, p % 4), bottom);
+                if (p % 2 == 0) continue;
+                multiply(low, q, {lost[0], lost[1]});
+                multiply(acc, q, {value[0], value[1]});
+            }
+            if (k % 4 < 3) continue;    // more than 256 columns might not fit in 16 bits
+            const float2 e = widen(low.x), f = widen(low.y);
+            acc = {acc.x + e.x, acc.y + e.y, acc.z + f.x, acc.w + f.y};
+            low = {0, 0};
+        }
+        if (n + 1 < to && n + 1 < (strip + 1) * ACROSS) continue;
+        const bool begins = from <= strip * ACROSS;
+        if (begins && (strip + 1) * ACROSS <= to) store(strip, acc);
+        else unfinished(warp(), begins) = acc;
+        acc = {};
+    }
+    __syncthreads();
+    const int strip = from / ACROSS;        // the second warp of a shared strip adds up
+    if (from % ACROSS && start(warp() - 1) <= strip * ACROSS) {
+        float4 sum = {};
+        for (int w = warp() - 1; w < WARPS && start(w) < (strip + 1) * ACROSS; w++) {
+            const float4 a = unfinished(w, w == warp() - 1);
+            sum = {sum.x + a.x, sum.y + a.y, sum.z + a.z, sum.w + a.w};
+        }
+        store(strip, sum);
+    }
+    __syncthreads();
+}
+
 // ---------- the small kernels ----------
 
 // A read takes about 1,000 cycles, but a thread can have many on their way. So these all read everything first.
@@ -1273,6 +1394,11 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
                     const int n = list_columns<NT>(op, tokens, shared);
                     if (op.format == NVFP4) skip_zeros<Nvfp4, NT>(op, shared, n);
                     else skip_zeros<Mxfp8, NT>(op, shared, n);
+                    break;
+                }
+            if constexpr (NT == 8)
+                if (op.format == NVFP4 && op.cols == WIDTH && op.rows > 256) {      // small ones are over before the arithmetic matters
+                    wide_matrix<NT>(op, tokens, shared);
                     break;
                 }
             if (op.format == NVFP4) matrix<Nvfp4, NT>(op, tokens, shared);
