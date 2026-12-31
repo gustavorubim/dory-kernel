@@ -45,3 +45,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D017](experiments/D017-sparse-pairs.md) merge · 0.589%, 5/5. The exact paired products broke 310 decode tokens/s in all ten trial processes. This was a genuine gain, +0.589% in the first order and +0.425% reversed. The 0.64% prediction was close. Use the same preservation of exact products to screen other arithmetic changes.
 
 - [D018](experiments/D018-sparse-fp8.md) merge · -0.006%, 2/5. The new sparse FP8 path is 378 lines shorter. This small fraction of decode provided no measurable speed improvement. Retain the simplification for the pinned model only. Other weights require repeating the scale checks before use.
+
+- [D019](experiments/D019-hoist-descriptors.md) reject · -2.181%, 0/5. Keeping every matrix pointer live made decode slower in all five pairs. The backend could overlap repeated descriptor reads with integer division in the incumbent. The larger register lifetime and different schedule cost more than those reads. Skip narrower variations until the instruction schedule changes substantially.
