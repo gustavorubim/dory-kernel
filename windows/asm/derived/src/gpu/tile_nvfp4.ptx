@@ -86,6 +86,9 @@ $L__BB2_2:
 	mov.u32 	%r804, 0;
 	mov.f32 	%f481, 0f00000000;
 
+	// Row matrices have at most 192 tiles. Align the warps at strip entry.
+	bar.sync 	0;
+
 $L__BB2_4:
 	mov.u32 	%r801, %tid.x;
 	add.s32 	%r800, %r803, %r798;
