@@ -12,6 +12,7 @@
 {
 	// Dense pieces only. See D008 for the (n+1)d < 2^32 bound.
 	.reg .b32 	%inv<3>, %next_piece;
+	.reg .b64 	%inv_offset, %inv_ptr;
 	.reg .pred 	%p<976>;
 	.reg .b16 	%rs<287>;
 	.reg .f32 	%f<11105>;
@@ -303,7 +304,10 @@ $L__BB11_394:
 	shr.u32 	%r2820, %r2819, 27;
 	add.s32 	%r2821, %r2818, %r2820;
 	shr.s32 	%r443, %r2821, 5;
-	div.u32 	%inv1, 0xffffffff, %r443;
+	mul.wide.u32 	%inv_offset, %r443, 4;
+	mov.u64 	%inv_ptr, piece_inv;
+	add.u64 	%inv_ptr, %inv_ptr, %inv_offset;
+	ld.const.u32 	%inv1, [%inv_ptr];
 	ld.global.u32 	%r2822, [%rd4+1];
 	shr.s32 	%r2823, %r2822, 31;
 	shr.u32 	%r2824, %r2823, 29;
@@ -355,7 +359,10 @@ $L__BB11_465:
 	shr.u32 	%r3499, %r3498, 27;
 	add.s32 	%r3500, %r3497, %r3499;
 	shr.s32 	%r483, %r3500, 5;
-	div.u32 	%inv2, 0xffffffff, %r483;
+	mul.wide.u32 	%inv_offset, %r483, 4;
+	mov.u64 	%inv_ptr, piece_inv;
+	add.u64 	%inv_ptr, %inv_ptr, %inv_offset;
+	ld.const.u32 	%inv2, [%inv_ptr];
 	ld.global.u32 	%r3501, [%rd4+1];
 	shr.s32 	%r3502, %r3501, 31;
 	shr.u32 	%r3503, %r3502, 29;
@@ -13035,7 +13042,10 @@ $L__BB11_321:
 	shr.u32 	%r2301, %r2300, 27;
 	add.s32 	%r2302, %r2299, %r2301;
 	shr.s32 	%r403, %r2302, 5;
-	div.u32 	%inv0, 0xffffffff, %r403;
+	mul.wide.u32 	%inv_offset, %r403, 4;
+	mov.u64 	%inv_ptr, piece_inv;
+	add.u64 	%inv_ptr, %inv_ptr, %inv_offset;
+	ld.const.u32 	%inv0, [%inv_ptr];
 	ld.global.u32 	%r2303, [%rd4+1];
 	shr.s32 	%r2304, %r2303, 31;
 	shr.u32 	%r2305, %r2304, 29;
