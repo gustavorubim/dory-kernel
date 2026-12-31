@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 F15. [043](experiments/043-copy-tail.md) −0.10% official, 1/5. Discounting short copy tails gained 1.44–1.81% on varied and 3.14–4.22% at full context with no memory change. Keep as a separate result.
+
 - 🔴 A28. [042](experiments/042-row-mask.md) +0.26% in 4/5 rounds, two extra lines. The single ballot reduced stack in the wide verifier. Investigate the larger cost of reading and multiplying weights across the entire projection.
 
 - ⬜ A28. The [041 profile](drafter/coupled/p041.json) puts the jump from four rows to five at 3.00 ms. In the feed-forward projection, fold the live mask across tokens once before handing it to the sparse matrix.
