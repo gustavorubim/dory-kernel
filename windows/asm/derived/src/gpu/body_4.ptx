@@ -21,6 +21,9 @@
 	.reg .b16 %sc_even, %sc_odd;
 	// Dory MXFP8 down exponents 113..118 become normal FP16 powers of two, without borrow.
 	.reg .b32 %rebased;
+	// Dense decode widths are 256 or 3072. Only NVFP4 has partial input warps.
+	.reg .pred %adapter<3>;
+	.reg .b32 %full_row;
 	.reg .pred 	%p<767>;
 	.reg .b16 	%rs<210>;
 	.reg .f32 	%f<6408>;
@@ -256,15 +259,9 @@ $L__BB10_2:
 
 $L__BB10_364:
 	ld.global.u32 	%r2706, [%rd4+5];
-	shr.s32 	%r2707, %r2706, 31;
-	shr.u32 	%r2708, %r2707, 28;
-	add.s32 	%r2709, %r2706, %r2708;
-	shr.s32 	%r412, %r2709, 4;
-	add.s32 	%r2710, %r412, 31;
-	shr.s32 	%r2711, %r2710, 31;
-	shr.u32 	%r2712, %r2711, 27;
-	add.s32 	%r2713, %r2710, %r2712;
-	shr.s32 	%r413, %r2713, 5;
+	setp.eq.u32 	%adapter1, %r2706, 256;
+	selp.u32 	%r412, 16, 192, %adapter1;
+	selp.u32 	%r413, 1, 6, %adapter1;
 	ld.global.u32 	%r2714, [%rd4+1];
 	shr.s32 	%r2715, %r2714, 31;
 	shr.u32 	%r2716, %r2715, 30;
@@ -307,15 +304,9 @@ $L__BB10_367:
 
 $L__BB10_416:
 	ld.global.u32 	%r3068, [%rd4+5];
-	shr.s32 	%r3069, %r3068, 31;
-	shr.u32 	%r3070, %r3069, 29;
-	add.s32 	%r3071, %r3068, %r3070;
-	shr.s32 	%r448, %r3071, 3;
-	add.s32 	%r3072, %r448, 31;
-	shr.s32 	%r3073, %r3072, 31;
-	shr.u32 	%r3074, %r3073, 27;
-	add.s32 	%r3075, %r3072, %r3074;
-	shr.s32 	%r449, %r3075, 5;
+	setp.eq.u32 	%adapter2, %r3068, 256;
+	selp.u32 	%r448, 32, 384, %adapter2;
+	selp.u32 	%r449, 1, 12, %adapter2;
 	ld.global.u32 	%r3076, [%rd4+1];
 	shr.s32 	%r3077, %r3076, 31;
 	shr.u32 	%r3078, %r3077, 30;
@@ -442,14 +433,14 @@ $L__BB10_319:
 	mov.u32 	%r3448, %r3446;
 
 $L__BB10_321:
-	div.s32 	%r2451, %r3448, %r377;
+	div.u32 	%full_row, %r3448, 12;
+	selp.u32 	%r2451, %r3448, %full_row, %adapter0;
 	add.s32 	%r388, %r2451, %r378;
 	mul.lo.s32 	%r389, %r2451, %r377;
 	sub.s32 	%r2452, %r3448, %r389;
 	shl.b32 	%r2453, %r2452, 5;
 	or.b32  	%r2454, %r2453, %r4;
-	setp.lt.s32 	%p521, %r2454, %r376;
-	min.s32 	%r2455, %r2454, %r386;
+	mov.u32 	%r2455, %r2454;
 	shl.b32 	%r390, %r388, 2;
 	mad.lo.s32 	%r2456, %r390, %r376, %r2455;
 	ld.global.u64 	%rd378, [%rd4+29];
@@ -507,7 +498,7 @@ $L__BB10_321:
 	add.s64 	%rd399, %rd398, %rd396;
 	ld.v4.f32 	{%f4315, %f4316, %f4317, %f4318}, [%rd399];
 	ld.v4.f32 	{%f4323, %f4324, %f4325, %f4326}, [%rd399+16];
-	selp.f32 	%f4331, 0f35800000, 0f00000000, %p521;
+	mov.f32 	%f4331, 0f35800000;
 	mov.b32 	%f4332, %r2466;
 	mul.f32 	%f4333, %f4331, %f4332;
 	mov.b32 	{%mx_low_pair, %mx_high_pair}, %r2457;
@@ -983,7 +974,8 @@ $L__BB10_337:
 
 $L__BB10_338:
 	bar.sync 	0;
-	div.s32 	%r397, %r3446, %r377;
+	div.u32 	%full_row, %r3446, 12;
+	selp.u32 	%r397, %r3446, %full_row, %adapter0;
 	mul.lo.s32 	%r2660, %r397, %r377;
 	sub.s32 	%r2661, %r3446, %r2660;
 	setp.eq.s32 	%p563, %r2661, 0;
@@ -1034,7 +1026,8 @@ $L__BB10_371:
 	mov.u32 	%r3456, %r3454;
 
 $L__BB10_373:
-	div.s32 	%r2733, %r3456, %r413;
+	div.u32 	%full_row, %r3456, 6;
+	selp.u32 	%r2733, %r3456, %full_row, %adapter1;
 	add.s32 	%r424, %r2733, %r414;
 	mul.lo.s32 	%r425, %r2733, %r413;
 	sub.s32 	%r2734, %r3456, %r425;
@@ -1851,7 +1844,8 @@ $L__BB10_389:
 
 $L__BB10_390:
 	bar.sync 	0;
-	div.s32 	%r433, %r3454, %r413;
+	div.u32 	%full_row, %r3454, 6;
+	selp.u32 	%r433, %r3454, %full_row, %adapter1;
 	mul.lo.s32 	%r3022, %r433, %r413;
 	sub.s32 	%r3023, %r3454, %r3022;
 	setp.eq.s32 	%p636, %r3023, 0;
@@ -1902,14 +1896,14 @@ $L__BB10_423:
 	mov.u32 	%r3464, %r3462;
 
 $L__BB10_425:
-	div.s32 	%r3095, %r3464, %r449;
+	div.u32 	%full_row, %r3464, 12;
+	selp.u32 	%r3095, %r3464, %full_row, %adapter2;
 	add.s32 	%r460, %r3095, %r450;
 	mul.lo.s32 	%r461, %r3095, %r449;
 	sub.s32 	%r3096, %r3464, %r461;
 	shl.b32 	%r3097, %r3096, 5;
 	or.b32  	%r3098, %r3097, %r4;
-	setp.lt.s32 	%p667, %r3098, %r448;
-	min.s32 	%r3099, %r3098, %r458;
+	mov.u32 	%r3099, %r3098;
 	shl.b32 	%r462, %r460, 2;
 	mad.lo.s32 	%r3100, %r462, %r448, %r3099;
 	ld.global.u64 	%rd466, [%rd4+29];
@@ -1943,7 +1937,7 @@ $L__BB10_425:
 	add.s64 	%rd478, %rd477, %rd475;
 	ld.v4.f32 	{%f5435, %f5436, %f5437, %f5438}, [%rd478];
 	ld.v4.f32 	{%f5443, %f5444, %f5445, %f5446}, [%rd478+16];
-	selp.f32 	%f5451, 0f3F800000, 0f00000000, %p667;
+	mov.f32 	%f5451, 0f3F800000;
 	shl.b32 	%r3135, %r3101, 16;
 	mov.b32 	%f5452, %r3135;
 	mul.f32 	%f5453, %f5451, %f5452;
@@ -2402,7 +2396,8 @@ $L__BB10_441:
 
 $L__BB10_442:
 	bar.sync 	0;
-	div.s32 	%r469, %r3462, %r449;
+	div.u32 	%full_row, %r3462, 12;
+	selp.u32 	%r469, %r3462, %full_row, %adapter2;
 	mul.lo.s32 	%r3237, %r469, %r449;
 	sub.s32 	%r3238, %r3462, %r3237;
 	setp.eq.s32 	%p709, %r3238, 0;
@@ -8704,15 +8699,9 @@ $L__BB10_310:
 	@%p513 bra 	$L__BB10_416;
 
 	ld.global.u32 	%r2424, [%rd4+5];
-	shr.s32 	%r2425, %r2424, 31;
-	shr.u32 	%r2426, %r2425, 29;
-	add.s32 	%r2427, %r2424, %r2426;
-	shr.s32 	%r376, %r2427, 3;
-	add.s32 	%r2428, %r376, 31;
-	shr.s32 	%r2429, %r2428, 31;
-	shr.u32 	%r2430, %r2429, 27;
-	add.s32 	%r2431, %r2428, %r2430;
-	shr.s32 	%r377, %r2431, 5;
+	setp.eq.u32 	%adapter0, %r2424, 256;
+	selp.u32 	%r376, 32, 384, %adapter0;
+	selp.u32 	%r377, 1, 12, %adapter0;
 	ld.global.u32 	%r2432, [%rd4+1];
 	shr.s32 	%r2433, %r2432, 31;
 	shr.u32 	%r2434, %r2433, 30;
