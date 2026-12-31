@@ -46,7 +46,7 @@ Other lessons from Windows notes include the 384-thread prefill trial in 003, th
 - ⬜ F15. Check copy accuracy against suffix length in 031’s traces. Avoid paying for long verification on weak matches. Keep the current drafter and pass prices as the control.
 
 - 🔴 C9. [030](experiments/030-chunk-size.md) compared ten sizes. 320 gained +0.62% score in a noisy session with +19 MB. 448 was fastest on independent prompts. Keep 256.
-- ⬜ C10. Balance the final two chunks to avoid an extra nearly empty pass at boundaries. Stay inside the current scratch allocation.
+- 🔴 C10. [034](experiments/034-prompt-tail.md) moved 64 tokens to short prompt tails. +6.45% at 257 tokens, +1.74% on a boundary-heavy sweep, +0.21% overall score. Keep for future prompt scheduling work.
 
 - 🟢 C6. [029](experiments/029-tile-offsets.md) shared prefill offsets and narrowed the element index. Up to 39 fewer instructions in a tile loop, +0.22% official prefill. A simplification.
 
