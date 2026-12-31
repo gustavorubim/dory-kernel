@@ -1,4 +1,5 @@
-"""P001. Rebuild the local 055 kernel source with only the attached two-change patch."""
+"""Rebuild 055 with one of the two local CUDA transfer patches."""
+import argparse
 import os
 from pathlib import Path
 import re
@@ -14,10 +15,14 @@ from inputs import qualify
 from verify_raw import verify
 
 PORT = HERE / "port"
-TRIAL = BUILD / "P001"
+parser = argparse.ArgumentParser()
+parser.add_argument("version", choices=("P001", "P002"))
+parser.add_argument("--inspect", action="store_true")
+args = parser.parse_args()
+TRIAL = BUILD / args.version
 WIN = TRIAL / "windows"
 EXE_PATH = WIN / "build/dory.exe"
-PATCH = PORT / "D003-D005.patch"
+PATCH = PORT / ("D003-D005.patch" if args.version == "P001" else "D003-aligned.patch")
 
 
 def prepare():
@@ -63,7 +68,7 @@ def prepare():
 def study():
     j = session_check()
     qualify(ROOT, MODEL)
-    dest = PORT / "result.json"
+    dest = PORT / ("result.json" if args.version == "P001" else "result-P002.json")
     check(not dest.exists(), "Study already recorded")
     data = dict(revision=git(HERE, "rev-parse", "HEAD"), start=timestamp(), build=prepare())
     with exclusive(j):
@@ -88,9 +93,7 @@ def study():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--inspect"]:
+    if args.inspect:
         prepare()
-    elif len(sys.argv) == 1:
-        study()
     else:
-        raise SystemExit("Use --inspect for a compile-only check")
+        study()
