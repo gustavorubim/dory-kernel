@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🟢 A25. [037](experiments/037-decode-index.md) +1.56% paired, 5/5, seven lines removed. Decode has one token group. The remaining division by pieces per row is on the critical path for dense matrices. Compare a short list of column sizes with walking the pieces in order.
+
 - 🟢 A24. [036](experiments/036-shared-attention.md) consolidated attention with four reads ahead and two decode queries per group. Removed 33 lines, +0.33% official, +8.02% at 3936 and −0.46% at 64.
 
 - 🔴 A23. [035](experiments/035-decode-read-ahead.md) +0.49%, 4/5. Four reads ahead gained 5.40% near 4k. With 023 grouping, +10.49% near 4k and −0.82% at 64. Check whether compiler unrolling and independent addressing can obtain this cheaply.
