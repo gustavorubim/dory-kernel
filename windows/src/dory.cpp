@@ -814,7 +814,7 @@ struct Engine {
     }
 
     // Adds up to `room` guesses of the next words. There are two sources: the guesser, and copying on from the latest
-    // earlier place where the last 3 tokens occurred, or the last 2. A pass takes longer if it checks guesses, so this
+    // earlier place where the last 7 tokens occurred. A pass takes longer if it checks guesses, so this
     // picks the number of guesses that should gain the most time, which may be none. The model checks them all, so they
     // affect the speed but never the answer.
     void draft(const std::vector<int> &text, int row, int room, std::vector<int> &ids) {
@@ -857,14 +857,13 @@ struct Engine {
             }
         };
         consider(words, count, [&](int i) { return sure[i]; });
-        [&] {
-            for (size_t len = 3; len >= 2; len--)
-                for (size_t at = text.size() - 1; at >= len; at--) {    // `at` is where the copy would start
-                    if (!std::equal(text.end() - len, text.end(), text.begin() + (at - len))) continue;
-                    const float wrong = (len == 3 ? 0.4f : 0.65f) * (text[at] == words[0] ? 1 - sure[0] : 1);
-                    return consider(&text[at], int(text.size() - at), [&](int i) { return i ? 0.85f : 1 - wrong; });
-                }
-        }();
+        constexpr size_t len = 7;
+        for (size_t at = text.size() - 1; at >= len; at--) {
+            if (!std::equal(text.end() - len, text.end(), text.begin() + (at - len))) continue;
+            const float wrong = 0.65f * (text[at] == words[0] ? 1 - sure[0] : 1);
+            consider(&text[at], int(text.size() - at), [&](int i) { return i ? 0.85f : 1 - wrong; });
+            break;
+        }
         ids.insert(ids.end(), pick.begin(), pick.end());
     }
 
