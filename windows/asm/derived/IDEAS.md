@@ -41,3 +41,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D015](experiments/D015-nvfp4-halves.md) merge · 0.379%, 5/5. This shorter unpacker won all ten pairs. The reversed median was only +0.213%, below the 0.275% noise estimate. Keep it as a simplification. It is a good way to arrange the bits without changing a product. Check the eight-token case separately because registers live across four-input chunks there.
 
 - [D016](experiments/D016-wide-halves.md) merge · 0.229%, 5/5. The wider loop can share the two words without growing its stack. All five pairs favored this version, but the +0.229% median remained below the measured noise floor. Record the simplification only.
+
+- [D017](experiments/D017-sparse-pairs.md) merge · 0.589%, 5/5. The exact paired products broke 310 decode tokens/s in all ten trial processes. This was a genuine gain, +0.589% in the first order and +0.425% reversed. The 0.64% prediction was close. Use the same preservation of exact products to screen other arithmetic changes.
