@@ -148,7 +148,9 @@ FN int first_job(const Part &p, int jobs, int core) { return int(fminf(jobs, fma
 template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *shared) {
     constexpr int NT = PASS == CHUNK ? 4 : PASS, R = PASS == 8 ? 8 : 4;  // decode always fits in one token group
     enum { WARPS = threads<NT> / 32, HALVES = (R * NT + 31) / 32, SUMS = R * NT / HALVES, EACH = 32 / SUMS, APART = SUMS / R };      // known to the compiler, or else it has to do real divisions
-    const int reads = op.cols / F::N, across = (reads + 31) / 32, groups = op.rows / R;
+    constexpr int LONG = WIDTH / F::N, SHORT = 256 / F::N;      // no other widths come here
+    const bool wide = op.cols == WIDTH;
+    const int reads = wide ? LONG : SHORT, across = wide ? LONG / 32 : 1, groups = op.rows / R;
     const int all = PASS == CHUNK ? groups * ((tokens + NT - 1) / NT) : groups;
     const Part part = PASS == CHUNK ? Part{} : op.part;
     const int top = first_job(part, all, blockIdx.x), pieces = (first_job(part, all, blockIdx.x + 1) - top) * across;
@@ -177,7 +179,7 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
 
     float acc[NT][R] = {};
     for (int n = from; n < to; n++) {
-        const int job = n / across, row = first_row(job);
+        const int job = wide ? unsigned(n) / (LONG / 32) : n, row = first_row(job);
         const int read = (n - job * across) * 32 + lane(), i = min(read, reads - 1);
         const float *x = op.in + first_token(job) * op.in_stride;
         const float pre = read < reads ? F::PRE : 0;
@@ -388,6 +390,7 @@ FN void split(const Op &op, int tokens, float *shared) {
 // `size` makes two copies of a block's scale, as a power of two that is right for 16 bits, and `post` corrects for it.
 // FP8 scales are measured from the largest one, `top`. Nothing is lost if none is more than 2^11 times smaller.
 struct Nvfp4Tile {
+    enum { TURNED = 0 };
     FN static float post(const Op &op) { return 0x1p7f * op.scale; }
     FN static uint32_t size(const Op &op, uint32_t b) { return times(b * 0x00800080u, 0x78007800u); }
     FN static uint32_t two(uint32_t b) { return b << 9 & 0x0e000e00 | b << 12 & 0x80008000; }
@@ -403,6 +406,7 @@ struct Nvfp4Tile {
     }
 };
 struct Mxfp8Tile {
+    enum { TURNED = 0 };
     FN static float post(const Op &op) { return ldexpf(1, op.top - 123); }
     FN static uint32_t size(const Op &op, uint32_t b) { return (b + 19 - op.top) * 0x04000400u; }
     FN static uint32_t two(uint32_t b) { return b << 7 & 0x3f803f80 | b << 8 & 0x80008000; }
@@ -419,19 +423,21 @@ struct Mxfp8Tile {
 };
 // By column, one read holds both rows of a column.
 template <typename F> FN uint2 turned_scales(const Op &op, int row, int b) {
-    const uint32_t s = ((const uint16_t *)op.s)[(b * 16 / F::SHARE) * (op.rows / 2) + row / 16 * 8 + row % 16];
+    const uint32_t s = ((const uint16_t *)op.s)[(b * 16 / F::SHARE) * (WIDTH / 2) + row / 16 * 8 + row % 16];
     return {s & 255, s >> 8};
 }
 template <typename T> FN uint4 turned_load(const Op &op, int row, int b, int j) {
-    const T *q = (const T *)op.w + (b * 16 + j * 2) * (op.rows / 2) + row / 16 * 8 + row % 16;
-    return {q[0], q[op.rows / 2], q[8 * (op.rows / 2)], q[9 * (op.rows / 2)]};
+    const T *q = (const T *)op.w + (b * 16 + j * 2) * (WIDTH / 2) + row / 16 * 8 + row % 16;
+    return {q[0], q[WIDTH / 2], q[8 * (WIDTH / 2)], q[9 * (WIDTH / 2)]};
 }
 struct Nvfp4Turned : Nvfp4Tile {
+    enum { TURNED = 1 };
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint8_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 4), two(b), two(b >> 4)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Nvfp4>(op, row, b); }
 };
 struct Mxfp8Turned : Mxfp8Tile {
+    enum { TURNED = 1 };
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint16_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 8), two(b), two(b >> 8)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Mxfp8>(op, row, b); }
@@ -441,30 +447,34 @@ struct Mxfp8Turned : Mxfp8Tile {
 // most of its time waiting for memory. The warps of a block take different rows and the same tokens, so that one read of
 // the inputs from the L2 cache serves them all. They only find it in the L1 cache if they come by soon enough, so they
 // wait for each other every STEP tiles. Otherwise they drift apart, and a large matrix can take 1.5 times as long.
+// In a core's last round there are fewer jobs than warps, yet it would take as long as the others. So up to 16 warps share
+// each of those jobs. They cut its columns into equal pieces, and the first of them adds up.
 // It is compiled as a function of its own. Inside the big kernel, any change elsewhere could make it a third slower.
-template <typename F> __device__ __noinline__ void tiles(const Op &op, int tokens) {
-    enum { GROUPS = 4, BATCH = 4, STEP = 128 };
+template <typename F> __device__ __noinline__ void tiles(const Op &op, int tokens, float4 *shared) {
+    enum { GROUPS = 4, BATCH = 4, STEP = 256 };
     const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
     const Halves *x = (const Halves *)op.halves;
     const float *undo = (const float *)(x + half_index(op, CHUNK / 8));
-    const int strips = op.rows / 16, all = strips * parts;
-    const int end = all * (blockIdx.x + 1) / gridDim.x;
-    for (int from = all * blockIdx.x / gridDim.x; from < end; from += warps()) {
-        const int n = from + warp();
+    const int cols = F::TURNED ? FFN : op.cols, strips = (F::TURNED ? WIDTH : op.rows) / 16, all = strips * parts;
+    const int end = all * (blockIdx.x + 1) / gridDim.x, wide = cols / 16;
+    for (int from = all * blockIdx.x / gridDim.x, cuts = 1; from < end; from += warps() / cuts) {
+        while ((end - from) * cuts * 2 <= warps() && cuts * 2 * BATCH <= wide) cuts *= 2;
+        const int n = from + warp() / cuts, first = warp() % cuts * (wide / cuts);
         const bool idle = n >= end;
         const int row = n % strips * 16 + i, group = n / strips * GROUPS;
         float4 acc[GROUPS];
         UNROLL for (int g = 0; g < GROUPS; g++) acc[g] = {0, 0, 0, 0};
-        for (int b = 0; b < op.cols / 16; b += BATCH) {
-            if (b % STEP == 0) __syncthreads();
+        if (!F::TURNED) __syncthreads();
+        for (int b = 0; b < wide / cuts; b += BATCH) {
+            if (F::TURNED && b % STEP == 0) __syncthreads();
             if (idle) continue;
             uint4 q[BATCH];
             uint2 s[BATCH];
             Halves h[BATCH][GROUPS];
             UNROLL for (int k = 0; k < BATCH; k++) {
-                q[k] = F::load(op, row, b + k, j);
-                s[k] = F::scales(op, row, b + k);
-                UNROLL for (int g = 0; g < GROUPS; g++) h[k][g] = x[half_index(op, group + g, b + k) + lane()];
+                q[k] = F::load(op, row, first + b + k, j);
+                s[k] = F::scales(op, row, first + b + k);
+                UNROLL for (int g = 0; g < GROUPS; g++) h[k][g] = x[half_index(op, group + g, first + b + k) + lane()];
             }
             uint2 low[GROUPS];
             UNROLL for (int g = 0; g < GROUPS; g++) low[g] = {0, 0};
@@ -480,10 +490,19 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
                 acc[g] = {acc[g].x + a.x * (1 / LOST), acc[g].y + a.y * (1 / LOST), acc[g].z + b.x * (1 / LOST), acc[g].w + b.y * (1 / LOST)};
             }
         }
+        if (cuts > 1) UNROLL for (int g = 0; g < GROUPS; g++) {
+            __syncthreads();
+            shared[threadIdx.x] = acc[g];
+            __syncthreads();
+            for (int c = 1; c < cuts && !first; c++) {
+                const float4 v = shared[threadIdx.x + c * 32];
+                acc[g] = {acc[g].x + v.x, acc[g].y + v.y, acc[g].z + v.z, acc[g].w + v.w};
+            }
+        }
         UNROLL for (int g = 0; g < GROUPS; g++)
             UNROLL for (int k = 0; k < 4; k++) {
                 const int token = (group + g) * 8 + j * 2 + k % 2, r = row + k / 2 * 8;
-                if (token >= tokens || idle) continue;
+                if (token >= tokens || idle || first) continue;
                 const float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * F::post(op) * undo[token];
                 finish(op, o, r, token * op.out_stride + r);
             }
@@ -1073,8 +1092,9 @@ FN void recall(const Guesser &g, const Bytes8 &O, float *shared) {
 }
 
 // While reading a prompt: a core's share of the tokens. It adds V h for one of the three hidden states, h = norm(x) * mul.
-FN void show(const Op &op, const Pass &p, float *shared) {
-    enum { MOST = 6, GROUPS = WIDTH / 512 };
+// MOST is how many a core takes.
+template <int MOST> FN void show(const Op &op, const Pass &p, float *shared) {
+    enum { GROUPS = WIDTH / 512 };
     const Guesser &g = *(const Guesser *)op.w;
     const float *col = g.V.col + op.rows * WIDTH;
     float inv[MOST];
@@ -1278,10 +1298,10 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
         case MAT:
             if constexpr (NT == CHUNK)
                 if (op.halves) {
-                    if (op.turned && op.format == NVFP4) tiles<Nvfp4Turned>(op, tokens);
-                    else if (op.turned) tiles<Mxfp8Turned>(op, tokens);
-                    else if (op.format == NVFP4) tiles<Nvfp4Tile>(op, tokens);
-                    else tiles<Mxfp8Tile>(op, tokens);
+                    if (op.turned && op.format == NVFP4) tiles<Nvfp4Turned>(op, tokens, (float4 *)shared);
+                    else if (op.turned) tiles<Mxfp8Turned>(op, tokens, (float4 *)shared);
+                    else if (op.format == NVFP4) tiles<Nvfp4Tile>(op, tokens, (float4 *)shared);
+                    else tiles<Mxfp8Tile>(op, tokens, (float4 *)shared);
                     break;
                 }
             if constexpr (NT <= FEW)
@@ -1308,7 +1328,11 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
         case ATTENTION: attention<NT == CHUNK ? 8 : NT == 1 ? 1 : 2>(op, p, shared); break;
         case KEEP: keep(op, tokens); break;
         case GATHER: if constexpr (NT <= FEW) gather(op, tokens); break;
-        case SHOW: if constexpr (NT == CHUNK) if (p.notes) show(op, p, shared); break;
+        case SHOW: if constexpr (NT == CHUNK) if (p.notes) {
+            if (p.notes <= gridDim.x) show<1>(op, p, shared);
+            else if (p.notes <= 3 * gridDim.x) show<3>(op, p, shared);
+            else show<6>(op, p, shared);
+        } break;
         case NOTE: if constexpr (NT == CHUNK) if (p.notes) note(op, p, shared); break;
         }
         if (op.wait && n + 1 < last) meet(counter, count);
