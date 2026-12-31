@@ -1,0 +1,75 @@
+; Device descriptors. 64-bit pointers and little-endian scalar fields.
+; Match the 055 data layout so diagnostic kernels can be checked in isolation.
+OP_BYTES equ 176
+kind_ equ 0
+fmt_ equ 4
+wait_ equ 8
+relu_ equ 9
+turned_ equ 10
+scoring_ equ 11
+rows_ equ 12
+cols_ equ 16
+ins_ equ 20
+outs_ equ 24
+scale_ equ 28
+top_ equ 32
+w_ equ 40
+s_ equ 48
+inp_ equ 56
+in2_ equ 64
+in3_ equ 72
+mul_ equ 80
+add_ equ 88
+mix_ equ 96
+out_ equ 104
+state_ equ 112
+live_ equ 120
+kept_ equ 128
+halves_ equ 136
+work_ equ 144
+before_ equ 148
+all_ equ 152
+keys_ equ 160
+values_ equ 168
+
+; Pass, 304 bytes. 32 x 256 KV page slots, then the trace pointer.
+P_T equ 0
+P_POS equ 4
+P_FROM equ 8
+P_N equ 12
+P_REPLAY equ 16
+P_STORED equ 20
+P_NOTED equ 24
+P_NOTES equ 28
+P_NEXT equ 32
+P_PAST equ 40
+P_TIMES equ 296
+P_SIZE equ 304
+
+; Guesser. One immutable, pointer-adjusted view per candidate row.
+G_V equ 16
+G_E equ 40
+G_U equ 64
+G_A equ 88
+G_LAYER equ 256
+G_NOTES equ 1600
+G_HIDDEN equ 1728
+G_BEST equ 1736
+G_A1 equ 1744
+G_EARLY equ 1752
+G_Q equ 1760
+G_O equ 1768
+G_FOUND equ 1776
+G_PART equ 1784
+G_Z equ 1792
+G_ODDS equ 1800
+G_SEEN equ 1808
+G_SIZE equ 1816
+DIM equ 3072
+CHUNK equ 256
+SCORED equ 8
+CONV equ 11264
+FFN equ 12288
+NK equ 96
+NSTEPS equ 3
+VOCAB equ 131072

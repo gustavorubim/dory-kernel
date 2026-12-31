@@ -28,6 +28,12 @@ The handwritten sizes and pack_head PTX kernels produced 131,072 conservative ro
 
 Record the same layer order and verify intermediate states before assessing any speed. A useful trace must cover embedding + 14 input + 48 shared + 2 seam + 14 output = 79 hidden tensors and the final logits for K=2. Record the first divergent layer and whether the discrepancy is arithmetic, dispatch or storage. Development-only control kernels, if used to isolate host errors, must have a separate executable and can never enter the climb.
 
+## A3 diagnostic results
+
+At K=2 the two CPU conditioning vectors match the NumPy reference to 4.99e-8 relative L2. All K=1 through K=4 checks were below 1e-7. The descriptor test found 1,147 operations with 34 recurrent, 33 MLP and nine attention visits. The selection checks passed for lower-token ties, overflow and a missed bar.
+
+To separate host bugs from device arithmetic, the test-only trace and generation programs load the pinned control's CUDA C++ module. They use the native assembly loader, preparation, recorder, exact head, drafter policy and state controller. All 79 intermediate layers and the final logits passed the reference's 0.01 limit. Worst error 0.000193 on out51. Greedy tokens matched 055 on 19 requests and 737 outputs including 3968+128, 4095+1, resets and short tails. These are diagnostic results, ineligible for A000.
+
 ## Later checkpoints
 
 Compare exact layer and policy outputs before timing. The estimated speed effect of changing the language alone is unknown. The target baseline for comparison is 297.97 decode, 2005.88 prompt tokens/s and 2.868 GB counted memory. The profile measured 9.153 ms for four rows and 12.128 ms for five. Leave instruction scheduling studies until qualification.
