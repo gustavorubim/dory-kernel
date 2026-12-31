@@ -1,8 +1,9 @@
-"""Publish a standalone snapshot from a committed local win-asm/055-best revision.
+"""Publish a standalone snapshot from a commit containing the D-series records.
 
 Run python docs/snapshot_assembly.py REVISION from a documentation checkout.
 Reads Git objects only. Never builds an engine or writes to a research checkout.
 """
+import argparse
 from pathlib import Path
 import math
 import html
@@ -10,11 +11,14 @@ from datetime import datetime
 import json
 import re
 import subprocess
-import sys
-
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'docs/figures'
-REF = subprocess.check_output(['git','rev-parse','--verify',sys.argv[1]+'^{commit}'],cwd=ROOT,text=True).strip()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('revision')
+parser.add_argument('--out', type=Path, default=ROOT / 'docs/figures')
+args = parser.parse_args()
+OUT = args.out
+OUT.mkdir(parents=True, exist_ok=True)
+REF = subprocess.check_output(['git','rev-parse','--verify',args.revision+'^{commit}'],cwd=ROOT,text=True).strip()
 
 
 def read(name):
@@ -31,7 +35,7 @@ duel = last['duel']
 metrics = duel['candidate']
 through = rows[-1]['id']
 day = datetime.fromisoformat(rows[-1]['end']).date()
-sources = (ROOT / 'windows/experiments/ledger.jsonl').read_text(encoding='utf8')
+sources = subprocess.check_output(['git', 'show', f'{REF}:windows/experiments/ledger.jsonl'], cwd=ROOT).decode()
 baseline = [r for r in map(json.loads, sources.splitlines()) if r['kind'] == 'baseline'][-1]['metrics']
 
 # Keep the direct comparisons and the attempt table in a self-contained copy.
@@ -40,10 +44,10 @@ if page.count('<td class="keep">') != len(accepted)+1 or through not in page:
     raise ValueError('Refresh the assembly chart before exporting')
 page = page.replace('Windows assembly climb','Dory 2.0 · Windows Inference · Assembly from CUDA #055')
 page = page.replace('Assembly from Windows 055</h1>',f'Windows Inference · Assembly from CUDA #055</h1>\n'
-                    f'<p>{day} · Through {through} · Local research revision <code>{REF[:12]}</code></p>\n'
+                    f'<p>{day} · Through {through} · Snapshot <code>{REF[:12]}</code></p>\n'
                     '<p>This series edits GPU PTX extracted from CUDA #055. The C++ host and seven_all weights stay fixed.</p>')
 page = page.replace('Each run links to the prediction and result. <a href="ledger.jsonl">Raw pairs and checks</a>',
-                    'The experiment notes and raw pairs remain in the local research checkout.')
+                    'See <code>windows/asm/derived/experiments/</code> in the repository for the notes and raw pairs.')
 page = re.sub(r'<a href="(?:review-D\d+\.json|D[\w-]+\.md)">([^<]+)</a>',r'\1',page)
 if 'href=' in page or '<script' in page:
     raise ValueError('Review external references before publishing')

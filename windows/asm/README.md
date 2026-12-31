@@ -1,18 +1,19 @@
 # Optional Windows assembly engines
 
-## D010 for performance
+## D029 for performance
 
-[Windows 055 with edited GPU assembly](derived/README.md) · [Direct benchmark](derived/experiments/review-D010.md) · [Chart](derived/experiments/chart.html)
+[Windows 055 with edited GPU assembly](derived/README.md) · [Direct comparison with 055](derived/experiments/review-D030.md) · [Chart](derived/experiments/chart.html)
 
-The optional D010 engine uses the 055 x64 C++ host, CUDA runtime, original seven_all weights and edited PTX. The standard Windows build still produces 055. From the repository root, using Python with NumPy and the pinned local Windows toolchain, run
+The optional D029 engine uses the 055 x64 C++ host, CUDA runtime, original seven_all weights and edited PTX. The standard Windows build produces [CUDA 057](../experiments/057-stream-weights.md). See the [team guide](../../docs/ENGINES.md) for the accepted versions. From the repository root, using Python with NumPy and the pinned local Windows toolchain, run
 
     python -B windows\asm\derived\export.py
+    python -B windows\asm\derived\launch.py
 
-The command rebuilds and verifies the accepted host code, native GPU module and PTX. It prints the path to the runnable executable and places the matching guesser.bin in its expected sibling directory. Use the usual 055 token protocol and model path. The benchmark and further experiments stay in the separate win-asm worktrees.
+Export rebuilds and verifies the x64 code, native GPU module and PTX against D029. The launcher verifies the local model, executable and `seven_all` before reading token JSON lines. Use `--chat 1` for chat. Keep the benchmark and future experiments in the separate win-asm worktrees.
 
 ## Handwritten implementation for study
 
-[Assembly chart](experiments/chart.html) · [A000 benchmark](experiments/A000.md) · [Parity](experiments/PARITY.md) · [Design and gates](SPEC.md) · [Rules](RULES.md)
+[A001 accepted study](experiments/001-dense-format.md) · [Assembly chart](experiments/chart.html) · [A000 benchmark](experiments/A000.md) · [Parity](experiments/PARITY.md) · [Design and gates](SPEC.md) · [Rules](RULES.md)
 
 Build from this directory with `build.cmd`. It uses the installed Visual Studio 2022 Community x64 tools, the CUDA 13.0 toolkit and Python for literal macro expansion. Set ASM_PYTHON to the local interpreter path if needed. The executable uses only the Windows and NVIDIA driver imports. It requires sm_89, 46 SMs, cooperative launch support, the original model directory and the deployed file in ../src/guesser.bin. Keep build/dory.exe, build/pipeline.cubin and build/prepare.cubin together.
 

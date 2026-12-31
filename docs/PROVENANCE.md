@@ -17,9 +17,9 @@ The NVIDIA model cards list OpenMDW 1.1. Review the terms for the pinned revisio
 | File at the README snapshot | Origin | SHA-256 |
 | --- | --- | --- |
 | `mac/src/guesser.bin` | [Mac #022](../mac/experiments/022-drafter-with-memory.md), integrated in [#027](../mac/experiments/027-four-small-gains.md) | `ad2f9636a8765757d8531971bd3b3b5f0bd109d3461f4ad06562a91fa90c60a0` |
-| `windows/src/guesser.bin` | [Windows #025](../windows/experiments/025-conditional-seven.md), the `seven_all` export retained through [#055](../windows/experiments/055-matrix-barriers.md) | `e52f2ad260de0cdae0a2a26d57bf4d5aa15209c4eed95949cd1cf866c881c834` |
+| `windows/src/guesser.bin` | [Windows #025](../windows/experiments/025-conditional-seven.md), the `seven_all` export used by [CUDA #057](../windows/experiments/057-stream-weights.md) and [ASM D029](../windows/asm/derived/experiments/D029-norm-parameters.md) | `e52f2ad260de0cdae0a2a26d57bf4d5aa15209c4eed95949cd1cf866c881c834` |
 
-Two published Windows experiment branches contain different exports at the same path. Both candidates were rejected. The [trainer review](../windows/drafter/coupled/review-025.md) explains the selection process.
+Two Windows experiment branches contain different exports at the same path. Both candidates were rejected. The [trainer review](../windows/drafter/coupled/review-025.md) explains the selection process.
 
 | Candidate | Judged commit | SHA-256 of `windows/src/guesser.bin` |
 | --- | --- | --- |

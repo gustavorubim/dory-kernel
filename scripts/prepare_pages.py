@@ -1,24 +1,35 @@
-"""Prepare two standalone inference charts for local viewing or GitHub Pages."""
+"""Prepare all three inference charts for local viewing or GitHub Pages."""
 import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ROOT / "build/inference-pages"
-TITLES = {"mac": "Mac Inference · Metal · M4 MacBook Air", "windows": "Windows Inference · CUDA · RTX 4070"}
+TITLES = {
+    "mac": "Mac Inference · Metal · M4 MacBook Air",
+    "windows": "Windows Inference · CUDA · RTX 4070",
+    "assembly": "Windows Inference · Assembly · RTX 4070",
+}
+LINKS = " &nbsp; · &nbsp; ".join(
+    f'<a style="color:inherit" href="{name}.html">{title}</a>'
+    for name, title in TITLES.items()
+)
+NAV = f'<nav aria-label="Inference charts">{LINKS}</nav>'
 
 
 def render(platform, *, navigation=True):
     """Update only presentation text and navigation, leaving the ledger payload intact."""
+    if platform == "assembly":
+        html = (ROOT / "docs/figures/hill-climb-assembly.html").read_text(encoding="utf-8")
+        if html.count("</style>") != 1:
+            raise ValueError("Unexpected assembly chart header")
+        return html.replace("</style>", "</style>" + NAV, 1) if navigation else html
+
     source = ROOT / platform / "experiments/chart.html"
     html = source.read_text(encoding="utf-8")
     header, payload = html.split('<script id="data" type="application/json">', 1)
     data, script = payload.split("</script>", 1)
-    links = " &nbsp; · &nbsp; ".join(
-        f'<a style="color:inherit" href="{name}.html">{title}</a>'
-        for name, title in TITLES.items()
-    )
     if navigation:
-        header = header.replace("<body>", f'<body><nav aria-label="Inference charts">{links}</nav>')
+        header = header.replace("<body>", "<body>" + NAV)
     title = f"Dory 2.0 · {TITLES[platform]}"
     header = header.replace("Dory2.0 hill climb", title)
     header = header.replace("Best so far (main)", "Accepted engine")
@@ -49,14 +60,14 @@ if __name__ == "__main__":
     PAGES.mkdir(parents=True, exist_ok=True)
     for platform in TITLES:
         page = render(platform)
-        if args.refresh_charts:
+        if args.refresh_charts and platform != "assembly":
             chart = ROOT / platform / "experiments/chart.html"
             chart.write_text(render(platform, navigation=False), encoding="utf-8")
         (PAGES / f"{platform}.html").write_text(page, encoding="utf-8")
     (PAGES / "index.html").write_text(
         '<!doctype html><html lang="en"><meta charset="utf-8"><title>Dory inference charts</title>'
-        '<meta http-equiv="refresh" content="0; url=mac.html">'
-        '<a href="mac.html">Mac</a> · <a href="windows.html">Windows</a></html>',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<body><h1>Dory inference charts</h1>{NAV}</body></html>',
         encoding="utf-8",
     )
     print(PAGES / "index.html")

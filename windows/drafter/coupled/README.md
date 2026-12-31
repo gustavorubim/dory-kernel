@@ -4,6 +4,8 @@ The [25 trainer decisions](review-025.md) used a series of timing profiles. [Win
 
 The deployed drafter remains `seven_all`, with two layers of width 512 and 18,072 output tokens in its vocabulary. The inference judge rejected both trainer winners, [longer7](../../experiments/044-longer-seven.md) and [third_epoch](../../experiments/053-third-epoch.md). The [trainer chart](climb.html) shows estimated performance. The [inference chart](../../experiments/chart.html) shows measured engine results. The [three-proposal study](../README.md) has a separate ledger, chart and noise estimate.
 
+The [current trainer selection](status.json) is `third_epoch` at 10,500 steps. [CUDA #057](../../experiments/057-stream-weights.md) and [D029](../../asm/derived/experiments/D029-norm-parameters.md) share the deployed weights. Measure a new cost profile before treating estimates as specific to either build. See the [team guide](../../../docs/ENGINES.md) for integration steps.
+
 ## What changes a decision
 
 - The queue names a published method, one change to the current trainer champion and an expected gain before each run. Candidates use the same widened starting checkpoint and 4,000-step fine-tune as seven_all. The original checkpoint selection criterion and 500-step interval stay fixed.

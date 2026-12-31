@@ -94,6 +94,16 @@ class RecordTests(unittest.TestCase):
                 self.assertIn("kl.toExponential", html)
                 self.assertIn('href="mac.html"', html)
                 self.assertIn('href="windows.html"', html)
+                self.assertIn('href="assembly.html"', html)
+
+    def test_assembly_page_preserves_snapshot(self):
+        page = prepare_pages.render("assembly")
+        for name in ("mac", "windows", "assembly"):
+            self.assertIn(f'href="{name}.html"', page)
+        self.assertEqual(page.replace(prepare_pages.NAV, ""),
+                         check.read("docs/figures/hill-climb-assembly.html"))
+        self.assertEqual(prepare_pages.render("assembly", navigation=False),
+                         check.read("docs/figures/hill-climb-assembly.html"))
 
 
 if __name__ == "__main__":

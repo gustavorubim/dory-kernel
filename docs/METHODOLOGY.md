@@ -4,7 +4,7 @@ This describes the measurements recorded by the [Mac judge](../bench/run.py) and
 
 ## Workload
 
-Both engines run Dory 2.0 4B NVFP4 with two recurrent loops, separate KV caches per loop, a 4,096-token context and one request at a time. The baseline is the [pinned llama.cpp fork](https://github.com/shan18/llama.cpp/commit/98738892f86939ae07284cf42bee617f5e3fa748) with NVIDIA's GGUF. The custom engines load the source checkpoint directly. Weight storage, kernels and serving interfaces all differ.
+The three engines run Dory 2.0 4B NVFP4 with two recurrent loops, separate KV caches per loop, a 4,096-token context and one request at a time. The baseline is the [pinned llama.cpp fork](https://github.com/shan18/llama.cpp/commit/98738892f86939ae07284cf42bee617f5e3fa748) with NVIDIA's GGUF. The custom engines load the source checkpoint directly. Weight storage, kernels and serving interfaces all differ.
 
 The [frozen token IDs](../bench/prompts.json) define the workload. The source documents used by the original prompt generator have since changed.
 
@@ -31,9 +31,11 @@ Memory uses decimal GB. Compare each engine with its own baseline. The two platf
 
 The [NumPy reference](../tools/reference.py) produces next-token logits. The judge compares one position in eight on each quality sequence, for 256 positions in total. Mean KL divergence must be at most 0.002 nats and top-1 agreement at least 98%.
 
-The judge also re-scores generated tokens on the **first two speed prompts**, chat and code. For each generated token it subtracts that token's log probability from the engine's highest log probability at that position. The maximum allowed gap is 0.1 nats. The snapshot's Mac #027 and Windows #055 engines both recorded 100% top-1 agreement and a zero gap on these checks. Untested positions, sampling settings and other texts can behave differently.
+The judge also re-scores generated tokens on the **first two speed prompts**, chat and code. For each generated token it subtracts that token's log probability from the engine's highest log probability at that position. The maximum allowed gap is 0.1 nats. Mac #027, CUDA #057 and the [D029 review](../windows/asm/derived/experiments/review-D030.md) recorded 100% top-1 agreement and a zero gap on these checks. Untested positions, sampling settings and other texts can behave differently.
 
 ## Scoring and decisions
+
+The standard rules below apply to the Mac and CUDA judges. The [D-series](../windows/asm/derived/SPEC.md) reuses the Windows metrics and correctness gates. It has a separate decision rule and [ledger](../windows/asm/derived/experiments/ledger.jsonl). Since D003, a smaller speed gain above measured noise requires confirmation with reversed starting order. A qualifying simplification may advance the series at effectively equal speed. The [D030 review](../windows/asm/derived/experiments/review-D030.md) compares the accepted D029 with the frozen #055 control. The standard Windows judge later accepted [CUDA #057](../windows/experiments/057-stream-weights.md).
 
 Each platform's stored baseline scores 1. The absolute score uses the medians of the individual metrics.
 
@@ -68,4 +70,4 @@ The speed prompts are part of development. The holdout does not determine judge 
 
 Speculation lets one pass verify several proposed tokens. More predictable prompts can yield more accepted tokens per pass. [Mac #018](../mac/experiments/018-deeper-guesses.md) attributed much of its gain to one summary task. [Windows #025](../windows/experiments/025-conditional-seven.md) improved the paired speed score by 4.29%, yet its single-run decode on 24 varied prompts was essentially unchanged.
 
-The ledgers preserve summary metrics, verdicts and paired win counts. They generally lack individual round timings and per-prompt outputs. The historical data therefore support recalculating absolute scores but cannot independently reproduce each paired decision or an uncertainty interval. For new evaluations, archive raw per-prompt and per-round measurements, environment details, revision IDs, power state and decoding settings alongside the summary.
+The Mac and CUDA ledgers preserve summary metrics, verdicts and paired win counts. They generally lack individual round timings and per-prompt outputs. The historical data therefore support recalculating absolute scores but cannot independently reproduce each paired decision or an uncertainty interval. For new evaluations, archive raw per-prompt and per-round measurements, environment details, revision IDs, power state and decoding settings alongside the summary.

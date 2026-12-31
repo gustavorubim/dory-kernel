@@ -1,27 +1,30 @@
 # dory-kernel
 
-How much faster can a single GPU generate text if it reads fewer weights per token? We built two inference engines for [NVIDIA Dory 2.0 4B NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4) from scratch. Each experiment records a prediction, a measured result and a lesson, including the ideas that failed.
+How much faster can a single GPU generate text if it reads fewer weights per token? This repository runs [NVIDIA Dory 2.0 4B NVFP4](https://huggingface.co/nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-NVFP4) with Metal on Mac and two Windows engines, C++/CUDA and a version with hand-edited GPU assembly. Each experiment records a prediction, a measurement and a lesson, including the ideas that failed.
 
 **[Mac Inference · Metal](mac/experiments/chart.html)** · **[Windows Inference · CUDA](windows/experiments/chart.html)** · **[Windows Inference · Assembly](#windows-inference--assembly)**
 
-[Reproduce the benchmark](REPRODUCING.md) · [Measurement protocol](docs/METHODOLOGY.md)
+**[Team guide to the engines and trainer](docs/ENGINES.md)** · [Reproduce the benchmark](REPRODUCING.md) · [Measurement protocol](docs/METHODOLOGY.md)
 
-The [assembly hill climb](#windows-inference--assembly) starts from Windows CUDA #055. On the RTX 4070, D028 reached **312.57 tok/s (4.87× llama.cpp)**. The standard CUDA build and the assembly experiments have separate records.
+`main` carries all three accepted engines and the [seven-proposal trainer](docs/TRAINER.md) through decision 025. The trainer selected `third_epoch`. Both Windows engines still use `seven_all` because `third_epoch` lost the [end-to-end comparison](windows/experiments/053-third-epoch.md). The Mac keeps its own drafter.
 
 ## Inference results
 
-On four fixed speed prompts, the latest accepted engines in the [31 December 2026 snapshot](https://github.com/gustavorubim/dory-kernel/commit/d51197e44a5b5e49bad6a541af4874bb2b52d0b6) generated **55.21 tok/s on the M4 (3.60×)** and **297.97 tok/s on the RTX 4070 (4.64×)**. Each row compares the pinned llama.cpp baseline with the accepted engine on the same machine.
+Benchmark snapshot `59d1493de582a920c9cce3e510ae135ecfbf7339` · 31 December 2026
+
+Each row compares the latest accepted build with the pinned llama.cpp baseline on the same machine and four fixed speed prompts. The Windows rows come from separate sessions. Use the paired reports below for direct comparisons.
 
 | Engine | Decode (tok/s) | Prefill (tok/s) | Measured memory (GB) | Composite score | Merged / attempts |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | [M4 MacBook Air · Metal #027](mac/experiments/chart.html) | 15.33 → **55.21** (3.60×) | 191.38 → **219.30** (1.15×) | 5.40 → **2.71** | **5.27×** | 17 / 27 |
-| [RTX 4070 · CUDA #055](windows/experiments/chart.html) | 64.15 → **297.97** (4.64×) | 1,717.59 → **2,005.88** (1.17×) | 5.13 → **2.87** | **6.46×** | 32 / 55 |
+| [RTX 4070 · CUDA #057](windows/experiments/chart.html) | 64.15 → **303.64** (4.73×) | 1,717.59 → **2,170.99** (1.26×) | 5.13 → **2.87** | **6.71×** | 33 / 56 |
+| [RTX 4070 · Assembly D029](docs/figures/hill-climb-assembly.html) | 64.15 → **311.91** (4.86×) | 1,717.59 → **2,289.46** (1.33×) | 5.13 → **2.87** | **6.99×** | 18 / 39 |
 
 Decode measures generation speed. The [composite score](docs/METHODOLOGY.md) also rewards faster prompt processing and lower measured memory. The two platforms measure memory differently. Multipliers use unrounded measurements.
 
 ### How much does the prompt matter?
 
-Both engines verify speculative guesses. How often those guesses match depends on the text. We reran llama.cpp alongside each engine on the speed and reserved prompts. The Mac figures come from one run. Windows shows the median rate for each engine across three runs and the ratio of those medians.
+All three engines verify speculative guesses. The following comparison covers Mac #027 and the earlier CUDA #055. How often those guesses match depends on the text. We reran llama.cpp alongside each engine on the speed and reserved prompts. The Mac figures come from one run. Windows shows the median rate for each engine across three runs and the ratio of those medians.
 
 | Engine revision | Speed prompts, baseline → engine | Reserved prompts, baseline → engine |
 | :--- | ---: | ---: |
@@ -42,25 +45,25 @@ The [three Windows runs](windows/experiments/holdout-20261231.json) ranged from 
 
 [Interactive chart](windows/experiments/chart.html) · [Experiment notes](windows/experiments/) · [Ledger](windows/experiments/ledger.jsonl) · [CUDA kernels](windows/src/kernels.cu)
 
-[Windows #055](windows/experiments/055-matrix-barriers.md) removed redundant synchronization in the sparse projection. The [31 December review](windows/experiments/review-20261231.md) measured a **1.66%** median paired score gain across the six accepted simplifications since #037. [#056](windows/experiments/056-host-reciprocal.md) recorded 298.42 tok/s but won only one of five paired rounds, so #055 remains the accepted engine.
+[Windows #057](windows/experiments/057-stream-weights.md) brought two ideas from the assembly experiments into the standard C++/CUDA build. Streaming weights bypass L1 allocation, leaving room for reused inputs. Aligning the prompt inputs lets the GPU read 16 bytes at once. It won **5/5** pairs against [#055](windows/experiments/055-matrix-barriers.md), with a **4.07%** median score gain.
 
-[![Windows inference hill climb. Decode reached 4.64× baseline with 44.1% less measured memory.](docs/figures/hill-climb-windows.svg)](windows/experiments/chart.html)
+[![Windows inference hill climb. Decode reached 4.73× baseline with 44.1% less measured memory.](docs/figures/hill-climb-windows.svg)](windows/experiments/chart.html)
 
 ## Windows Inference · Assembly
 
-[Full chart and attempt table](docs/figures/hill-climb-assembly.html) · [CUDA #055 starting point](windows/experiments/055-matrix-barriers.md)
+[Full chart and attempt table](docs/figures/hill-climb-assembly.html) · [Build and run](windows/asm/derived/README.md) · [Ledger](windows/asm/derived/experiments/ledger.jsonl) · [PTX](windows/asm/derived/src/gpu/) · [CUDA #055 starting point](windows/experiments/055-matrix-barriers.md)
 
 We extracted the GPU assembly (PTX) from CUDA #055, checked that rebuilding it reproduced the original GPU binary, then edited the PTX one change at a time. The C++ host and [`seven_all` drafter](docs/TRAINER.md) stayed fixed.
 
-[![Windows assembly hill climb from CUDA #055. The plot shows the accepted path and rejected attempts through D029 on the RTX 4070.](docs/figures/hill-climb-assembly.svg)](docs/figures/hill-climb-assembly.html)
+[![Windows assembly hill climb from CUDA #055. The plot shows the accepted path and rejected attempts through D031 on the RTX 4070.](docs/figures/hill-climb-assembly.svg)](docs/figures/hill-climb-assembly.html)
 
 **D028** skipped parameter loads on blocks with no tokens to normalize. It generated **312.57 tok/s** and won all five paired rounds against its predecessor, then all five with the starting order reversed. **D029** simplified the loads and was accepted at **311.91 tok/s (4.86× llama.cpp)**. Its paired score was within 0.1% of D028.
 
-The decode multipliers use the same 64.15 tok/s llama.cpp baseline as the CUDA table. For a direct comparison with CUDA #055, the D020 review ran #055 and the accepted D018 build side by side. Median decode rose from **299.22 to 310.66 tok/s (+3.82%)**. The composite score improved by 6.56% across five pairs.
+The [D030 review](windows/asm/derived/experiments/review-D030.md) paired D029 directly with **CUDA #055**. Median decode rose from 298.50 to 311.88 tok/s (+4.48%) and the composite score gained 7.82% over five pairs. All 44,040,192 raw logit comparisons matched bit for bit. D030 and D031 were rejected. A paired D029 versus #057 result is still open.
 
 ## Explore the evidence
 
-The Mac and CUDA previews use the linked Git snapshot. Their HTML charts follow the committed ledgers. The assembly plot and HTML table capture the separate local climb through D029 on 31 December 2026. If GitHub displays source, download the HTML and open it locally. Hover over a point or use Tab to see its measurements and verdict. The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
+The three previews use the same Git snapshot. The Mac and CUDA HTML charts follow their ledgers. The assembly table includes every D-series attempt through D031. Open the HTML files locally or [prepare all three pages](REPRODUCING.md#view-the-interactive-charts). The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
 
 - [Read the experiment history](docs/EXPERIMENTS.md) or [check the recorded results without a GPU](REPRODUCING.md#verify-the-record-without-a-gpu).
 - [Understand the model](docs/MODEL.md) and [trace the weights and data sources](docs/PROVENANCE.md).
