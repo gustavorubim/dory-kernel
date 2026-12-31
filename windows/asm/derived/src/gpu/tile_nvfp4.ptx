@@ -88,6 +88,13 @@ $L__BB2_2:
 	mov.u32 	%r804, 0;
 	mov.f32 	%f481, 0f00000000;
 
+    // Four neighboring scale columns at once. Both paired rows have
+    // the same position within their group of four and the same bit shift.
+    and.b32 %qr, %r14, 3;
+    mul.lo.u32 %qshift, %qr, 6;
+    and.b32 %qg, %r14, -4;
+    shr.u32 %qo, %r75, 4;
+    mul.lo.u32 %qg, %qg, %qo;
 	// Row matrices have at most 192 tiles. Align the warps at strip entry.
 	bar.sync 	0;
 
@@ -133,18 +140,12 @@ $L__BB2_7:
 	shr.u32 	%r439, %r430, %r9;
 	shr.u32 	%r440, %r434, %r9;
 	ld.global.u64 	%rd49, [%rd1+-88];
-    // Four neighboring scale columns at once. Both paired rows have
-    // the same position within their group of four and the same bit shift.
-    and.b32 %qr, %r14, 3;
-    mul.lo.u32 %qshift, %qr, 6;
-    and.b32 %qg, %r14, -4;
     shl.b32 %qx, %r804, 1;
     mad.lo.u32 %qy, %r805, 2, %r804;
     shr.u32 %qi, %r804, 5;
     mad.lo.u32 %qz, %qi, 4, %qr;
     mad.lo.u32 %qz, %r805, 3, %qz;
-    add.u32 %qi, %qg, 0;
-    mul.lo.u32 %qo, %qi, %r805;
+    mad.lo.u32 %qo, %r805, 0, %qg;
     cvt.u64.u32 %qoff, %qo;
     add.u64 %qbase, %rd49, %qoff;
     cvt.u64.u32 %qoff, %qx;
@@ -156,28 +157,19 @@ $L__BB2_7:
     cvt.u64.u32 %qoff, %qz;
     add.u64 %qaddr, %qbase, %qoff;
     ld.u8 %qd, [%qaddr];
-    bfe.u32 %qword, %qa, 0, 16;
-    bfe.u32 %qi, %qhi, 0, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qa, %qhi, 0x0410;
     bfe.u32 %r441, %qword, %qshift, 6;
     add.u32 %r441, %r441, %qd;
-    bfe.u32 %qword, %qa, 16, 16;
-    bfe.u32 %qi, %qhi, 8, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qa, %qhi, 0x0532;
     bfe.u32 %r486, %qword, %qshift, 6;
     add.u32 %r486, %r486, %qd;
-    bfe.u32 %qword, %qb, 0, 16;
-    bfe.u32 %qi, %qhi, 16, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qb, %qhi, 0x0610;
     bfe.u32 %r516, %qword, %qshift, 6;
     add.u32 %r516, %r516, %qd;
-    bfe.u32 %qword, %qb, 16, 16;
-    bfe.u32 %qi, %qhi, 24, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qb, %qhi, 0x0732;
     bfe.u32 %r546, %qword, %qshift, 6;
     add.u32 %r546, %r546, %qd;
-    add.u32 %qi, %qg, 8;
-    mul.lo.u32 %qo, %qi, %r805;
+    mad.lo.u32 %qo, %r805, 8, %qg;
     cvt.u64.u32 %qoff, %qo;
     add.u64 %qbase, %rd49, %qoff;
     cvt.u64.u32 %qoff, %qx;
@@ -189,24 +181,16 @@ $L__BB2_7:
     cvt.u64.u32 %qoff, %qz;
     add.u64 %qaddr, %qbase, %qoff;
     ld.u8 %qd, [%qaddr];
-    bfe.u32 %qword, %qa, 0, 16;
-    bfe.u32 %qi, %qhi, 0, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qa, %qhi, 0x0410;
     bfe.u32 %r442, %qword, %qshift, 6;
     add.u32 %r442, %r442, %qd;
-    bfe.u32 %qword, %qa, 16, 16;
-    bfe.u32 %qi, %qhi, 8, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qa, %qhi, 0x0532;
     bfe.u32 %r487, %qword, %qshift, 6;
     add.u32 %r487, %r487, %qd;
-    bfe.u32 %qword, %qb, 0, 16;
-    bfe.u32 %qi, %qhi, 16, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qb, %qhi, 0x0610;
     bfe.u32 %r517, %qword, %qshift, 6;
     add.u32 %r517, %r517, %qd;
-    bfe.u32 %qword, %qb, 16, 16;
-    bfe.u32 %qi, %qhi, 24, 8;
-    mad.lo.u32 %qword, %qi, 65536, %qword;
+    prmt.b32 %qword, %qb, %qhi, 0x0732;
     bfe.u32 %r547, %qword, %qshift, 6;
     add.u32 %r547, %r547, %qd;
 	add.s32 	%r443, %r428, %r804;
