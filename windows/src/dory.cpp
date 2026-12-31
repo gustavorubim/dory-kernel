@@ -861,7 +861,8 @@ struct Engine {
                 for (size_t at = text.size() - 1; at >= len; at--) {    // `at` is where the copy would start
                     if (!std::equal(text.end() - len, text.end(), text.begin() + (at - len))) continue;
                     const float wrong = (len == 3 ? 0.4f : 0.65f) * (text[at] == words[0] ? 1 - sure[0] : 1);
-                    return consider(&text[at], int(text.size() - at), [&](int i) { return i ? 0.85f : 1 - wrong; });
+                    const float tail = at >= 9 && std::equal(text.end() - 9, text.end(), text.begin() + (at - 9)) ? 0.85f : 0.55f;
+                    return consider(&text[at], int(text.size() - at), [&](int i) { return i ? tail : 1 - wrong; });
                 }
         }();
         ids.insert(ids.end(), pick.begin(), pick.end());
