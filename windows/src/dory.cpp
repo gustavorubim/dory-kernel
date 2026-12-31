@@ -323,13 +323,13 @@ struct Engine {
         fclose(f);
         guesser.hidden = rows;
         guesser.best = (const Best *)gpu.take(SCORED * cores * sizeof(Best));
-        guesser.a = gpu.floats(SCORED * RANK); guesser.z = gpu.floats(SCORED * RANK);
-        guesser.part = gpu.floats(size_t(cores) * SCORED * RANK);
+        guesser.a = gpu.floats(SCORED * RANK); guesser.z = gpu.floats(RANK);
+        guesser.part = gpu.floats(size_t(cores) * RANK);
         guesser.early = gpu.floats(CHUNK * RANK);
-        guesser.q = gpu.floats(SCORED * RANK); guesser.o = gpu.floats(SCORED * RANK); guesser.found = gpu.floats(size_t(cores) * SCORED * (RANK / HEADS + 2));
+        guesser.q = gpu.floats(SCORED * RANK); guesser.o = gpu.floats(RANK); guesser.found = gpu.floats(size_t(cores) * (RANK / HEADS + 2));
         check(cudaMallocHost(&next, CHUNK * 4));
-        guesser.odds = (Odds *)gpu.take(GUESSES * SCORED * cores * sizeof(Odds));
-        check(cudaMallocHost(&guesser.seen, GUESSES * SCORED * cores * sizeof(Odds)));
+        guesser.odds = (Odds *)gpu.take(GUESSES * cores * sizeof(Odds));
+        check(cudaMallocHost(&guesser.seen, GUESSES * cores * sizeof(Odds)));
         // The head computes all possible rows. The drafter resumes from one of them.
         // Only the inputs from the head need an offset. The rest is single-row scratch.
         Guesser views[SCORED];
@@ -832,7 +832,7 @@ struct Engine {
         float sure[GUESSES];
         int count = 3;
         for (int g = 0; g < count; g++) {
-            const Odds *o = guesser.seen + g * SCORED * cores, *top = std::max_element(o, o + cores, [](auto &a, auto &b) { return a.top < b.top; });
+            const Odds *o = guesser.seen + g * cores, *top = std::max_element(o, o + cores, [](auto &a, auto &b) { return a.top < b.top; });
             float sum = 0;
             for (int i = 0; i < cores; i++) sum += o[i].sum * expf(o[i].top - top->top);
             words[g] = known[top->row];
