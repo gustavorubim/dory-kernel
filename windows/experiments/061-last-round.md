@@ -40,3 +40,38 @@ Milliseconds to read a prompt, median of three, on texts that the judge doesn't 
 ## Between the attempts
 
 Attempt 1 was invalid, before anything was measured: the branch started from 060's branch, so 060's note counted as a foreign file. I merged `main` into it. The engine is unchanged.
+
+## Result
+
+**Attempt 2: merge. +4.2%, five wins in five rounds. A merge needs +3.2%.**
+
+| | 057 | 061 | |
+|---|---:|---:|---:|
+| Decode, tokens/s | 305.5 | 311.0 | +1.8% |
+| Prefill, tokens/s | 2,163 | 2,387 | +10.3% |
+| Memory, GB | 2.868 | 2.868 | 0 |
+| Score | 6.75 | 7.04 | +4.2% |
+
+The gates see no harm: KL 8.0e-8, top-1 100%, token gap 0. On 48 other questions all texts are the same as 057's, and writing is 5.1% (invented) and 5.0% (real people) faster. That is the new drafter and 059, because writing doesn't use the kernel that changed here.
+
+## Why
+
+I had predicted +4.0%: prefill ×1.097 and decode ×1.016, against ×1.103 and ×1.018 measured. Thousand cycles for a pass over 32 tokens, with the first change only:
+
+| | Before | After |
+|---|---:|---:|
+| Whole pass | 84,432 | 70,112 |
+| MXFP8, 256 × 3,072 | 3,286 | 1,135 |
+| NVFP4, 256 × 3,072 | 1,778 | 596 |
+| NVFP4, 3,072 × 12,288 | 12,115 | 10,824 |
+| NVFP4, 12,288 × 3,072 | 10,004 | 8,831 |
+
+The small matrices gain the most. With 32 tokens they have 16 jobs for 736 warps, so 720 warps used to wait. They still take a third of the old time and not a sixteenth, because every core has to fetch all the inputs of its job, 393 KB, from the L2 cache. That takes about 36,000 cycles, and cutting the job can't shorten it.
+
+The same limit explains why reading 25 tokens still takes 26 ms, while a pass that reads all the weights once needs about 8.
+
+## Lesson
+
+Look at the time for many sizes, not only for the usual one. A staircase means that work is handed out in whole rounds. And an idea that was "too small alone" at experiment 014 was worth a merge at 061: the engine around it had become faster, so the same waste was a larger share.
+
+**Sources:** D023, D024 and D025 of the assembly climb, and [009](009-even-shares.md), which did the same for writing.
