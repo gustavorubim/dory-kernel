@@ -42,7 +42,12 @@ for i, r in enumerate(data):
         color = "#086c5d" if passed else "#b9502f"
         svg.append(f'<circle cx="{x}" cy="{y(score)}" r="6" fill="{color}"><title>{label} · {title} · {score:.4f}</title></circle>'
                    f'<text x="{x}" y="334" text-anchor="middle">{label}</text>')
-        pair = f'{s["median"]:.3f}× · {s["wins"]}/5'
+        pair = f'{s["median"]:.4f}× · {s["wins"]}/5'
+        if "confirmation" in r:
+            mirror = r["confirmation"]
+            pair += f'<br>{mirror["median"]:.4f}× · {mirror["wins"]}/5'
+        if r.get("reason") == "simplification":
+            status = "simplification"
         vals = f'<td>{m["decode"]:.2f}</td><td>{m["prefill"]:.1f}</td><td>{m["memory"]:.3f}</td><td>{score:.4f}</td><td>{score/ref-1:+.2%}</td><td>{pair}</td>'
     else:
         vals = '<td colspan="6">'+e(r["reason"])+'</td>'

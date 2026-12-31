@@ -8,7 +8,7 @@ Use the real local executable built at 1022f21, its embedded PTX and its deploye
 
 Keep the original x64 host instructions. Use the same pinned C++ inputs, launch wrappers, compiler flags and runtime for the host, verify the .text section against the accepted binary and produce separate named host listings for study. An assembly listing is not evidence of authorship. This line explicitly permits the compiler-derived host and device code of the accepted engine. Report hand edits separately. Never call this the all-handwritten version.
 
-D000 must pass the Windows quality gates, exact greedy comparisons, the original inference contracts and the 4,096-token checks. Establish repeatability using five alternating pairs of the actual 055 and the reassembled equivalent. The original noise floor remains 3.158%. Pause judging above 5% and preserve the complete record. No holdout, evaluation-only trainer data or answer caches may guide optimization.
+D000 must pass the Windows quality gates, exact greedy comparisons, the original inference contracts and the 4,096-token checks. Establish repeatability using five alternating pairs of the actual 055 and the reassembled equivalent. The original 3.158% floor applied through D002. Pause judging above 5% control noise and preserve the complete record. No holdout, evaluation-only trainer data or answer caches may guide optimization.
 
 ## Optimization
 
@@ -16,6 +16,14 @@ Independent worktrees and branches win-asm/055-best and win-asm/DNNN-slug, under
 
 One idea per experiment, committed prediction with arithmetic before implementation, three judged attempts at most. The clean best worktree owns the evaluator. Only candidates based on the latest best and limited to assembly source and their own note may enter. Compare freshly rebuilt opponents using the unmodified Windows timing, memory, quality and scoring functions. Keep the exact frozen 055 as the external control. Report progress against 055 and paired strength against the current incumbent. D000 starts at 055 parity. Require a real improvement over 055 for the first performance promotion. Confirm the final best directly against 055.
 
-Use the Windows formula, gates and simplification rule. Require every component ≥0.90, at least four wins in five and a median score gain at least the largest of 2%, Windows noise and D000 noise for a speed win. Preserve exact verified greedy tokens. Retain all features and full precision. Only the dedicated evaluator appends to the new ledger. Promote only a merge verdict at the exact tested revision. Keep every result, lesson and chart in this directory.
+## Promotion policy v2, effective after D002
+
+On 31 December at 10:52 Eastern, the owner requested more flexibility on the assembly line and confirmation of D002 for promotion. The original Windows gate stays intact in its own climb. Never revise an old row. Recheck the frozen second version of D002 as D003, with a fresh prediction and no tuning. It had the highest paired score gain and a smaller change than version three.
+
+- Use the Windows scoring formula, quality and 0.90 component gates. Preserve exact verified greedy tokens, all features and full precision. The first pair of opponents are the incumbent and trial.
+- A speed win needs at least 4/5 paired wins and a median gain of at least 1% or twice the measured D000 noise, whichever is larger.
+- For a smaller gain above D000 noise with at least 4/5 wins, run five more pairs with reversed starting order. Both batches must beat the measured noise on median score with at least 4/5 wins in each, and both must pass all component gates. Record both batches. No repeat on failures.
+- A genuine simplification with fewer source lines and ratio at least 0.995 remains eligible under the Windows rule. Do not call this a measured speedup unless the speed criteria also pass. Preserve the component gates for both verdict routes.
+- Only the dedicated evaluator appends to the new ledger. Promote only a merge verdict at the exact tested revision. Keep every result, lesson and chart in this directory.
 
 Use one GPU job, refuse busy starts over 15%, cool below 60 °C, check free memory and keep passes far below the Windows two-second watchdog. No downloads, installs, system changes, pushes or changes to the owner's programs. Stop for review at ten experiments, eight consecutive rejections, suspect gates or noise above 5%. Respect the owner's 6 PM Eastern horizon.

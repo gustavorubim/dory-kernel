@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import statistics
 import struct
 import subprocess
 import sys
@@ -128,14 +129,50 @@ def describe(name, rows, idea):
     lines = git(folder, "diff", "--numstat", base, rev, "--", "src").splitlines()
     delta = sum(int(x.split()[0])-int(x.split()[1]) for x in lines)
     return folder, dict(id=m[1], name=name, idea=idea, base=base, revision=rev, start=timestamp(),
-                        attempt=len(attempts)+1, net_lines=delta, floor=rows[0]["floor"])
+                        attempt=len(attempts)+1, net_lines=delta, policy=2,
+                        floor=max(.01, 2*rows[0]["noise"]), noise=rows[0]["noise"])
 
 
-def run(name, idea):
+def decide(j, r, best, trial):
+    d = r["duel"]
+    wins = j.CFG["merge"]["min_wins"]
+    gate = 1-j.CFG["gates"]["max_regression"]
+    enough = min(d["components"].values()) >= gate
+    consistent = d["wins"] >= wins
+    speed = consistent and d["median"] >= 1+r["floor"]
+    if enough and consistent and not speed and d["median"] > 1+r["noise"]:
+        print("Repeat smaller gain, trial starts first", flush=True)
+        reversed_pair = paired(j, trial, best)
+        # Express all ratios as trial divided by incumbent after reversing the order.
+        ratios = [j.score(x, y) for x, y in zip(reversed_pair["a"], reversed_pair["b"])]
+        comps = {k: 1/v for k, v in reversed_pair["components"].items()}
+        repeat = dict(trial=reversed_pair["a"], incumbent=reversed_pair["b"],
+                      ratios=ratios, components=comps, median=statistics.median(ratios),
+                      wins=sum(x > 1 for x in ratios))
+        r["confirmation"] = repeat
+        enough &= min(comps.values()) >= gate
+        speed = repeat["wins"] >= wins and repeat["median"] > 1+r["noise"]
+        print("Confirmed trial/incumbent", repeat["median"], repeat["wins"], flush=True)
+    simpler = r["net_lines"] < 0 and d["median"] >= j.CFG["merge"]["simplify_ratio"]
+    if not enough:
+        return "reject", "component regression"
+    if speed:
+        return "merge", "confirmed speed" if "confirmation" in r else "speed"
+    if simpler:
+        return "merge", "simplification"
+    return "reject", "insufficient evidence"
+
+
+def run(name, idea, confirm=""):
     j = session_check()
     rows = records()
     folder, r = describe(name, rows, idea)
     initial = name == "D000"
+    if confirm:
+        previous = next(v for v in rows if v["revision"] == confirm)
+        check(not git(folder, "diff", "--name-only", confirm, "HEAD", "--", "src"),
+              "Confirmation must exactly match frozen source")
+        r["confirmed_source"] = confirm
     check(sha(CONTROL_EXE.read_bytes()) == EXE, "Control changed")
     if initial:
         r["identity"] = identity()
@@ -148,6 +185,10 @@ def run(name, idea):
             if not initial:
                 r["incumbent"] = build_info(HERE, True)
                 r["build"] = build_info(folder, True)
+                if confirm:
+                    check(r["build"]["cubin"] == previous["build"]["cubin"] and
+                          r["build"]["text"] == previous["build"]["text"],
+                          "Confirmation differs from the prior CPU or GPU code")
                 print("Native image changed", r["build"]["cubin"] != r["incumbent"]["cubin"], flush=True)
             with stage(folder, r["build"]) as trial, contextlib.ExitStack() as stack:
                 best = CONTROL if initial else stack.enter_context(stage(HERE, r["incumbent"]))
@@ -166,10 +207,7 @@ def run(name, idea):
                     r["verdict"] = "baseline" if r["noise"] <= .05 else "review"
                 else:
                     r["vs_055"] = d["score"]/j.score(rows[0]["duel"]["reference"], j.baseline())
-                    speed = d["wins"] >= j.CFG["merge"]["min_wins"] and d["median"] >= 1+r["floor"]
-                    smaller = r["net_lines"] < 0 and d["median"] >= j.CFG["merge"]["simplify_ratio"]
-                    enough = min(d["components"].values()) >= 1-j.CFG["gates"]["max_regression"]
-                    r["verdict"] = "merge" if enough and (speed or smaller) else "reject"
+                    r["verdict"], r["reason"] = decide(j, r, best, trial)
                 print(d["candidate"], d["score"], d["median"], d["wins"], r.get("noise"), flush=True)
         except Exception as exc:
             r.update(verdict="invalid", error=str(exc))
@@ -186,5 +224,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--idea", default="")
+    parser.add_argument("--confirm", default="")
     args = parser.parse_args()
-    run(args.name, args.idea)
+    run(args.name, args.idea, args.confirm)
