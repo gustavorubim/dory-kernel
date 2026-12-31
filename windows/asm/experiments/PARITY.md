@@ -42,6 +42,24 @@ The JSON diagnostic accepts fixed-count and chat requests and writes logits and 
 
 Implement the device path in authored PTX. Start with a straightforward resident interpreter for the recorded operations and explicitly bounded rendezvous. At K=2 sixteen KV pages × 9,437,184 bytes = 150,994,944 bytes at full context. The verified first implementation can be slower than 055. No performance claims before qualification.
 
+## A4 results
+
+All engine-owned inference code is now MASM and handwritten PTX. A build-time text expander expands literal PTX macros. NVIDIA ptxas produces sm_89 SASS, including its scheduling, register allocation and spills. The only two imported DLLs are KERNEL32 and nvcuda. Test-only binaries still support the pinned control module, a forced proposer and detailed diagnostic output.
+
+The initial PTX run got the embeddings right and produced NaNs in the first recurrent layer. A per-op dump first found them at GDP. A local register in the exponential macro had the same name as its caller's output. The computation disappeared into the inner scope. Rename the caller's temporary and reject register capture at macro expansion. Rechecking the actual computation is important because a successful assembly says nothing about register initialization.
+
+| Check | Result |
+|---|---|
+| Reference, all 79 hidden tensors plus logits | Worst relative L2 0.000192316 at out51, logits 0.000155828 |
+| 055, JSON, reset and chat stops | 32 generated tokens matched twice, confirmed first and interior stops, clean follow-up |
+| 055 arrays | 1 of 81 bit-identical, relative L2 9.18e−6 on logits and 6.99e−6 on chunk-boundary logits |
+| Fixed-count 055 comparison | 737 / 737 outputs over 19 requests including 3968+128, 4095+1, chunk tails and ring wrap |
+| Seven_all against the 055 device diagnostic | 113 / 113 identical draft decisions, words and calibrated chances. 95 three-turn, 15 seven-turn and three final single rows. Both 3- and 2-token copies exercised |
+| Forced proposer vs sequential greedy and 055 | All 52 batches passed. 624 / 624 outputs with widths 1–8, accepted counts 0–7, including the follow-up after rewind |
+| DORY_PROFILE | Repeated report groups, counts, reset and unchanged stdout passed |
+
+The [fresh 055 control](A0-20261231-100000.json) passed with 0.2912% maximum noise and 0.999786 median after the earlier high-noise review. The original five pairs remain separate. The owner's 6 PM instruction opens the independent local climb after A000 qualification. Main remains under owner control.
+
 ## Later checkpoints
 
 Compare exact layer and policy outputs before timing. The estimated speed effect of changing the language alone is unknown. The target baseline for comparison is 297.97 decode, 2005.88 prompt tokens/s and 2.868 GB counted memory. The profile measured 9.153 ms for four rows and 12.128 ms for five. Leave instruction scheduling studies until qualification.

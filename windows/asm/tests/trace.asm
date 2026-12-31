@@ -12,7 +12,11 @@ include conditioning.asm
 include ops.asm
 include layers.asm
 include pass.asm
-include oracle.asm
+ifdef PTX_BODY
+    include device.asm
+else
+    include oracle.asm
+endif
 
 .code
 begin_fn start
@@ -21,7 +25,11 @@ begin_fn start
     call init_values
     call init_gpu
     call prepare_module
-    call load_oracle
+    ifdef PTX_BODY
+        call load_device
+    else
+        call load_oracle
+    endif
     call buffers
     call record_model
     call reset_state
@@ -47,6 +55,27 @@ trace_ready:
     mov r15,rax
     xor ebx,ebx
     xor r12d,r12d
+ifdef STEP_TRACE
+    lea rsi,ops
+step_loop:
+    mov ecx,ebx
+    inc ebx
+    mov edx,ebx
+    xor r8d,r8d
+    call dispatch
+    mov rcx,r15
+    mov rdx,rsi
+    mov r8d,40
+    call write_all
+    mov rcx,[rsi+out_]
+    mov edx,96*4
+    mov r8,r15
+    call write_device
+    add rsi,OP_BYTES
+    cmp ebx,dword ptr [marks+16]
+    jb step_loop
+    jmp trace_done
+endif
     lea rsi,marks
 trace_layer:
     mov ecx,r12d
@@ -78,6 +107,7 @@ trace_score:
     inc ebx
     cmp ebx,r14d
     jb trace_score
+trace_done:
     mov ecx,device_id
     gpu cuDevicePrimaryCtxRelease_v2
     xor ecx,ecx

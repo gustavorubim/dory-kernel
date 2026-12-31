@@ -1,0 +1,322 @@
+// seven_all uses signed byte matrices with a scale per row. V also
+// scales every column. Only the accepted row continues after step 1.
+#macro norm512 val
+{
+    .reg .f32 sum_,x_;
+    .reg .u32 at_;
+    mul.rn.f32 sum_,!{val},!{val};
+    #use blocksum sum_
+    fma.rn.f32 sum_,sum_,0f3b000000,0f358637bd;
+    rsqrt.approx.f32 sum_,sum_;
+    mul.rn.f32 x_,sum_,!{val};
+    mad.lo.u32 at_,tid,4,shm;
+    bar.sync 0;
+    st.shared.f32 [at_],x_;
+    bar.sync 0;
+}
+#end
+#macro dot512 out mat row
+{
+    .reg .u64 q_,s_,p_;
+    .reg .u32 i_,c_;
+    .reg .s32 byte_;
+    .reg .f32 w_,f_,x_;
+    ld.global.u64 q_,[!{mat}];
+    ld.global.u64 s_,[!{mat}+8];
+    #use load f_ s_ !{row}
+    mad.lo.u32 i_,!{row},512,lane;
+    #use addr p_ q_ i_ 1
+    mad.lo.u32 c_,lane,4,shm;
+    mov.f32 !{out},0f00000000;
+    #repeat j 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+    ld.global.s8 byte_,[p_];
+    cvt.rn.f32.s32 w_,byte_;
+    ld.shared.f32 x_,[c_];
+    fma.rn.f32 !{out},x_,w_,!{out};
+    add.u64 p_,p_,32;
+    add.u32 c_,c_,128;
+    #end
+    #use sum !{out}
+    mul.rn.f32 !{out},!{out},f_;
+}
+#end
+
+// Add a known vocabulary embedding to the projected hidden vector.
+// A token absent from the draft vocabulary contributes zero.
+#macro add_embedding val row
+{
+    .reg .u64 base_,ptr_,scale_;
+    .reg .pred valid_;
+    .reg .u32 i_;
+    .reg .s32 v_;
+    .reg .f32 q_,s_;
+    ld.global.u64 base_,[g+40];
+    ld.global.u64 scale_,[g+48];
+    setp.ge.s32 valid_,!{row},0;
+    mad.lo.u32 i_,!{row},512,tid;
+    #use addr ptr_ base_ i_ 1
+    @valid_ ld.global.s8 v_,[ptr_];
+    #use addr ptr_ scale_ !{row} 4
+    @valid_ ld.global.f32 s_,[ptr_];
+    @valid_ cvt.rn.f32.s32 q_,v_;
+    @valid_ fma.rn.f32 !{val},q_,s_,!{val};
+}
+#end
+
+// Given a row-normalized input in shared memory, save both banks of notes.
+// The prompt case uses all the warps of one block per token. The speculative
+// case splits rows across all SMs and leaves rejected positions out of view.
+#macro write_note start increment label
+{
+    .reg .u64 notes_,m_,keys_,values_,a_;
+    .reg .u32 r_,j_,at_;
+    .reg .f32 k_,v_;
+    .reg .pred lead_,more_;
+    rem.u32 at_,absolute,520;
+    setp.eq.u32 lead_,lane,0;
+    mov.u32 r_,!{start};
+    setp.ge.u32 more_,r_,512;
+    @more_ bra end_!{label};
+note_!{label}:
+    add.u64 notes_,g,1600;
+    #repeat bank 0,1
+    ld.global.u64 keys_,[notes_+48];
+    ld.global.u64 values_,[notes_+56];
+    add.u64 m_,notes_,24;
+    #use dot512 k_ notes_ r_
+    #use dot512 v_ m_ r_
+    mad.lo.u32 j_,at_,512,r_;
+    #use addr a_ keys_ j_ 4
+    @lead_ st.global.f32 [a_],k_;
+    #use addr a_ values_ j_ 4
+    @lead_ st.global.f32 [a_],v_;
+    add.u64 notes_,notes_,64;
+    #end
+    add.u32 r_,r_,!{increment};
+    setp.lt.u32 more_,r_,512; @more_ bra note_!{label};
+end_!{label}:
+    bar.sync 0;
+}
+#end
+
+show_step:
+{
+    .reg .u64 g,qmat,colscale,rowscale,early,a;
+    .reg .u32 t,n,c,j,r,i,z;
+    .reg .s32 byteval;
+    .reg .f32 sum,x,w,u,f,inv;
+    .reg .pred leader,firstdepth;
+    ld.global.u32 n,[pass+28];
+    setp.eq.u32 take,n,0; @take bra next_op;
+    mov.u64 g,weights;
+    ld.global.u64 qmat,[g+16]; ld.global.u64 rowscale,[g+24]; ld.global.u64 colscale,[g+32];
+    ld.global.u64 early,[g+1752];
+    mov.u32 t,bid;
+    setp.eq.u32 leader,lane,0;
+    setp.eq.u32 firstdepth,rows,1;
+show_token:
+    setp.ge.u32 take,t,n; @take bra op_end;
+    mov.f32 sum,0f00000000; mov.u32 c,tid;
+show_rms:
+    mad.lo.u32 j,t,3072,c;
+    #use load x inptr j
+    fma.rn.f32 sum,x,x,sum;
+    add.u32 c,c,512;
+    setp.lt.u32 take,c,3072; @take bra show_rms;
+    #use blocksum sum
+    div.rn.f32 sum,sum,0f45400000;
+    add.rn.f32 sum,sum,0f3727c5ac;
+    rsqrt.approx.f32 inv,sum;
+    bar.sync 0;
+    mov.u32 c,tid;
+show_cache:
+    mad.lo.u32 j,t,3072,c;
+    #use load x inptr j
+    mad.lo.u32 i,rows,3072,c;
+    #use load u colscale i
+    #use load f fac c
+    mul.rn.f32 x,x,u; mul.rn.f32 x,x,f;
+    mad.lo.u32 z,c,4,shm;
+    st.shared.f32 [z],x;
+    add.u32 c,c,512;
+    setp.lt.u32 take,c,3072; @take bra show_cache;
+    bar.sync 0;
+    mov.u32 r,warp;
+show_row:
+    mov.u32 c,lane; mov.f32 sum,0f00000000;
+    mad.lo.u32 i,r,3,rows;
+    mad.lo.u32 i,i,3072,c;
+    #use addr a qmat i 1
+show_col:
+    ld.global.s8 byteval,[a];
+    cvt.rn.f32.s32 w,byteval;
+    mad.lo.u32 z,c,4,shm;
+    ld.shared.f32 x,[z];
+    fma.rn.f32 sum,w,x,sum;
+    add.u64 a,a,32; add.u32 c,c,32;
+    setp.lt.u32 take,c,3072; @take bra show_col;
+    #use sum sum
+    #use load u rowscale r
+    mul.rn.f32 sum,sum,inv;
+    mul.rn.f32 sum,sum,u;
+    mad.lo.u32 i,t,512,r;
+    #use addr a early i 4
+    @!firstdepth ld.global.f32 x,[a];
+    @!firstdepth add.rn.f32 sum,sum,x;
+    @leader st.global.f32 [a],sum;
+    add.u32 r,r,16; setp.lt.u32 take,r,512; @take bra show_row;
+    add.u32 t,t,blocks; bra show_token;
+}
+note_step:
+{
+    .reg .u64 g,nextids,rowmap,early,a;
+    .reg .u32 t,n,i,word,absolute;
+    .reg .f32 b;
+    ld.global.u32 n,[pass+28];
+    setp.eq.u32 take,n,0; @take bra next_op;
+    mov.u64 g,weights;
+    ld.global.u64 nextids,[pass+32];
+    ld.global.u64 rowmap,[g+8];
+    ld.global.u64 early,[g+1752];
+    mov.u32 t,bid;
+note_token:
+    setp.ge.u32 take,t,n; @take bra op_end;
+    #use addr a nextids t 4
+    ld.global.u32 i,[a];
+    #use addr a rowmap i 4
+    ld.global.u32 word,[a];
+    mad.lo.u32 i,t,512,tid;
+    #use load b early i
+    #use add_embedding b word
+    #use norm512 b
+    add.u32 absolute,pos,t;
+    #use write_note warp 16 prompt
+    add.u32 t,t,blocks; bra note_token;
+}
+
+guess_step:
+{
+    .reg .u64 g,root,layer,noteptr,odds,answers,proj,qbuf,obuf,zbuf,parts,found,a,matrix_,bptr,dst;
+    .reg .u32 turn,phase,layerid,opid,absolute,r,c,i,j,t,h,k,n,u,bestid,id,sh;
+    .reg .pred yes,leader,isfirst,ok;
+    .reg .f32 x,y,b,s,f,top,score,acc;
+    .reg .s32 v;
+    mov.u64 g,weights;
+    mov.u64 root,weights;
+    setp.eq.u32 yes,mode,2;
+    mul.wide.u32 a,score_from,1816;
+    @yes add.u64 g,g,a;
+    ld.global.u64 answers,[g+1736];
+    ld.global.u64 proj,[g+1744];
+    ld.global.u64 qbuf,[g+1760];
+    ld.global.u64 obuf,[g+1768];
+    ld.global.u64 found,[g+1776];
+    ld.global.u64 parts,[g+1784];
+    ld.global.u64 zbuf,[g+1792];
+    ld.global.u64 odds,[g+1800];
+    setp.eq.u32 leader,lane,0;
+    setp.eq.u32 take,rows,0; @take bra mind;
+    sub.u32 i,rows,1;
+    div.u32 turn,i,11;
+    rem.u32 phase,i,11;
+    div.u32 layerid,phase,5;
+    rem.u32 opid,phase,5;
+    mad.lo.u32 i,turn,2,layerid;
+    #use addr layer g i 96
+    add.u64 layer,layer,256;
+    #use addr noteptr g layerid 64
+    add.u64 noteptr,noteptr,1600;
+    add.u32 absolute,pos,score_from;
+    setp.eq.u32 take,phase,10; @take bra choose;
+    setp.eq.u32 take,opid,1; @take bra look_back;
+    setp.eq.u32 take,opid,2; @take bra recall;
+    setp.eq.u32 take,opid,4; @take bra conclude;
+    mov.u32 t,0;
+enter_layer:
+    setp.ne.u32 take,layerid,0; @take bra enter_second;
+    mov.f32 top,0fff800000; mov.u32 bestid,0xffffffff;
+    mov.u32 k,0;
+    setp.eq.u32 isfirst,turn,0;
+    @isfirst mad.lo.u32 i,t,blocks,k;
+    @isfirst mul.wide.u32 a,i,8;
+    @isfirst add.u64 a,answers,a;
+    @isfirst mov.u32 u,8;
+    @isfirst bra get_word;
+    sub.u32 i,turn,1; mul.lo.u32 i,i,blocks;
+    #use addr a odds i 12
+    mov.u32 u,12;
+get_word:
+    ld.global.f32 score,[a];
+    @isfirst ld.global.u32 id,[a+4];
+    @!isfirst ld.global.u32 id,[a+8];
+    #use better top bestid score id
+    cvt.u64.u32 bptr,u; add.u64 a,a,bptr;
+    add.u32 k,k,1;
+    setp.lt.u32 take,k,blocks; @take bra get_word;
+    ld.global.u64 bptr,[g+8];
+    #use addr a bptr bestid 4
+    @isfirst ld.global.u32 bestid,[a];
+    mad.lo.u32 i,t,512,tid;
+    #use load b proj i
+    #use add_embedding b bestid
+    bra enter_ok;
+enter_second:
+    #use load b zbuf tid
+enter_ok:
+    setp.eq.u32 take,opid,3; @take bra think;
+    #use norm512 b
+    mov.u32 r,gw;
+query_row:
+    setp.ge.u32 take,r,512; @take bra queries_done;
+    #use dot512 s layer r
+    mad.lo.u32 j,t,512,r;
+    #use addr a qbuf j 4
+    @leader st.global.f32 [a],s;
+    add.u32 r,r,wstride; bra query_row;
+queries_done:
+    setp.ne.u32 take,rows,1; @take bra op_end;
+    #use write_note gw wstride decode
+    add.u32 absolute,absolute,1;
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,N; @take bra enter_layer;
+    bra op_end;
+
+mind:
+{
+    .reg .u64 qmat,hidden,scalev,scalec,ptr;
+    .reg .u32 col,startpos;
+    ld.global.u64 qmat,[g+16]; ld.global.u64 scalev,[g+24]; ld.global.u64 scalec,[g+32];
+    ld.global.u64 hidden,[g+1728];
+    mov.u32 t,0;
+mind_tok:
+    mov.u32 r,gw;
+mind_row:
+    setp.ge.u32 take,r,512; @take bra mind_next;
+    mov.u32 c,lane; mov.f32 acc,0f00000000;
+    mad.lo.u32 i,r,9216,c;
+    #use addr ptr qmat i 1
+mind_col:
+    div.u32 h,c,3072; rem.u32 col,c,3072;
+    mad.lo.u32 j,h,8,t; mad.lo.u32 j,j,3072,col;
+    #use load x hidden j
+    #use load f scalec c
+    ld.global.s8 v,[ptr];
+    cvt.rn.f32.s32 y,v;
+    mul.rn.f32 x,x,f;
+    fma.rn.f32 acc,x,y,acc;
+    add.u32 c,c,32; add.u64 ptr,ptr,32;
+    setp.lt.u32 take,c,9216; @take bra mind_col;
+    #use sum acc
+    #use load f scalev r
+    mul.rn.f32 acc,acc,f;
+    mad.lo.u32 j,t,512,r;
+    #use addr ptr proj j 4
+    @leader st.global.f32 [ptr],acc;
+    add.u32 r,r,wstride; bra mind_row;
+mind_next:
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,N; @take bra mind_tok;
+    bra op_end;
+}
+#include draft_steps.ptx
+}

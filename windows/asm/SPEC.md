@@ -34,7 +34,7 @@ The uncertainty check compares an identical binary against itself in five fresh 
 
 ## 4. Owner checkpoint
 
-Present the first qualified A000 commit with the same-workload benchmark, exact control identity, feature tests, measurements and provenance for owner review and merge. Stop before A001. A subroutine test or a mixed build is ineligible. Keep both engines independently runnable. Open performance experiments only after the owner's baseline checkpoint.
+Present the first qualified A000 commit with the same-workload benchmark, exact control identity, feature tests, measurements and provenance for owner review and merge. A subroutine test or a mixed build is ineligible. Keep both engines independently runnable. The owner's 09:54 Eastern direction on 31 December authorizes continuing the isolated climb until 18:00. Freeze A000 and its measurements before A001, and reserve integration into main for the owner.
 
 ## 5. Experiments
 

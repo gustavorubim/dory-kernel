@@ -13,8 +13,25 @@ include ops.asm
 include layers.asm
 include pass.asm
 include seven.asm
-include oracle.asm
-include draft.asm
+ifdef PTX_VERIFY
+    PTX_BODY equ 1
+endif
+ifdef PTX_BODY
+    include device.asm
+else
+    include oracle.asm
+endif
+ifdef PTX_VERIFY
+    include forced.asm
+else
+    ifdef AUDIT
+        draft textequ <actual_draft>
+    endif
+    include draft.asm
+endif
+ifdef AUDIT
+    include decisions.asm
+endif
 include generate.asm
 
 .data?
@@ -66,7 +83,11 @@ begin_fn start
     call init_values
     call init_gpu
     call prepare_module
-    call load_oracle
+    ifdef PTX_BODY
+        call load_device
+    else
+        call load_oracle
+    endif
     call buffers
     call load_seven
     call pack_output
@@ -95,7 +116,19 @@ read_req:
     call read_exact
     test eax,eax
     jz wrong_n
+    ifdef PTX_VERIFY
+        lea rcx,scenario
+        mov edx,sizeof scenario
+        call read_exact
+        test eax,eax
+        jz wrong_n
+        mov forced_passes,0
+    endif
     call generate
+    ifdef PTX_VERIFY
+        cmp forced_passes,2
+        jb wrong_n
+    endif
     jmp read_req
 wrong_n:
     abort_msg invalid_request

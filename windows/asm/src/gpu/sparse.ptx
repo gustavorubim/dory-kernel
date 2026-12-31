@@ -1,0 +1,91 @@
+// List columns with a nonzero activation for at least one verified token.
+// Each CTA owns a disjoint range, and each row sums those ranges in order.
+sparse:
+{
+    .reg .u32 lo,hi,n,c,i,t,j,at,mask,count,rank,r;
+    .reg .pred yes,busy;
+    .reg .f32 x,w,s;
+    .reg .u64 a;
+    setp.ne.u32 take,warp,0; @take bra list_ready;
+    mul.lo.u32 lo,bid,12288;
+    add.u32 hi,lo,12288;
+    div.u32 lo,lo,blocks; div.u32 hi,hi,blocks;
+    mov.u32 n,0;
+list_block:
+    add.u32 c,lo,lane;
+    mov.u32 t,0;
+    setp.lt.u32 yes,c,hi;
+    mov.u32 mask,0;
+list_tokens:
+    mad.lo.u32 j,t,ins,c;
+    #use addr a inptr j 4
+    mov.f32 x,0f00000000;
+    @yes ld.global.f32 x,[a];
+    setp.ne.f32 busy,x,0f00000000;
+    @busy mov.u32 mask,1;
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,N; @take bra list_tokens;
+    setp.ne.u32 busy,mask,0;
+    vote.sync.ballot.b32 mask,busy,0xffffffff;
+    mov.u32 rank,%lanemask_lt;
+    and.b32 rank,rank,mask;
+    popc.b32 rank,rank;
+    add.u32 rank,rank,n;
+    mad.lo.u32 at,rank,4,shm;
+    @busy st.shared.u32 [at+4],c;
+    popc.b32 count,mask;
+    add.u32 n,n,count;
+    add.u32 lo,lo,32;
+    setp.lt.u32 take,lo,hi; @take bra list_block;
+    setp.eq.u32 take,lane,0; @take st.shared.u32 [shm],n;
+list_ready:
+    bar.sync 0;
+    ld.shared.u32 n,[shm];
+    mov.u32 r,tid;
+sparse_row:
+    mov.u32 t,0;
+sparse_tok:
+    mov.f32 s,0f00000000; mov.u32 i,0;
+sparse_col:
+    setp.ge.u32 take,i,n; @take bra sparse_store;
+    mad.lo.u32 at,i,4,shm;
+    ld.shared.u32 c,[at+4];
+    #use weight w r c
+    mad.lo.u32 j,t,ins,c;
+    #use load x inptr j
+    fma.rn.f32 s,w,x,s;
+    add.u32 i,i,1; bra sparse_col;
+sparse_store:
+    mad.lo.u32 j,bid,8,t;
+    mad.lo.u32 j,j,3072,r;
+    mul.rn.f32 s,s,factor;
+    #use save states j s
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,N; @take bra sparse_tok;
+    add.u32 r,r,512;
+    setp.lt.u32 take,r,3072; @take bra sparse_row;
+    bra op_end;
+}
+gather_step:
+{
+    .reg .u32 i,r,t,j,c,n;
+    .reg .f32 s,x;
+    .reg .pred ok;
+    setp.gt.u32 take,T,8; @take bra next_op;
+    mov.u32 i,gi; mul.lo.u32 n,N,3072;
+gather_rows:
+    setp.ge.u32 take,i,n; @take bra op_end;
+    mov.u32 c,0; mov.f32 s,0f00000000;
+gather_loop:
+    mad.lo.u32 j,c,24576,i;
+    #use load x inptr j
+    add.rn.f32 s,s,x;
+    add.u32 c,c,1;
+    setp.lt.u32 take,c,blocks; @take bra gather_loop;
+    div.u32 t,i,3072;
+    rem.u32 r,i,3072;
+    setp.lt.u32 ok,i,n;
+    #use finish s r t ok
+    add.u32 i,i,stride;
+    bra gather_rows;
+}

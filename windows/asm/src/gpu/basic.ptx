@@ -1,0 +1,147 @@
+embed_step:
+{
+    .reg .u32 i,n,v;
+    .reg .u64 a;
+    mov.u32 i,gi; mul.lo.u32 n,N,3072;
+embed_loop:
+    setp.ge.u32 take,i,n; @take bra op_end;
+    #use addr a inptr i 2
+    ld.global.u16 v,[a];
+    shl.b32 v,v,16;
+    #use addr a outptr i 4
+    st.global.u32 [a],v;
+    add.u32 i,i,stride;
+    bra embed_loop;
+}
+add_step:
+{
+    .reg .u32 i,n;
+    .reg .u64 a;
+    .reg .f32 x,y;
+    .reg .pred has;
+    setp.ne.u64 has,in2,0;
+    mov.u32 i,gi; mul.lo.u32 n,N,3072;
+add_loop:
+    setp.ge.u32 take,i,n; @take bra op_end;
+    #use load x inptr i
+    #use addr a in2 i 4
+    @has ld.global.f32 y,[a];
+    @has add.rn.f32 x,x,y;
+    #use save outptr i x
+    add.u32 i,i,stride;
+    bra add_loop;
+}
+norm_step:
+{
+    .reg .u32 t,j,i,k,w,q;
+    .reg .u64 a;
+    .reg .pred bias,mixed,spread;
+    .reg .f32 s,x,y,b,g,f;
+    setp.ne.u64 bias,plus,0;
+    setp.ne.u64 mixed,mixptr,0;
+    setp.ne.u64 spread,states,0;
+    ld.global.u8 w,[op+11];
+    mul.lo.u32 w,w,score_from;
+    #use addr inptr inptr w 12288
+    mov.u32 t,bid;
+norm_tok:
+    setp.ge.u32 take,t,N; @take bra op_end;
+    mov.f32 s,0f00000000;
+    mov.u32 j,tid;
+norm_squares:
+    mad.lo.u32 i,t,3072,j;
+    #use load x inptr i
+    fma.rn.f32 s,x,x,s;
+    add.u32 j,j,512;
+    setp.lt.u32 take,j,3072; @take bra norm_squares;
+    #use blocksum s
+    div.rn.f32 s,s,0f45400000;
+    add.rn.f32 s,s,0f3727c5ac;
+    rsqrt.approx.f32 s,s;
+    mov.u32 j,tid;
+norm_out:
+    mad.lo.u32 i,t,3072,j;
+    #use load x inptr i
+    #use load f fac j
+    #use addr a plus j 4
+    mov.f32 b,0f00000000;
+    @bias ld.global.f32 b,[a];
+    mul.rn.f32 x,x,s;
+    fma.rn.f32 x,x,f,b;
+    #use addr a mixptr j 4
+    @mixed ld.global.f32 g,[a];
+    #use addr a in2 i 4
+    @mixed ld.global.f32 y,[a];
+    @mixed fma.rn.f32 x,y,g,x;
+    #use save outptr i x
+    and.b32 w,j,1023;
+    sub.u32 k,i,w;
+    shr.u32 q,w,5;
+    mad.lo.u32 k,q,4,k;
+    and.b32 q,w,28;
+    mad.lo.u32 k,q,32,k;
+    and.b32 q,w,3;
+    add.u32 k,k,q;
+    #use addr a states k 4
+    @spread st.global.f32 [a],x;
+    add.u32 j,j,512;
+    setp.lt.u32 take,j,3072; @take bra norm_out;
+    add.u32 t,t,blocks;
+    bra norm_tok;
+}
+update_step:
+{
+    .reg .u32 i,n,j;
+    .reg .f32 x,s,b,f,u;
+    mov.u32 i,gi; mul.lo.u32 n,N,3072;
+update_loop:
+    setp.ge.u32 take,i,n; @take bra op_end;
+    rem.u32 j,i,3072;
+    #use load x inptr i
+    #use load s outptr i
+    #use load b plus j
+    #use load f fac j
+    #use load u in2 i
+    add.rn.f32 u,u,b;
+    #use sigmoid u u
+    mul.rn.f32 u,u,f;
+    sub.rn.f32 x,x,s;
+    fma.rn.f32 s,x,u,s;
+    #use save outptr i s
+    add.u32 i,i,stride;
+    bra update_loop;
+}
+gate_step:
+{
+    .reg .u32 g,n,j,i,k;
+    .reg .f32 x,z,y,s,f,v<12>;
+    mov.u32 g,gw; mul.lo.u32 n,N,8;
+gate_group:
+    setp.ge.u32 take,g,n; @take bra op_end;
+    mad.lo.u32 i,g,384,lane;
+    rem.u32 k,i,3072;
+    mov.f32 s,0f00000000;
+    #repeat h 0,1,2,3,4,5,6,7,8,9,10,11
+    add.u32 j,i,!{h}*32;
+    #use load x outptr j
+    #use load z inptr j
+    #use sigmoid y z
+    mul.rn.f32 y,y,z;
+    mul.rn.f32 v!{h},x,y;
+    fma.rn.f32 s,v!{h},v!{h},s;
+    #end
+    #use sum s
+    div.rn.f32 s,s,0f43c00000;
+    add.rn.f32 s,s,0f3727c5ac;
+    rsqrt.approx.f32 s,s;
+    #repeat h 0,1,2,3,4,5,6,7,8,9,10,11
+    add.u32 j,k,!{h}*32;
+    #use load f fac j
+    mul.rn.f32 x,v!{h},s;
+    mul.rn.f32 x,x,f;
+    add.u32 j,i,!{h}*32;
+    #use save outptr j x
+    #end
+    add.u32 g,g,wstride;
+    bra gate_group;
+}

@@ -1,0 +1,214 @@
+// Packed weight lookup. Row-major and column-interleaved tensors use the
+// same logical (row,column) indexing. This macro leaves the tensor-wide
+// NVFP4 multiplier for the end of the dot product.
+#macro weight dst row col
+{
+    .reg .u32 logical_,si_,wi_,k_,c_,ri_,v_,b_,m_,s_,sign_;
+    .reg .u64 ptr_;
+    .reg .f32 val_,sc_;
+    .reg .pred four_,eight_,bf_,turned_;
+    setp.eq.u32 four_,fmt,0;
+    setp.eq.u32 eight_,fmt,1;
+    setp.eq.u32 bf_,fmt,2;
+    setp.ne.u32 turned_,turn,0;
+    selp.u32 k_,4,5,four_;
+    mad.lo.u32 logical_,!{row},cols,!{col};
+    shr.u32 si_,logical_,k_;
+    and.b32 ri_,!{row},0xfffffff0;
+    and.b32 m_,!{row},7;
+    mad.lo.u32 ri_,m_,2,ri_;
+    bfe.u32 m_,!{row},3,1;
+    add.u32 ri_,ri_,m_;
+    shr.u32 c_,!{col},k_;
+    @turned_ mad.lo.u32 si_,c_,rows,ri_;
+    @turned_ mad.lo.u32 logical_,!{col},rows,ri_;
+    @four_ shr.u32 wi_,logical_,1;
+    @eight_ mov.u32 wi_,logical_;
+    @bf_ shl.b32 wi_,logical_,1;
+    #use addr ptr_ weights wi_ 1
+    @bf_ ld.global.u16 v_,[ptr_];
+    @!bf_ ld.global.u8 v_,[ptr_];
+    #use addr ptr_ scales si_ 1
+    @!bf_ ld.global.u8 s_,[ptr_];
+    and.b32 m_,logical_,1;
+    shl.b32 m_,m_,2;
+    @four_ shr.u32 v_,v_,m_;
+    @four_ and.b32 b_,v_,7;
+    @eight_ and.b32 b_,v_,127;
+    @four_ shl.b32 b_,b_,22;
+    @eight_ shl.b32 b_,b_,20;
+    @four_ shl.b32 sign_,v_,28;
+    @eight_ shl.b32 sign_,v_,24;
+    and.b32 sign_,sign_,0x80000000;
+    or.b32 b_,b_,sign_;
+    @bf_ shl.b32 b_,v_,16;
+    mov.b32 val_,b_;
+    @four_ mul.rn.f32 val_,val_,0f7e800000;
+    @eight_ mul.rn.f32 val_,val_,0f7b800000;
+    @four_ shl.b32 s_,s_,20;
+    @eight_ shl.b32 s_,s_,23;
+    mov.b32 sc_,s_;
+    @four_ mul.rn.f32 sc_,sc_,0f7b800000;
+    @!bf_ mul.rn.f32 val_,val_,sc_;
+    mov.f32 !{dst},val_;
+}
+#end
+
+#macro finish value row tok valid
+{
+    .reg .u32 i_,flag_;
+    .reg .u64 a_;
+    .reg .f32 v_,f_,b_;
+    .reg .pred relu_,multiply_,add_;
+    mov.f32 v_,!{value};
+    ld.global.u8 flag_,[op+9];
+    setp.ne.u32 relu_,flag_,0;
+    @relu_ max.f32 v_,v_,0f00000000;
+    @relu_ mul.rn.f32 v_,v_,v_;
+    mad.lo.u32 i_,!{tok},outs,!{row};
+    setp.ne.and.u64 multiply_,fac,0,!{valid};
+    setp.ne.and.u64 add_,plus,0,!{valid};
+    mov.f32 f_,0f3f800000; mov.f32 b_,0f00000000;
+    #use addr a_ fac !{row} 4
+    @multiply_ ld.global.f32 f_,[a_];
+    #use addr a_ plus i_ 4
+    @add_ ld.global.f32 b_,[a_];
+    fma.rn.f32 v_,v_,f_,b_;
+    #use addr a_ outptr i_ 4
+    @!{valid} st.global.f32 [a_],v_;
+}
+#end
+
+// Split a token into scaled fp16 high and residual (times four). The
+// undo array follows the 256 x columns packed pairs.
+split_step:
+{
+    setp.le.u32 take,T,8; @take bra next_op;
+    .reg .u32 t,c,i,j,sh,ex,a;
+    .reg .u64 ptr;
+    .reg .f32 x,v,m,s,undo;
+    .reg .b16 hi,lo;
+    .reg .b32 pair;
+    .reg .pred owner,nonzero;
+    mov.u32 t,bid;
+split_token:
+    setp.ge.u32 take,t,N; @take bra op_end;
+    mov.u32 c,tid;
+    mov.f32 m,0f00000000;
+split_max:
+    setp.ge.u32 take,c,cols; @take bra split_reduce;
+    mad.lo.u32 i,t,ins,c;
+    #use load v inptr i
+    abs.f32 v,v;
+    max.f32 m,m,v;
+    add.u32 c,c,512; bra split_max;
+split_reduce:
+    mov.b32 a,m;
+    redux.sync.max.u32 a,a,0xffffffff;
+    mad.lo.u32 sh,warp,4,shm;
+    setp.eq.u32 owner,lane,0;
+    bar.sync 0;
+    @owner st.shared.u32 [sh],a;
+    bar.sync 0;
+    mov.u32 a,0;
+    setp.lt.u32 owner,lane,16;
+    mad.lo.u32 sh,lane,4,shm;
+    @owner ld.shared.u32 a,[sh];
+    redux.sync.max.u32 a,a,0xffffffff;
+    shr.u32 ex,a,23;
+    setp.ne.u32 nonzero,ex,0;
+    sub.u32 a,268,ex;
+    selp.u32 a,a,127,nonzero;
+    sub.u32 ex,254,a;
+    shl.b32 a,a,23; shl.b32 ex,ex,23;
+    mov.b32 s,a; mov.b32 undo,ex;
+    mad.lo.u32 j,cols,256,t;
+    #use addr ptr outptr j 4
+    setp.eq.u32 owner,tid,0;
+    @owner st.global.f32 [ptr],undo;
+    mov.u32 c,tid;
+split_pairs:
+    setp.ge.u32 take,c,cols; @take bra split_next;
+    mad.lo.u32 i,t,ins,c;
+    #use load v inptr i
+    mul.rn.f32 v,v,s;
+    cvt.rn.f16.f32 hi,v;
+    cvt.f32.f16 x,hi;
+    sub.rn.f32 x,v,x;
+    mul.rn.f32 x,x,0f40800000;
+    cvt.rn.f16.f32 lo,x;
+    mov.b32 pair,{hi,lo};
+    mad.lo.u32 j,t,cols,c;
+    #use addr ptr outptr j 4
+    st.global.u32 [ptr],pair;
+    add.u32 c,c,512;
+    bra split_pairs;
+split_next:
+    add.u32 t,t,blocks; bra split_token;
+}
+
+// Decode with 1, 4 or 8 accumulators. One warp owns a vocabulary or
+// projection row. The non-tensor BF16 prompt path uses groups of eight.
+#macro dense tag_ width_ turns_
+dense!{tag_}:
+{
+    .reg .u32 k,n,job,r,t,c,j,u;
+    .reg .u64 a;
+    .reg .f32 acc<8>,w,x;
+    .reg .pred ok;
+    add.u32 k,N,!{width_}-1;
+    div.u32 k,k,!{width_};
+    mul.lo.u32 n,k,rows;
+    mov.u32 job,gw;
+job!{tag_}:
+    setp.ge.u32 take,job,n; @take bra op_end;
+    rem.u32 r,job,rows;
+    div.u32 t,job,rows;
+    mul.lo.u32 t,t,!{width_};
+    #repeat h $turns_
+    mov.f32 acc!{h},0f00000000;
+    #end
+    mov.u32 c,lane;
+col!{tag_}:
+    #use weight w r c
+    #repeat h $turns_
+    add.u32 u,t,!{h};
+    setp.lt.u32 ok,u,N;
+    mad.lo.u32 j,u,ins,c;
+    #use addr a inptr j 4
+    @ok ld.global.f32 x,[a];
+    @ok fma.rn.f32 acc!{h},x,w,acc!{h};
+    #end
+    add.u32 c,c,32;
+    setp.lt.u32 take,c,cols; @take bra col!{tag_};
+    #repeat h $turns_
+    #use sum acc!{h}
+    add.u32 u,t,!{h};
+    setp.lt.u32 ok,u,N;
+    setp.eq.and.u32 ok,lane,0,ok;
+    mul.rn.f32 acc!{h},acc!{h},factor;
+    #use finish acc!{h} r u ok
+    #end
+    add.u32 job,job,wstride; bra job!{tag_};
+}
+#end
+
+matrix_step:
+{
+    .reg .u32 fmt,turn;
+    setp.eq.u32 take,tag,16; @take bra gather_step;
+    ld.global.u32 fmt,[op+4];
+    ld.global.u8 turn,[op+10];
+    setp.gt.u32 take,T,8;
+    setp.ne.and.u64 take,halves,0,take;
+    @take bra tensor_tiles;
+    setp.ne.u32 take,turn,0; @take bra sparse;
+    setp.eq.u32 take,N,1; @take bra denseOne;
+    setp.le.u32 take,N,4; @take bra denseFour;
+    bra denseEight;
+#use dense One 1 0
+#use dense Four 4 0,1,2,3
+#use dense Eight 8 0,1,2,3,4,5,6,7
+#include sparse.ptx
+#include tiles.ptx
+}

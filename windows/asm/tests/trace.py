@@ -11,8 +11,9 @@ from lab import BUILD, MODEL, ROOT, check, exclusive, judge
 base = ROOT / "build/trace"
 info = json.loads((base / "names.json").read_text())
 ids = np.asarray(info["ids"], dtype="<i4")
+name_exe = "device_trace.exe" if "--ptx" in sys.argv else "trace.exe"
 with exclusive(judge()):
-    data = subprocess.check_output([BUILD / "trace.exe", "--model", MODEL],
+    data = subprocess.check_output([BUILD / name_exe, "--model", MODEL],
                                    input=ids.tobytes(), timeout=50)
 pos = 0
 errors = {}
@@ -26,4 +27,4 @@ for name in info["names"] + ["logits"]:
         print(name, error, got[:2], ref[:2])
     check(np.isfinite(error) and error < 0.01, f"First divergent layer {name}")
 check(pos == len(data), "Trace size mismatch")
-print(f"PASS | {len(errors)} comparisons | max error {max(errors.values()):.6g} | 055 test GPU module")
+print(f"PASS | {len(errors)} comparisons | max error {max(errors.values()):.6g} | {name_exe}")

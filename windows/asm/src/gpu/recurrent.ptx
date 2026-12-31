@@ -1,0 +1,163 @@
+conv_step:
+{
+    .reg .u32 j,t,i,k,a;
+    .reg .u64 ptr;
+    .reg .f32 x,y,z,v,u,s,h0,h1,h2,h3;
+    mov.u32 j,gi;
+    setp.ge.u32 take,j,11264; @take bra op_end;
+    #use addr ptr weights j 16
+    ld.global.v4.f32 {h0,h1,h2,h3},[ptr];
+    add.u32 k,pos,13;
+    and.b32 k,k,15; mad.lo.u32 i,k,11264,j;
+    #use load x states i
+    add.u32 k,k,1; and.b32 k,k,15; mad.lo.u32 i,k,11264,j;
+    #use load y states i
+    add.u32 k,k,1; and.b32 k,k,15; mad.lo.u32 i,k,11264,j;
+    #use load z states i
+    mov.u32 t,0;
+conv_token:
+    mad.lo.u32 i,t,11264,j;
+    #use load v outptr i
+    mul.rn.f32 u,h0,x;
+    fma.rn.f32 u,h1,y,u;
+    fma.rn.f32 u,h2,z,u;
+    fma.rn.f32 u,h3,v,u;
+    #use sigmoid s u
+    mul.rn.f32 u,u,s;
+    #use save outptr i u
+    mov.f32 x,y; mov.f32 y,z; mov.f32 z,v;
+    add.u32 k,k,1; and.b32 k,k,15;
+    mad.lo.u32 a,k,11264,j;
+    #use save states a v
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,N; @take bra conv_token;
+    bra op_end;
+}
+keep_step:
+{
+    setp.gt.u32 take,T,8; @take bra next_op;
+    setp.eq.u32 take,T,1; @take bra next_op;
+    .reg .u32 i,n;
+    .reg .f32 x;
+    mov.u32 i,gi; mul.lo.u32 n,T,11264;
+copy_history:
+    setp.ge.u32 take,i,n; @take bra keep_decay;
+    #use load x inptr i
+    #use save outptr i x
+    add.u32 i,i,stride; bra copy_history;
+keep_decay:
+    add.u64 outptr,outptr,360448;
+    mul.lo.u32 n,T,96;
+    setp.ge.u32 take,gi,n; @take bra keep_gate;
+    #use load x in2 gi
+    #use save outptr gi x
+keep_gate:
+    add.u64 outptr,outptr,3072;
+    mul.lo.u32 n,T,288;
+    setp.ge.u32 take,gi,n; @take bra op_end;
+    #use load x in3 gi
+    #use save outptr gi x
+    bra op_end;
+}
+// Eight lanes share a 64-entry state row. Replay uses only saved inputs
+// at offsets 1 through P_REPLAY, followed by the new tokens in order.
+gdp_step:
+{
+    .reg .u32 group,row,head,part,sbase,j,k,t,m,q,stop,r,save_at,n,a,i,off,key;
+    .reg .u64 conv,decay,gates,ptr;
+    .reg .f32 S<8>,K<8>,d,bias,rate,v,z,sq,dot,inv,gate,step,u;
+    .reg .pred replay,store,writer,query;
+    shr.u32 group,gi,3;
+gdp_row:
+    setp.ge.u32 take,group,3072;
+    @take bra op_end;
+    and.b32 part,tid,7;
+    shl.b32 part,part,3;
+    mad.lo.u32 sbase,group,64,part;
+    shr.u32 head,group,5;
+    div.u32 key,head,12;
+    mad.lo.u32 key,key,64,part;
+    add.u32 key,key,9216;
+    #use load rate fac head
+    #use load bias plus head
+    #use addr ptr states sbase 4
+    ld.global.v4.f32 {S0,S1,S2,S3},[ptr];
+    ld.global.v4.f32 {S4,S5,S6,S7},[ptr+16];
+    ld.global.u32 r,[pass+16];
+    ld.global.u32 save_at,[pass+20];
+    add.u32 stop,r,T;
+    mov.u32 t,0;
+gdp_token:
+    setp.lt.u32 replay,t,r;
+    sub.u32 a,t,r;
+    add.u32 j,t,1;
+    selp.u32 n,j,a,replay;
+    selp.u64 conv,kept,inptr,replay;
+    add.u64 decay,kept,360448;
+    add.u64 gates,decay,3072;
+    selp.u64 decay,decay,in2,replay;
+    selp.u64 gates,gates,in3,replay;
+    mad.lo.u32 j,n,96,head;
+    #use load z decay j
+    add.rn.f32 z,z,bias;
+    #use softplus z z
+    mul.rn.f32 d,z,rate;
+    neg.f32 d,d;
+    #use exp d d
+    #repeat l 0,1,2,3,4,5,6,7
+    mul.rn.f32 S!{l},S!{l},d;
+    #end
+    mad.lo.u32 off,n,11264,key;
+    mad.lo.u32 row,n,11264,group;
+    mad.lo.u32 k,n,288,head;
+    mov.u32 m,0;
+gdp_update:
+    #use addr ptr conv off 4
+    ld.global.v4.f32 {K0,K1,K2,K3},[ptr];
+    ld.global.v4.f32 {K4,K5,K6,K7},[ptr+16];
+    mov.f32 sq,0f00000000; mov.f32 dot,0f00000000;
+    #repeat l 0,1,2,3,4,5,6,7
+    fma.rn.f32 sq,K!{l},K!{l},sq;
+    fma.rn.f32 dot,K!{l},S!{l},dot;
+    #end
+    #repeat mask 4,2,1
+    shfl.sync.bfly.b32 u,sq,!{mask},31,0xffffffff;
+    add.rn.f32 sq,sq,u;
+    shfl.sync.bfly.b32 u,dot,!{mask},31,0xffffffff;
+    add.rn.f32 dot,dot,u;
+    #end
+    add.rn.f32 sq,sq,0f358637bd;
+    rsqrt.approx.f32 inv,sq;
+    mul.rn.f32 dot,dot,inv;
+    setp.eq.u32 query,m,3; @query bra gdp_answer;
+    #use load v conv row
+    #use load gate gates k
+    #use sigmoid gate gate
+    sub.rn.f32 step,v,dot;
+    mul.rn.f32 step,step,inv;
+    mul.rn.f32 step,step,gate;
+    #repeat l 0,1,2,3,4,5,6,7
+    fma.rn.f32 S!{l},step,K!{l},S!{l};
+    #end
+    add.u32 off,off,512;
+    add.u32 row,row,3072;
+    add.u32 k,k,96;
+    add.u32 m,m,1;
+    bra gdp_update;
+gdp_answer:
+    mad.lo.u32 i,a,3072,group;
+    mul.rn.f32 dot,dot,0f3e000000;
+    setp.eq.and.u32 writer,part,0,!replay;
+    #use addr ptr outptr i 4
+    @writer st.global.f32 [ptr],dot;
+    add.u32 i,a,1;
+    setp.eq.and.u32 store,i,save_at,!replay;
+    #use addr ptr states sbase 4
+    @store st.global.v4.f32 [ptr],{S0,S1,S2,S3};
+    @store st.global.v4.f32 [ptr+16],{S4,S5,S6,S7};
+    add.u32 t,t,1;
+    setp.lt.u32 take,t,stop; @take bra gdp_token;
+    shr.u32 i,stride,3;
+    add.u32 group,group,i;
+    bra gdp_row;
+}

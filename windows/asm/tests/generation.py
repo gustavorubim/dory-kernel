@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evaluation"))
-from lab import BUILD, CONTROL, MODEL, ROOT, check, exclusive, judge
+from lab import BUILD, CONTROL, MODEL, ROOT, check, exclusive, judge, stage
 
 items = json.loads((ROOT / "build/fresh.json").read_text())
 stream = sum(items, []) * 8
@@ -23,9 +23,25 @@ with exclusive(j):
         expected = [ctl.generate(p, n)[0] for p, n in cases]
     finally:
         ctl.close()
-    raw = b"".join(struct.pack(f"<{2+len(p)}I", len(p), n, *p) for p, n in cases)
-    result = subprocess.check_output([BUILD / "generation.exe", "--model", MODEL],
-                                     input=raw, timeout=100)
+    if "--diagnostic" in sys.argv:
+        name = "MASM + 055 diagnostic GPU"
+        raw = b"".join(struct.pack(f"<{2+len(p)}I", len(p), n, *p) for p, n in cases)
+        result = subprocess.check_output([BUILD / "generation.exe", "--model", MODEL],
+                                         input=raw, timeout=100)
+    else:
+        name = "MASM + authored PTX"
+        result = bytearray()
+        with stage() as tree:
+            engine = j.Engine(tree)
+            try:
+                for (p, n), want in zip(cases, expected):
+                    tokens = engine.generate(p, n)[0]
+                    check(len(tokens) == n, "Wrong token count")
+                    result.extend(struct.pack(f"<{n}I", *tokens))
+                    agreed = sum(x == y for x, y in zip(tokens, want))
+                    print(f"{len(p)} + {n} | {agreed}/{n} agree", flush=True)
+            finally:
+                engine.close()
     pos = 0
     for (p, n), want in zip(cases, expected):
         got = struct.unpack_from(f"<{n}I", result, pos)
@@ -34,4 +50,4 @@ with exclusive(j):
             i = next(k for k in range(n) if got[k] != want[k])
             raise AssertionError(f"{len(p)} + {n} at {i}, got {got[i]}, wanted {want[i]}")
     check(pos == len(result), "Output length")
-    print(f"PASS | {len(cases)} requests | {pos//4} greedy tokens | MASM + 055 diagnostic GPU")
+    print(f"PASS | {len(cases)} requests | {pos//4} greedy tokens | {name}")

@@ -15,6 +15,7 @@ include seven.asm
 ifdef HOST_DIAGNOSTIC
     include oracle.asm
 else
+    include profile.asm
     include device.asm
 endif
 include draft.asm
@@ -33,6 +34,7 @@ begin_fn start
         call load_oracle
     else
         call load_device
+        call init_profile
     endif
     call buffers
     call load_seven
@@ -71,6 +73,9 @@ do_logits:
 do_trace:
     call write_trace
 request_done:
+    ifndef HOST_DIAGNOSTIC
+        call print_profile
+    endif
     lea rcx,done_msg
     call send_message
     jmp request_loop

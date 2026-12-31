@@ -7,7 +7,9 @@ import hashlib
 import importlib.util
 import json
 import os
+import shutil
 import statistics
+import tempfile
 import subprocess
 import sys
 from pathlib import Path
@@ -77,6 +79,26 @@ def exclusive(j):
         yield
     finally:
         k.CloseHandle(handle)
+
+
+ENGINE_FILES = ("dory.exe", "pipeline.cubin", "prepare.cubin")
+
+
+@contextlib.contextmanager
+def stage():
+    """Adapt the directory layout only. Keep the trusted Engine class untouched."""
+    with tempfile.TemporaryDirectory(prefix="stage-", dir=BUILD) as folder:
+        tree = Path(folder)
+        dest = tree / "windows/build"
+        dest.mkdir(parents=True)
+        for name in ENGINE_FILES:
+            shutil.copyfile(BUILD / name, dest / name)
+            check(digest(BUILD / name) == digest(dest / name), name)
+        (tree / "src").mkdir()
+        weights = tree / "src/guesser.bin"
+        shutil.copyfile(HERE.parent / "src/guesser.bin", weights)
+        check(digest(weights) == SEVEN, "Incorrect staged weights")
+        yield tree
 
 
 def quality(j, tree):
