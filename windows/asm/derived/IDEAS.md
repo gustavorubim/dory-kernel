@@ -27,3 +27,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D009](experiments/D009-wide-scales.md) reject · 0.308%, 4/5. Prefill rose 0.39% and 0.43% in the two orders, a fraction of the predicted 1.8%. The score crossed below parity on reversal, so there is insufficient evidence for a promotion. Test the arithmetic inside every packed weight next.
 
 - [D010](experiments/D010-paired-unpack.md) merge · 0.356%, 5/5. The compact unpacking gives a repeatable prefill gain of 2.38% and 2.30% across the two orders. Its decode kernel was unchanged. The two score gains differ because decode moved with session conditions. Both batches won five of five. Use a same-session comparison against 055 for the cumulative result.
+
+- [D011](experiments/D011-dual-layout.md) reject · -2.933%, 0/5. The second layout preserved exact outputs but added 172 MB and failed to improve throughput. The row kernel also has to traverse a wider input on these matrices. Keeping both layouts for more layers would multiply the memory cost without evidence of a saving. Keep the original column storage.
