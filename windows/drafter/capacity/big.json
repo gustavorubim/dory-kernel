@@ -1,25 +1,42 @@
 [
  {
-  "name": "more_data",
-  "about": "today's shape, only more text: 7,800 new questions of real people",
-  "from": "all_data",
+  "name": "more_text",
+  "about": "Today's shape from soup_top, all text, --tv .8, --drop_in 0",
+  "from": "soup_top_start",
   "sets": "old,big0,big1,real0,real1,real2,real3",
   "options": {
    "layers": 2,
-   "steps": 12000,
-   "rate": 0.0005
+   "steps": 10000,
+   "rate": 0.0005,
+   "tv": 0.8,
+   "drop_in": 0
   }
  },
  {
-  "name": "deep4_gqa",
-  "about": "twice as deep, paid for with GQA: 4 layers, 2 keys",
-  "from": "all_data",
-  "kvh": 2,
+  "name": "deep4",
+  "about": "The same with four layers. The new ones start as doing nothing",
+  "from": "soup_top_start",
   "sets": "old,big0,big1,real0,real1,real2,real3",
   "options": {
    "layers": 4,
-   "steps": 12000,
-   "rate": 0.0005
+   "steps": 10000,
+   "rate": 0.0005,
+   "tv": 0.8,
+   "drop_in": 0
+  }
+ },
+ {
+  "name": "more_text_b",
+  "about": "more_text with seed 2, for a soup",
+  "from": "soup_top_start",
+  "sets": "old,big0,big1,real0,real1,real2,real3",
+  "options": {
+   "layers": 2,
+   "steps": 10000,
+   "rate": 0.0005,
+   "tv": 0.8,
+   "drop_in": 0,
+   "seed": 2
   }
  }
 ]

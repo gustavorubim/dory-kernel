@@ -6,13 +6,16 @@ The trainer stays in C++/CUDA. A drafter counts as better only if **both** engin
 
 ## Predictions, written before the long runs
 
+The plan changed at 16:09, before any of these runs started: averaging finished drafters gave a better start (see below), so the long runs begin there, with the two settings that helped on both seeds in the [coupled climb](../coupled/README.md): 80% of the loss is total variation, and no input is dropped.
+
 | Run | Change | Prediction |
 |---|---|---|
-| `more_data` | Today's shape, 12,000 steps at seven guesses from the finished three-guess network, with 7,803 new questions by real people (42% more text) | +3 to +4% tokens per second over today's drafter, most of it on real people's questions. The same steps on the old text gave +1.7% |
-| `size_1x` | 31 million numbers, 6,000 steps from nothing on all text | 2.17 words per pass, 0.5% more than on the old text |
+| `more_text` | Today's shape, 10,000 steps at seven guesses from `soup_top`, on 7,803 new questions by real people as well (42% more text) | +3 to +4% tokens per second over today's drafter, most of it on real people's questions. `soup_top` alone gives +2.0% |
+| `deep4` | The same with four layers. The two new ones start as doing nothing | +1.5% words over `more_text`, but the layers cost 0.15 ms, which is 1.5% of a pass: no gain in speed |
+| `size_1x` | 31 million numbers, 4,000 steps from nothing on all text | The base of the ladder |
 | `size_2x` | 72 million: 1,024 wide, 2 layers | +1.5% words. It needs +5.3% to pay for itself |
+| `size_3x` | 97 million: 1,024 wide, 4 layers | +2.5% words. It needs +10.8% |
 | `size_5x` | 154 million: 1,536 wide, 3 layers | +3% words. It needs +18.4% |
-| `deep4_gqa` | Four layers, paid for with GQA, otherwise like `more_data` | +1.5% words over `more_data`, of which 0.6% pay for the layers |
 
 ## Which attention?
 
@@ -37,3 +40,18 @@ The seven-guess recordings of today's drafter say how each rule would have done 
 - **Knowing in advance how many guesses are right** would give +12.3%. That is the most any better rule could bring.
 - **A learned estimate** ([SpecDec++](https://arxiv.org/abs/2405.19715) does it with a small network, `surer.py` with a logistic model that also sees the earlier guesses and the last passes) is a little better than today's table for the first five guesses and a little worse for the last two. The engine would still get 0.4 to 1.0% slower with it.
 - **Kernels for 5, 6 and 7 tokens** would give +0.4 to +0.8%, because a pass over eight tokens is only used 18% of the time.
+
+## Averaging finished drafters
+
+Networks that were tuned from the same start usually lie in one valley, and the middle of a valley is lower than its sides. [Model soups](https://arxiv.org/abs/2203.05482) (Wortsman and others, 2022) average their weights. The coupled climb left about 40 such networks: the same start, but other seeds, losses or lengths. An average costs no training, and the engine does the same work. Estimated tokens per second on 458 test texts, with the engine's measured times:
+
+| Drafter | Tokens per second | Gain | Words per pass |
+|---|---:|---:|---:|
+| Deployed: `seven_all` | 260.0 | | 2.605 |
+| Best single network, `third_epoch` seed 2 | 264.6 | +1.76% | 2.662 |
+| **Average of 6**: `third_epoch`, `tv80` and `clean_input`, two seeds each | **265.3** | **+2.03%** | **2.670** |
+| Average of the four longest trainings | 264.3 | +1.65% | 2.659 |
+| Average of 4, 8, 9 and 14 networks | 265.0, 264.6, 265.0, 264.4 | +1.7 to +1.9% | 2.659 to 2.668 |
+| 15% and 35% beyond the average of 6, away from the start ([ExPO](https://arxiv.org/abs/2404.16792)) | 265.2, 265.1 | +2.0% | 2.668, 2.667 |
+
+The average of 6 gains 0.5% over the mean of its six parts (+1.50%), and the average of the four longest 0.3% over theirs (+1.37%). Which parts matters little, and going further than the average brings nothing. I chose the mix on the same texts that score it, so expect a little less than +2.03% elsewhere. On 48 other questions both engines wrote the same texts as before with 1.4% (invented) and 2.0% (real people) more words per pass.

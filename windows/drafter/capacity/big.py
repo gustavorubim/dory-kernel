@@ -5,7 +5,7 @@ import sys, json, subprocess, pathlib, time, numpy as np, pipeline as P
 A=P.A; OLD=P.B/"train/arena/runs"; D,IN=512,9216
 def start(e):
     """Seven places instead of three, and more layers."""
-    b=np.fromfile(OLD/f"{e['from']}.net",dtype=np.float32); words,padded=map(int,b[:4].view(np.int32)[1:3]); H=4*D; L=e.get("from_layers",2); out=A/f"runs/{e['name']}_start.net"
+    b=np.fromfile(next(d/f"{e['from']}.net" for d in (OLD,A/"runs",P.B/"trainer-v2/arena/runs") if (d/f"{e['from']}.net").exists()),dtype=np.float32); words,padded=map(int,b[:4].view(np.int32)[1:3]); H=4*D; L=e.get("from_layers",2); out=A/f"runs/{e['name']}_start.net"
     layer=2*H*D+4*D*D; at=4+words+D*IN+2*padded*D+D*D+layer; body=b[at:]; places=(len(body)-(L-1)*layer)//D; assert len(body)==places*D+(L-1)*layer and places in(3,7) and abs(body[:places*D]).max()<9
     where=body[:places*D] if places==7 else np.r_[body[:3*D],np.tile(body[2*D:3*D],4)]; parts=[b[:at],where,body[places*D:]]; rng=np.random.default_rng(1); r=lambda *s: rng.normal(0,D**-.5,s).astype("f4").ravel()
     for _ in range(L,e["options"]["layers"]): parts+=[r(H,D),np.zeros(D*H,"f4"),r(D,D),r(D,D),r(D,D),np.zeros(D*D,"f4")]        # C D Q K X O
