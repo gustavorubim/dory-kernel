@@ -1,4 +1,16 @@
-# Optional Windows assembly engine
+# Optional Windows assembly engines
+
+## D010 for performance
+
+[Windows 055 with edited GPU assembly](derived/README.md) · [Direct benchmark](derived/experiments/review-D010.md) · [Chart](derived/experiments/chart.html)
+
+The optional D010 engine uses the 055 x64 C++ host, CUDA runtime, original seven_all weights and edited PTX. The standard Windows build still produces 055. From the repository root, using Python with NumPy and the pinned local Windows toolchain, run
+
+    python -B windows\asm\derived\export.py
+
+The command rebuilds and verifies the accepted host code, native GPU module and PTX. It prints the path to the runnable executable and places the matching guesser.bin in its expected sibling directory. Use the usual 055 token protocol and model path. The benchmark and further experiments stay in the separate win-asm worktrees.
+
+## Handwritten implementation for study
 
 [Assembly chart](experiments/chart.html) · [A000 benchmark](experiments/A000.md) · [Parity](experiments/PARITY.md) · [Design and gates](SPEC.md) · [Rules](RULES.md)
 

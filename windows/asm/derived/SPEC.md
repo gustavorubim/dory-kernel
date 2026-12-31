@@ -2,6 +2,8 @@
 
 On 31 December 2026 the owner changed the performance objective to extracting additional speed from Windows 055 itself. This line supersedes the standalone assembly score as the optimization target. Keep A000 and the A001 result intact. The handwritten implementation remains independently runnable.
 
+On 31 December the owner authorized adding the exact D010 merge-verdict commit to local main as an optional build alongside 055. The integration includes the D010 review and export instructions. This was a single exception to the branch isolation rule below. Future experiments continue in dedicated worktrees.
+
 ## Baseline D000
 
 Use the real local executable built at 1022f21, its embedded PTX and its deployed seven_all weights. Extract the GPU module and native machine code. Split PTX by function for editing and reassemble with NVIDIA ptxas for sm_89. Verify that rejoining the files reproduces the native module byte for byte before any performance changes. Check the linked result, not only an intermediate file.

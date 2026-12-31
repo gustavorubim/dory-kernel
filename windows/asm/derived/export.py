@@ -1,7 +1,7 @@
 """Provide a directly runnable local copy of the latest accepted assembly engine."""
 import json
 import shutil
-from evaluate import BUILD, CONTROL, HERE, SEVEN, build_info, check, digest, git, records
+from evaluate import BUILD, HERE, SEVEN, build_info, check, digest, git, records
 
 record = next(r for r in reversed(records()) if r["verdict"] in ("merge", "baseline"))
 check(not git(HERE, "diff", "--name-only", record["revision"], "HEAD", "--", "src", "build.cmd"),
@@ -15,7 +15,9 @@ exe, weights = root / "build/dory.exe", root / "src/guesser.bin"
 exe.parent.mkdir(parents=True, exist_ok=True)
 weights.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(BUILD / "dory.exe", exe)
-shutil.copyfile(CONTROL / "windows/src/guesser.bin", weights)
+local_seven = HERE.parents[1] / "src/guesser.bin"
+check(digest(local_seven) == SEVEN, "Expected deployed seven_all next to this checkout")
+shutil.copyfile(local_seven, weights)
 check(digest(exe) == meta["exe"] and digest(weights) == SEVEN, "Export failed")
 (root / "identity.json").write_text(json.dumps(dict(revision=record["revision"], build=meta,
                                                     weights=SEVEN), indent=2))
