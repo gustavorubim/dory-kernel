@@ -38,5 +38,19 @@
    "drop_in": 0,
    "seed": 2
   }
+ },
+ {
+  "name": "again",
+  "about": "more_text trained once more from its own weights (warm restart, arXiv 1608.03983), with 2,806 more questions",
+  "from": "more_text",
+  "sets": "old,big0,big1,real0,real1,real2,real3,real4",
+  "options": {
+   "layers": 2,
+   "steps": 10000,
+   "rate": 0.0005,
+   "tv": 0.8,
+   "drop_in": 0,
+   "seed": 2
+  }
  }
 ]

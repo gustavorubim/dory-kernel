@@ -67,3 +67,31 @@ The average of 6 gains 0.5% over the mean of its six parts (+1.50%), and the ave
 | **`more_text`** | **269.5 (+3.7%)** | 284.5 | 280.2 | 243.8 |
 
 I had predicted +3 to +4%, and most of it on real people's questions. The first part is right. The second is not: the gain is 3.5, 3.8 and 3.6%, the same for all three kinds. More text by real people also helped where the questions are invented.
+
+![Training curves and estimated speed of the long runs](plots/more_text.png)
+
+**In the engines.** All 48 texts are the same in every version. 128 words each, median of three rounds:
+
+| Tokens per second | Invented questions | Real people's questions |
+|---|---:|---:|
+| C++ 057, `seven_all` | 245.2 | 255.0 |
+| **C++ with 059's kernels, `more_text`** | **257.6 (+5.1%)** | **268.0 (+5.1%)** |
+| Assembly D029, `seven_all` | 249.3 | 259.5 |
+| **Assembly D029, `more_text`** | **258.2 (+3.6%)** | **268.5 (+3.5%)** |
+
+So it passes the owner's rule: both engines are faster with it. The Windows judge saw nothing of that, because its four questions take exactly 123 passes with both drafters ([060](../../experiments/060-more-text.md)). It reached `main` with [061](../../experiments/061-last-round.md).
+
+## More layers
+
+`deep4` had the same start, the same texts and as many steps, with four layers instead of two.
+
+| | Words per pass | Tokens per second, estimated |
+|---|---:|---:|
+| `more_text`, 2 layers | 2.719 | **269.5 (+3.7%)** |
+| `deep4`, 4 layers | 2.730 (+0.4%) | 266.6 (+2.6%) |
+
+I had predicted +1.5% words. Twice the depth gave 0.4%, and the layers cost 1.3% of the engine's speed. A network that starts from a finished smaller one may also need more than 10,000 steps to use its new layers.
+
+## The rule for guessing further
+
+With a better drafter the engine might want to guess further more often. It doesn't: any limit from 0.45 to 0.55 gives 269.5 or 269.6 tokens per second (`limit.py`), and today's prices for wider passes are at their best (`prices.py`).
