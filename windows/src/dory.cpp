@@ -154,6 +154,7 @@ struct Weights {
     // The same, but stored by column.
     Mat turned(const std::string &name) const {
         Mat m = shape(name);
+        if (m.rows != WIDTH || m.cols != FFN) fail(name + " has an unexpected shape");
         void *w = lend(name + ".weight"), *s = lend(name + ".weight_scale");
         char *w_out = gpu.take(get(name + ".weight").size), *s_out = gpu.take(get(name + ".weight_scale").size);
         turn(m.format, m.rows, m.cols, w, s, w_out, s_out);
