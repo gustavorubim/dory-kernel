@@ -107,14 +107,21 @@ def describe(name, rows, idea):
     check(not git(folder, "status", "--porcelain"), "Dirty candidate")
     rev = git(folder, "rev-parse", "HEAD")
     check(git(folder, "merge-base", base, rev) == base, "Stale parent")
-    first = git(folder, "rev-list", "--reverse", base+".."+rev).splitlines()[0]
+    attempts = [r for r in rows if r["id"] == m[1]]
     note = f"windows/asm/derived/experiments/{name}.md"
-    check(git(folder, "diff", "--name-only", base, first) == note, "Predict first")
+    # The records branch advances between attempts. Inspect the prediction's
+    # own parent, then check the complete candidate against today's best.
+    since = attempts[-1]["revision"] if attempts else base
+    if attempts:
+        check(git(folder, "merge-base", since, rev) == since, "Lost earlier attempt")
+    edits = git(folder, "rev-list", "--reverse", "--no-merges", rev, "^"+base, "^"+since)
+    check(len(edits.splitlines()) >= 2, "Separate prediction and implementation required")
+    first = edits.splitlines()[0]
+    check(git(folder, "diff", "--name-only", first+"^", first) == note, "Predict first")
     changed = git(folder, "diff", "--no-renames", "--name-only", base, rev).splitlines()
     check(note in changed and len(changed) > 1, "Missing note or implementation")
     for path in changed:
         check(path == note or path.startswith("windows/asm/derived/src/"), "Out of scope "+path)
-    attempts = [r for r in rows if r["id"] == m[1]]
     check(len(attempts) < 3 and all(r["name"] == name and r["verdict"] != "merge"
           and r["revision"] != rev for r in attempts) and m[1] >= max(r["id"] for r in rows),
           "Reused number, closed experiment or repeated attempt")
