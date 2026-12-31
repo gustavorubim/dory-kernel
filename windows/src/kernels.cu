@@ -765,10 +765,7 @@ template <int NT, int WARPS, int ROWS = (NT == 8 ? 2 : ::ROWS)> FN void head(con
     const Rough &rough = *(const Rough *)op.w;
     // The sum of x and of x * x in each block of 32 columns.
     float *sums = shared, *squares = shared + BLOCKS * NT, v[EACH], length[NT];
-    UNROLL for (int j = 0; j < EACH; j++) {
-        const int n = warp() + j * WARPS;
-        v[j] = op.in[n / BLOCKS * WIDTH + n % BLOCKS * 32 + lane()];
-    }
+    UNROLL for (int j = 0; j < EACH; j++) v[j] = op.in[(warp() + j * WARPS) * 32 + lane()];
     UNROLL for (int j = 0; j < EACH; j++) {
         const float sum = sum_lanes(v[j]), square = sum_lanes(v[j] * v[j]);
         if (lane() == 0) { sums[warp() + j * WARPS] = sum; squares[warp() + j * WARPS] = square; }
@@ -791,7 +788,7 @@ template <int NT, int WARPS, int ROWS = (NT == 8 ? 2 : ::ROWS)> FN void head(con
             uint4 high[ROWS];
             uint32_t low[ROWS], step[ROWS];
             UNROLL for (int r = 0; r < ROWS; r++) {
-                const size_t at = size_t(i * ROWS + r) * BLOCKS + b;
+                const int at = (i * ROWS + r) * BLOCKS + b;
                 high[r] = rough.high[at]; low[r] = rough.low[at]; step[r] = rough.steps[at];
             }
             float sum[ROWS][NT];
@@ -819,7 +816,7 @@ template <int NT, int WARPS, int ROWS = (NT == 8 ? 2 : ::ROWS)> FN void head(con
         if (speaks && my_token < min(tokens, int(NT))) {
             const int row = i * ROWS + my_row;
             far *= rough.lost[row];
-            ((float *)op.out)[size_t(my_token) * VOCAB + row] = o + far + SLACK;
+            ((float *)op.out)[my_token * VOCAB + row] = o + far + SLACK;
             mine = better(mine, {o, row});
         }
     });
@@ -847,13 +844,13 @@ FN void rivals(const Op &op, int tokens, int *count) {
         Best top = {-1e30f, 0};
         for (int c = lane(); c < gridDim.x; c += 32) top = better(top, best[t * gridDim.x + c]);
         for (int k = 16; k; k /= 2) top = better(top, {__shfl_xor_sync(~0u, top.score, k), __shfl_xor_sync(~0u, top.token, k)});
-        const float bar = top.score - (op.in[size_t(t) * VOCAB + top.token] - top.score) / 8;
+        const float bar = top.score - (op.in[t * VOCAB + top.token] - top.score) / 8;
         if (threadIdx.x == 0) *count = 0;
         __syncthreads();
         Rivals *out = (Rivals *)op.out + t * gridDim.x + blockIdx.x;
         share(VOCAB / 32 / AHEAD, [&](int i) {
             float most[AHEAD];
-            UNROLL for (int j = 0; j < AHEAD; j++) most[j] = op.in[size_t(t) * VOCAB + (i * AHEAD + j) * 32 + lane()];
+            UNROLL for (int j = 0; j < AHEAD; j++) most[j] = op.in[t * VOCAB + (i * AHEAD + j) * 32 + lane()];
             UNROLL for (int j = 0; j < AHEAD; j++)
                 if (most[j] >= bar) {
                     const int n = atomicAdd(count, 1);
