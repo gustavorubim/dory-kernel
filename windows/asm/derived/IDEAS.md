@@ -13,3 +13,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D002](experiments/D002-stream-weights.md) reject · 2.748%, 5/5. Bypassing allocation on dense weights consistently helped, with 15/15 paired wins across the three variants. Scales added no clear benefit over attempt 2. All three are below 3.158%. Keep the rejected branches for the owner and investigate integer address costs separately.
 
 - [D003](experiments/D003-confirm-streaming.md) merge · 2.773%, 5/5. The fixed streaming policy won all five fresh pairs. Including its original comparison, this exact code won 10 of 10 at gains of 2.80% and 2.77%. Keeping the activation working set reusable is a better direction than generic address conversion alone.
+
+- [D004](experiments/D004-scale-index.md) merge · 0.290%, 4/5. A simpler scale address survived, but the speed effect did not repeat. The reverse-order median was +0.032% with 3/5 wins. This is a simplification only.
