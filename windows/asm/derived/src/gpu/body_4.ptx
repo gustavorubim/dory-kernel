@@ -22,6 +22,7 @@
 	// Dory MXFP8 down exponents 113..118 become normal FP16 powers of two, without borrow.
 	.reg .b32 %rebased;
 	// Dense decode widths are 256 or 3072. Only NVFP4 has partial input warps.
+	.reg .b32 %saved<4>;
 	.reg .pred %adapter<3>;
 	.reg .b32 %full_row;
 	.reg .pred 	%p<767>;
@@ -3362,7 +3363,7 @@ $L__BB10_61:
 	@%p35 bra 	$L__BB10_515;
 
 	ld.global.u64 	%rd5, [%rd4+93];
-	mul.lo.s32 	%r52, %r47, 352;
+	mul.lo.s32 	%r52, %r47, 88;
 	setp.ge.s32 	%p46, %r6, %r52;
 	@%p46 bra 	$L__BB10_67;
 
@@ -3372,11 +3373,11 @@ $L__BB10_66:
 	shl.b32 	%r675, %r3400, 5;
 	or.b32  	%r676, %r675, %r4;
 	ld.global.u64 	%rd93, [%rd4+45];
-	mul.wide.s32 	%rd94, %r676, 4;
+	mul.wide.s32 	%rd94, %r676, 16;
 	add.s64 	%rd95, %rd93, %rd94;
-	ld.f32 	%f1116, [%rd95];
+	ld.v4.b32 {%saved0, %saved1, %saved2, %saved3}, [%rd95];
 	add.s64 	%rd96, %rd5, %rd94;
-	st.f32 	[%rd96], %f1116;
+	st.v4.b32 [%rd96], {%saved0, %saved1, %saved2, %saved3};
 	add.s32 	%r3400, %r3400, %r9;
 	setp.lt.s32 	%p47, %r3400, %r52;
 	@%p47 bra 	$L__BB10_66;
