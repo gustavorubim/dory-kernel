@@ -42,14 +42,15 @@ All 48 texts are the same in all three.
 
 ## Why
 
-The prediction was +1.8%: decode ×1.012 and prefill ×1.024, against ×1.014 and ×1.027 measured. Thousand cycles for 37 passes over four tokens, by kind of work:
+The prediction was +1.8%: decode ×1.012 and prefill ×1.024, against ×1.014 and ×1.027 measured. Thousand cycles in a pass over four tokens, by kind of work (mean of four texts):
 
 | | 057 | 059 |
 |---|---:|---:|
-| Normalising | 2,142 | 1,710 |
-| Skipping zeros, NVFP4 | 6,863 | 6,610 |
-| Large NVFP4 matrices, 12288 × 3072 | 12,124 | 11,998 |
-| Grouped matrices | 29,747 | 29,629 |
+| Whole pass | 24,554 | 24,286 |
+| Normalising | 536 | 428 |
+| Skipping zeros, NVFP4 | 1,716 | 1,653 |
+| Large NVFP4 matrices, 12288 × 3072 | 3,031 | 3,000 |
+| Grouped matrices | 7,437 | 7,407 |
 
 The largest saving is the one line that lets idle cores leave the normalisation before they read anything. Next comes skipping zeros, where every weight needs its own scale, so there was the most to unpack. The big matrices hardly change. They wait for memory, and faster arithmetic doesn't shorten that wait.
 
