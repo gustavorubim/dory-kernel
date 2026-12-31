@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 F15. [032](experiments/032-copy-confidence.md) gained 1.84% on varied prompts and 4.96% on already repeated passages, but lost 3.21% and 5/5 official pairs. Keep the short-match option. Test transitions into a copy separately from long runs.
+
 - ⬜ F15. Check copy accuracy against suffix length in 031’s traces. Avoid paying for long verification on weak matches. Keep the current drafter and pass prices as the control.
 
 - 🔴 C9. [030](experiments/030-chunk-size.md) compared ten sizes. 320 gained +0.62% score in a noisy session with +19 MB. 448 was fastest on independent prompts. Keep 256.
