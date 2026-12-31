@@ -19,6 +19,7 @@ from lab import CONTROL, MODEL, REV, ROOT, SEVEN, check, digest, exclusive, git,
 from baseline import paired, session_check, timestamp
 from checks import engine, headroom, identity
 from climb import exact
+from inputs import qualify
 
 NOTES = HERE / "experiments"
 RECORD = NOTES / "ledger.jsonl"
@@ -165,6 +166,7 @@ def decide(j, r, best, trial):
 
 def run(name, idea, confirm=""):
     j = session_check()
+    qualify(ROOT, MODEL)
     rows = records()
     folder, r = describe(name, rows, idea)
     initial = name == "D000"

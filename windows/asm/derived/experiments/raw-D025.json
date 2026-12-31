@@ -1,0 +1,29 @@
+{
+  "id": "D025",
+  "revision": "2983313c070c9d265cf96c343886de345a27f549",
+  "control": "6933ff74ec6ddb4d52a578cdab30001df95e28094f2d54288873b945344a5550",
+  "cubin": "4831d4338b528d7b0cfd07fed617738a0d101302ec40bff0d53e500c71c533e4",
+  "development": "3b0e6d736e31802f757fe4180a274f4e52524210e9716332c34741fd90aff450",
+  "start": "2026-12-31T13:30:12-05:00",
+  "comparisons": {
+    "grid": {
+      "requests": 26,
+      "positions": 128,
+      "values": 16777216,
+      "different_bits": 0,
+      "different_values": 0,
+      "top1_mismatch": 0,
+      "max_abs": 0.0
+    },
+    "wide": {
+      "requests": 32,
+      "positions": 208,
+      "values": 27262976,
+      "different_bits": 0,
+      "different_values": 0,
+      "top1_mismatch": 0,
+      "max_abs": 0.0
+    }
+  },
+  "end": "2026-12-31T13:31:07-05:00"
+}

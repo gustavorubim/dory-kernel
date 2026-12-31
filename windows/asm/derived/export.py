@@ -1,12 +1,14 @@
 """Provide a directly runnable local copy of the latest accepted assembly engine."""
 import json
 import shutil
-from evaluate import BUILD, HERE, SEVEN, build_info, check, digest, git, records
+from evaluate import BUILD, HERE, MODEL, SEVEN, build_info, check, digest, git, records
+from test_formats import check_model
 
 record = next(r for r in reversed(records()) if r["verdict"] in ("merge", "baseline"))
 check(not git(HERE, "diff", "--name-only", record["revision"], "HEAD", "--", "src", "build.cmd"),
       "Current assembly source is not the accepted revision")
 check(not git(HERE, "status", "--porcelain", "--", "src", "build.cmd"), "Uncommitted inputs")
+check_model(MODEL)
 meta = build_info(HERE, True)
 for k in ("text", "cubin", "assembly"):
     check(meta[k] == record["build"][k], "Accepted build mismatch: "+k)

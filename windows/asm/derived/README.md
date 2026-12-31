@@ -30,3 +30,15 @@ Run `profile.py 256` for a development-only profile. Commit a prediction and the
 In the 055-best worktree run `python -B export.py` with the same cached interpreter. This rebuilds the accepted revision, checks the x64, cubin and PTX identities against the assembly ledger, and prints the executable under build/accepted/DNNN/build. The neighboring src directory holds a checked copy of the deployed seven_all file. Use the original arguments `--model <absolute-model-directory> --loops 2 --ctx 4096` and the same token JSON protocol as 055. The judge uses separate temporary copies.
 
 Starting at D003 the owner authorized a 1% single-batch criterion and reversed-order confirmation for smaller consistent gains above measured noise. See [the full rule](SPEC.md).
+
+## Supported model after D013
+
+The FP8 conversions are qualified on the exact two local Dory2.0-4B-NVFP4 shards and configuration. Export checks their SHA-256 hashes before building. Run `python -B test_formats.py` to reproduce the product checks. All 752,746,496 layer FP8 weights are finite, with nonzero scale bytes 97 through 119. In the two sparse FP8 down matrices the range is 113 through 118. D018 relies on that narrower range for its packed conversion. The sparse FP4 down scales are in 62 through 126. Use the verified model with this executable. Substituting a different model at runtime bypasses the export check.
+
+## Checked local launch and repeatable qualification
+
+Use `python -B launch.py` after export, with optional `--chat 1`. The launcher checks both shards, config, seven_all, the exported executable and the accepted ledger entry before starting the unchanged host. Only the exact model at K=2 and context 4096 is qualified. These checks happen outside timed measurements. The bare executable still accepts arbitrary paths, so use the launcher.
+
+Run `python -B inputs.py` in this worktree to verify the development data. The original 24 token lists from D000 are checked in under fixtures. The assembly evaluator restores the ignored build/fresh.json if absent and refuses a different existing file. This does not replace the local model, 055 worktree, golden scores, or calibrated 055 executable required by the lab.
+
+For a newly exported winner, `python -B verify_raw.py` compares all 131,072 vocabulary scores at 336 positions against 055. The 26 lengths from the local Windows 047 study cover the original 128 positions. Another 32 requests exercise every five- through eight-row tail at two offsets and four chunk boundaries, including a 3,840-token prefix. Results go to a new raw-DNNN.json. Starting at the D030 review the same check runs before measuring. A bit mismatch stops the review. D025 had zero mismatches across [44,040,192 comparisons](experiments/raw-D025.json). These are development inputs only.

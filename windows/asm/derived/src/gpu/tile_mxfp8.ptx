@@ -3,8 +3,7 @@
 	.param .b32 _Z5tilesI9Mxfp8TileEvRK2Opi_param_1
 )
 {
-	// Move weights 16 bits apart, then place both signs and magnitudes in parallel.
-	.reg .b32 	%first, %pair, %mag, %signs;
+	// Fold 2^-8 into each shared scale. Even 2^-22 is an exact half.
 	.reg .pred 	%p<95>;
 	.reg .b16 	%rs<33>;
 	.reg .f32 	%f<657>;
@@ -12,6 +11,8 @@
 	.reg .b64 	%rd<176>;
 
 
+	.reg .b32 %restore_exp;
+	mov.b32 	%restore_exp, 0x1c001c00;
 	ld.param.u64 	%rd37, [_Z5tilesI9Mxfp8TileEvRK2Opi_param_0];
 	ld.param.u32 	%r47, [_Z5tilesI9Mxfp8TileEvRK2Opi_param_1];
 	cvta.to.global.u64 	%rd38, %rd37;
@@ -84,14 +85,10 @@ $L__BB3_2:
 	mov.u32 	%r922, 0;
 	mov.f32 	%f561, 0f00000000;
 
-$L__BB3_4:
-	and.b32  	%r75, %r922, 124;
-	setp.ne.s32 	%p11, %r75, 0;
-	@%p11 bra 	$L__BB3_6;
-
+	// Row matrices have at most 192 tiles. Align the warps at strip entry.
 	bar.sync 	0;
 
-$L__BB3_6:
+$L__BB3_4:
 	mov.u32 	%r919, %tid.x;
 	add.s32 	%r918, %r921, %r916;
 	setp.ge.s32 	%p12, %r918, %r5;
@@ -137,13 +134,9 @@ $L__BB3_7:
 	mul.wide.s32 	%rd48, %r401, 2;
 	add.s64 	%rd49, %rd47, %rd48;
 	ld.u16 	%rs1, [%rd47];
-	cvt.u32.u16 	%r413, %rs1;
 	ld.u16 	%rs2, [%rd49];
-	cvt.u32.u16 	%r414, %rs2;
 	ld.u16 	%rs3, [%rd47+8];
-	cvt.u32.u16 	%r415, %rs3;
 	ld.u16 	%rs4, [%rd49+8];
-	cvt.u32.u16 	%r416, %rs4;
 	shr.u32 	%r417, %r922, 1;
 	cvt.u64.u32 	%rd50, %r417;
 	add.s64 	%rd51, %rd41, %rd50;
@@ -181,25 +174,17 @@ $L__BB3_7:
 	add.s64 	%rd62, %rd2, %rd61;
 	ld.v4.u32 	{%r447, %r448, %r449, %r450}, [%rd62];
 	ld.u16 	%rs5, [%rd47+16];
-	cvt.u32.u16 	%r451, %rs5;
 	ld.u16 	%rs6, [%rd49+16];
-	cvt.u32.u16 	%r452, %rs6;
 	ld.u16 	%rs7, [%rd47+24];
-	cvt.u32.u16 	%r453, %rs7;
 	ld.u16 	%rs8, [%rd49+24];
-	cvt.u32.u16 	%r454, %rs8;
 	ld.v4.u32 	{%r455, %r456, %r457, %r458}, [%rd56+512];
 	ld.v4.u32 	{%r459, %r460, %r461, %r462}, [%rd58+512];
 	ld.v4.u32 	{%r463, %r464, %r465, %r466}, [%rd60+512];
 	ld.v4.u32 	{%r467, %r468, %r469, %r470}, [%rd62+512];
 	ld.u16 	%rs9, [%rd47+32];
-	cvt.u32.u16 	%r471, %rs9;
 	ld.u16 	%rs10, [%rd49+32];
-	cvt.u32.u16 	%r472, %rs10;
 	ld.u16 	%rs11, [%rd47+40];
-	cvt.u32.u16 	%r473, %rs11;
 	ld.u16 	%rs12, [%rd49+40];
-	cvt.u32.u16 	%r474, %rs12;
 	ld.u8 	%r475, [%rd53+1];
 	ld.u8 	%r476, [%rd54+1];
 	ld.v4.u32 	{%r477, %r478, %r479, %r480}, [%rd56+1024];
@@ -207,13 +192,9 @@ $L__BB3_7:
 	ld.v4.u32 	{%r485, %r486, %r487, %r488}, [%rd60+1024];
 	ld.v4.u32 	{%r489, %r490, %r491, %r492}, [%rd62+1024];
 	ld.u16 	%rs13, [%rd47+48];
-	cvt.u32.u16 	%r493, %rs13;
 	ld.u16 	%rs14, [%rd49+48];
-	cvt.u32.u16 	%r494, %rs14;
 	ld.u16 	%rs15, [%rd47+56];
-	cvt.u32.u16 	%r495, %rs15;
 	ld.u16 	%rs16, [%rd49+56];
-	cvt.u32.u16 	%r496, %rs16;
 	ld.v4.u32 	{%r497, %r498, %r499, %r500}, [%rd56+1536];
 	ld.v4.u32 	{%r501, %r502, %r503, %r504}, [%rd58+1536];
 	ld.v4.u32 	{%r505, %r506, %r507, %r508}, [%rd60+1536];
@@ -221,31 +202,17 @@ $L__BB3_7:
 	ld.global.u32 	%r513, [%rd1+-104];
 	mov.u32 	%r514, 19;
 	sub.s32 	%r515, %r514, %r513;
-	prmt.b32 	%pair, %r413, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r77, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r414, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r80, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r415, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r83, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r416, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r86, %signs, 0x80008000, %mag, 0xea;
+	cvt.rn.f16x2.e4m3x2 	%r77, %rs1;
+	cvt.rn.f16x2.e4m3x2 	%r80, %rs2;
+	cvt.rn.f16x2.e4m3x2 	%r83, %rs3;
+	cvt.rn.f16x2.e4m3x2 	%r86, %rs4;
 	add.s32 	%r556, %r418, 19;
 	sub.s32 	%r557, %r556, %r513;
 	mul.lo.s32 	%r160, %r557, 67109888;
+	mul.rn.f16x2 	%r160, %r160, %restore_exp;
 	add.s32 	%r558, %r515, %r419;
 	mul.lo.s32 	%r163, %r558, 67109888;
+	mul.rn.f16x2 	%r163, %r163, %restore_exp;
 	// begin inline asm
 	{mul.f16x2 %r76,%r77,%r160;
 }
@@ -293,26 +260,10 @@ $L__BB3_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f573,%f574,%f575,%f576}, {%r76,%r79,%r82,%r85}, {%r447,%r448}, {%f573,%f574,%f575,%f576};
 	// end inline asm
-	prmt.b32 	%pair, %r451, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r153, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r452, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r156, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r453, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r159, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r454, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r162, %signs, 0x80008000, %mag, 0xea;
+	cvt.rn.f16x2.e4m3x2 	%r153, %rs5;
+	cvt.rn.f16x2.e4m3x2 	%r156, %rs6;
+	cvt.rn.f16x2.e4m3x2 	%r159, %rs7;
+	cvt.rn.f16x2.e4m3x2 	%r162, %rs8;
 	// begin inline asm
 	{mul.f16x2 %r152,%r153,%r160;
 }
@@ -353,31 +304,17 @@ $L__BB3_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f573,%f574,%f575,%f576}, {%r152,%r155,%r158,%r161}, {%r467,%r468}, {%f573,%f574,%f575,%f576};
 	// end inline asm
-	prmt.b32 	%pair, %r471, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r229, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r472, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r232, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r473, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r235, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r474, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r238, %signs, 0x80008000, %mag, 0xea;
+	cvt.rn.f16x2.e4m3x2 	%r229, %rs9;
+	cvt.rn.f16x2.e4m3x2 	%r232, %rs10;
+	cvt.rn.f16x2.e4m3x2 	%r235, %rs11;
+	cvt.rn.f16x2.e4m3x2 	%r238, %rs12;
 	add.s32 	%r639, %r475, 19;
 	sub.s32 	%r640, %r639, %r513;
 	mul.lo.s32 	%r312, %r640, 67109888;
+	mul.rn.f16x2 	%r312, %r312, %restore_exp;
 	add.s32 	%r641, %r515, %r476;
 	mul.lo.s32 	%r315, %r641, 67109888;
+	mul.rn.f16x2 	%r315, %r315, %restore_exp;
 	// begin inline asm
 	{mul.f16x2 %r228,%r229,%r312;
 }
@@ -418,26 +355,10 @@ $L__BB3_7:
 	// begin inline asm
 	mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 {%f573,%f574,%f575,%f576}, {%r228,%r231,%r234,%r237}, {%r489,%r490}, {%f573,%f574,%f575,%f576};
 	// end inline asm
-	prmt.b32 	%pair, %r493, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r305, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r494, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r308, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r495, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r311, %signs, 0x80008000, %mag, 0xea;
-	prmt.b32 	%pair, %r496, 0, 0x4140;
-	shl.b32 	%mag, %pair, 7;
-	shl.b32 	%signs, %pair, 8;
-	and.b32 	%mag, %mag, 0x3f803f80;
-	lop3.b32 	%r314, %signs, 0x80008000, %mag, 0xea;
+	cvt.rn.f16x2.e4m3x2 	%r305, %rs13;
+	cvt.rn.f16x2.e4m3x2 	%r308, %rs14;
+	cvt.rn.f16x2.e4m3x2 	%r311, %rs15;
+	cvt.rn.f16x2.e4m3x2 	%r314, %rs16;
 	// begin inline asm
 	{mul.f16x2 %r304,%r305,%r312;
 }

@@ -6,6 +6,9 @@ import struct
 from evaluate import (BUILD, CONTROL, CONTROL_EXE, EXE, HERE, NOTES, SEVEN, check, digest,
                       exclusive, git, paired, records, sections, session_check, stage, timestamp)
 from baseline import write_once
+from verify_raw import verify
+from lab import MODEL
+from test_formats import check_model
 
 
 def host_addresses(exe):
@@ -46,6 +49,7 @@ def host_addresses(exe):
 
 def report():
     j = session_check()
+    check_model(MODEL)
     rows = records()
     checkpoint = rows[-1]["id"]
     frozen = next(r for r in reversed(rows) if r["verdict"] in ("merge", "baseline"))
@@ -64,6 +68,10 @@ def report():
     dest = NOTES / ("review-" + checkpoint + ".json")
     check(not dest.exists(), "Review already recorded")
     with exclusive(j), stage(folder, meta) as trial:
+        record["raw"] = verify(j, trial)
+        if any(x["different_bits"] for x in record["raw"].values()):
+            write_once(NOTES / ("mismatch-" + checkpoint + ".json"), record)
+            raise SystemExit("Review required. Raw outputs differ from 055.")
         print("Fresh paired Windows 055 control", flush=True)
         record["control_self"] = aa = paired(j, CONTROL, CONTROL)
         print("Maximum control deviation", aa["max_deviation"], flush=True)

@@ -1,0 +1,98 @@
+{
+  "resident_dense_BF16": {
+    "matrices": 28,
+    "weights": 43253760
+  },
+  "resident_dense_MXFP8": {
+    "exception_free": 32881664,
+    "exceptions": 8619553,
+    "matrices": 116,
+    "packed_scales": 4387456,
+    "raw": 3366400,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 2686761.97,
+    "scales": 19759104,
+    "seven_bytes": 578445746,
+    "weight_entropy_bytes": 519805212.94,
+    "weights": 632291328
+  },
+  "resident_dense_NVFP4": {
+    "matrices": 140,
+    "packed_scales": 63687264,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 48551697.24,
+    "scales": 105136128,
+    "weight_entropy_bytes": 834343570.92,
+    "weights": 841089024
+  },
+  "resident_down_MXFP8": {
+    "exception_free": 3057408,
+    "exceptions": 992543,
+    "matrices": 2,
+    "packed_scales": 410272,
+    "raw": 256,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 295478.53,
+    "scales": 2359296,
+    "seven_bytes": 69225020,
+    "weight_entropy_bytes": 62118179.39,
+    "weights": 75497472
+  },
+  "resident_down_NVFP4": {
+    "matrices": 21,
+    "packed_scales": 29579936,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 22365019.01,
+    "scales": 49545216,
+    "weight_entropy_bytes": 393406123.21,
+    "weights": 396361728
+  },
+  "scan_dense_BF16": {
+    "matrices": 47,
+    "weights": 75300864
+  },
+  "scan_dense_MXFP8": {
+    "exception_free": 54776832,
+    "exceptions": 13635648,
+    "matrices": 185,
+    "packed_scales": 7314912,
+    "raw": 3402496,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 4484351.26,
+    "scales": 33005568,
+    "seven_bytes": 966001494,
+    "weight_entropy_bytes": 867983611.3,
+    "weights": 1056178176
+  },
+  "scan_dense_NVFP4": {
+    "matrices": 199,
+    "packed_scales": 88691488,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 67520907.26,
+    "scales": 145889280,
+    "weight_entropy_bytes": 1158077714.02,
+    "weights": 1167114240
+  },
+  "scan_down_MXFP8": {
+    "exception_free": 6114816,
+    "exceptions": 1985086,
+    "matrices": 4,
+    "packed_scales": 820544,
+    "raw": 512,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 590957.06,
+    "scales": 4718592,
+    "seven_bytes": 138450040,
+    "weight_entropy_bytes": 124236358.78,
+    "weights": 150994944
+  },
+  "scan_down_NVFP4": {
+    "matrices": 29,
+    "packed_scales": 40993504,
+    "raw_scale_pages": 0,
+    "scale_entropy_bytes": 30883344.82,
+    "scales": 68419584,
+    "weight_entropy_bytes": 543302263.31,
+    "weights": 547356672
+  }
+}
