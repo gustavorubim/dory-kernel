@@ -10,7 +10,8 @@ import climb as C
 PRICE = np.array([.09, .15, .21, 1.29, 1.38, 1.41, 1.47], np.float32)
 BASE_MB = 2867.83488
 WORDS = 18072
-PROFILE = json.loads((HERE / 'p037.json').read_text())
+ACTIVE = HERE / 'active.json'
+PROFILE = json.loads((HERE / json.loads(ACTIVE.read_text())['profile']).read_text())
 
 
 def calibrate(prefix, method='deployed'):

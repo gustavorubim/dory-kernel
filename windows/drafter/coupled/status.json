@@ -1,6 +1,6 @@
 {
-  "version": "windows-seven-v2-p037",
-  "completed": 10,
+  "version": "windows-seven-v2-p041",
+  "completed": 11,
   "decisions": [
     "prefix65",
     "soft75",
@@ -11,7 +11,8 @@
     "hard75",
     "cool_soft",
     "real_only_once",
-    "prefix50"
+    "prefix50",
+    "tv50"
   ],
   "trainer": "deployed",
   "config": {
