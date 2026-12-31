@@ -2,7 +2,7 @@
 
 The **drafter** is a small neural network that tries to predict what Dory will say next. Dory 2.0 4B stays frozen. It supplies the training examples and makes every final token decision. The optimization goal is to **emit more verified tokens per second**. A modest predictor can help if it lets the GPU reuse the same model weights across several positions in one pass.
 
-[CUDA #057](../windows/experiments/057-stream-weights.md) and [ASM D029](../windows/asm/derived/experiments/D029-norm-parameters.md) both use the Windows `seven_all` drafter. The [trainer status](../windows/drafter/coupled/status.json) records `third_epoch` as the training winner after 25 decisions. Section 5 explains why the engine kept `seven_all`. See the [team guide](ENGINES.md) and [local trainer commands](../windows/drafter/coupled/README.md#local-commands) before continuing.
+[ASM D029](../windows/asm/derived/experiments/D029-norm-parameters.md) uses the Windows `seven_all` drafter. [CUDA #061](../windows/experiments/061-last-round.md) uses `more_text`, which has the same shape and starts from the average of six later drafters ([#060](../windows/experiments/060-more-text.md)). The [trainer status](../windows/drafter/coupled/status.json) records `third_epoch` as the training winner after 25 decisions. Section 5 explains why the engine kept `seven_all` then. See the [team guide](ENGINES.md) and [local trainer commands](../windows/drafter/coupled/README.md#local-commands) before continuing.
 
 ## One pass, worked through
 
