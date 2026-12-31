@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🔴 A28. [042](experiments/042-row-mask.md) +0.26% in 4/5 rounds, two extra lines. The single ballot reduced stack in the wide verifier. Investigate the larger cost of reading and multiplying weights across the entire projection.
+
 - ⬜ A28. The [041 profile](drafter/coupled/p041.json) puts the jump from four rows to five at 3.00 ms. In the feed-forward projection, fold the live mask across tokens once before handing it to the sparse matrix.
 
 - 🟢 A7. [041](experiments/041-one-row-scratch.md) +0.87%, 5/5 with four fewer lines. Reused 040's dedicated launch and specialized all post-selection scratch and reductions for a single row. Full-context dedicated and shared peaks 2874.22 and 81.79 MB.
