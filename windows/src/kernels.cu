@@ -54,10 +54,9 @@ struct Nvfp4 {
     static constexpr float PRE = 0x1p100f, POST = 0x1p26f;
     uint2 bits;
     float scale;
-    enum { PER_UNIT = 4 };              // bytes for 8 weights
-    FN void load_unit(const void *at) { bits.x = *(const uint32_t *)at; }
+    FN void load_unit(const void *w, int i) { bits.x = ((const uint32_t *)w)[i]; }
     FN Nvfp4() {}
-    FN Nvfp4(const void *w, const void *s, size_t i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i])) {}
+    FN Nvfp4(const void *w, const void *s, int i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i])) {}
     FN static float size(uint32_t b) { return place(b << 20) * 0x1p120f; }
     FN float weight(int j) const { return place(int((j < 8 ? bits.x : bits.y) << (7 - j % 8) * 4) >> 6 & 0x81c00000); }
 };
@@ -67,10 +66,9 @@ struct Mxfp8 {
     static constexpr float PRE = 0x1p100f, POST = 0x1p20f;
     uint2 bits;
     float scale;
-    enum { PER_UNIT = 8 };
-    FN void load_unit(const void *at) { bits = *(const uint2 *)at; }
+    FN void load_unit(const void *w, int i) { bits = ((const uint2 *)w)[i]; }
     FN Mxfp8() {}
-    FN Mxfp8(const void *w, const void *s, size_t i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i / 4])) {}
+    FN Mxfp8(const void *w, const void *s, int i) : bits(((const uint2 *)w)[i]), scale(size(((const uint8_t *)s)[i / 4])) {}
     FN static float size(uint32_t b) { return place(b << 23); }
     FN float weight(int j) const { return place(int((j < 4 ? bits.x : bits.y) << (3 - j % 4) * 8) >> 4 & 0x87f00000); }
 };
@@ -81,7 +79,7 @@ struct Bf16 {
     static constexpr float scale = 1;
     uint4 bits;
     FN Bf16() {}
-    FN Bf16(const void *w, const void *, size_t i) : bits(((const uint4 *)w)[i]) {}
+    FN Bf16(const void *w, const void *, int i) : bits(((const uint4 *)w)[i]) {}
     FN float weight(int j) const { return place((&bits.x)[j / 2] << (1 - j % 2) * 16 & 0xffff0000); }
 };
 
@@ -139,11 +137,11 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
     for (int n = from; n < to; n++) {
         const int job = n / across, row = first_row(job);
         const int read = (n - job * across) * 32 + lane(), i = min(read, reads - 1);
-        const float *x = op.in + size_t(first_token(job)) * op.in_stride;
+        const float *x = op.in + first_token(job) * op.in_stride;
         const float pre = read < reads ? F::PRE : 0;
         constexpr int STEP = NT > 4 ? 4 : F::N;  // limit live inputs to four per token on wide passes
         F piece[R];
-        UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, size_t(row + r) * reads + i);
+        UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, (row + r) * reads + i);
         UNROLL for (int g = 0; g < F::N; g += STEP) {
             float in[NT][STEP];
             UNROLL for (int t = 0; t < NT; t++)
@@ -232,7 +230,7 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, in
             float4 x[AHEAD][FOURS];
             UNROLL for (int a = 0; a < AHEAD; a++) {
                 const int at = k + a * SETS, c = list[at < n ? at : k];
-                piece[a].load_unit((const char *)op.w + size_t(c) * UNITS * F::PER_UNIT + u * F::PER_UNIT);
+                piece[a].load_unit(op.w, c * UNITS + u);
                 s[a] = ((const uint2 *)op.s)[c / F::SHARE * UNITS + u];
                 UNROLL for (int q = 0; q < FOURS; q++) x[a][q] = at >= n ? float4{} : NT == 1 ? float4{near[at]} : ((const float4 *)near)[at * FOURS + q];
             }
