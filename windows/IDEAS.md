@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- ⬜ A33. Replay the exact recurrent updates produced during verification. The [048 timing](drafter/coupled/p048.json) shows replay time rising to .306 ms at seven accepted proposals. Save update factors in place of old inputs.
+
 - 🟢 A32. [048](experiments/048-partial-sums.md) +0.22%, 4/5. Identifying each partial sum by whether its warp starts the job removed redundant indexing and matched every checked logit.
 
 - ⬜ A32. Use the order of the warps sharing a matrix job to index partial sums. The reduction should not need to re-derive the first job of every participating warp.
