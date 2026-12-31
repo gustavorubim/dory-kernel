@@ -6,6 +6,8 @@ Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
 ## Windows overnight inference climb · 30–31 December
 
+- 🟢 A24. [036](experiments/036-shared-attention.md) consolidated attention with four reads ahead and two decode queries per group. Removed 33 lines, +0.33% official, +8.02% at 3936 and −0.46% at 64.
+
 - 🔴 A23. [035](experiments/035-decode-read-ahead.md) +0.49%, 4/5. Four reads ahead gained 5.40% near 4k. With 023 grouping, +10.49% near 4k and −0.82% at 64. Check whether compiler unrolling and independent addressing can obtain this cheaply.
 
 - 🟢 F16. [033](experiments/033-marginal-cost.md) carries forward the measured 031 prices as incremental costs. +0.82% paired score, 5/5 wins, judge accepted the simplification. Rates should be measured again if verifier geometry changes.
