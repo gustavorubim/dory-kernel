@@ -390,7 +390,7 @@ FN void split(const Op &op, int tokens, float *shared) {
 // `size` makes two copies of a block's scale, as a power of two that is right for 16 bits, and `post` corrects for it.
 // FP8 scales are measured from the largest one, `top`. Nothing is lost if none is more than 2^11 times smaller.
 struct Nvfp4Tile {
-    enum { TURNED = 0 };
+    enum { TURNED = 0, BYTES = 8 };     // BYTES is a tile's share of a row
     FN static float post(const Op &op) { return 0x1p7f * op.scale; }
     FN static uint32_t size(const Op &op, uint32_t b) { return times(b * 0x00800080u, 0x78007800u); }
     FN static uint32_t two(uint32_t b) { return b << 9 & 0x0e000e00 | b << 12 & 0x80008000; }
@@ -406,7 +406,7 @@ struct Nvfp4Tile {
     }
 };
 struct Mxfp8Tile {
-    enum { TURNED = 0 };
+    enum { TURNED = 0, BYTES = 16 };
     FN static float post(const Op &op) { return ldexpf(1, op.top - 123); }
     FN static uint32_t size(const Op &op, uint32_t b) { return (b + 19 - op.top) * 0x04000400u; }
     FN static uint32_t two(uint32_t b) { return b << 7 & 0x3f803f80 | b << 8 & 0x80008000; }
@@ -431,13 +431,13 @@ template <typename T> FN uint4 turned_load(const Op &op, int row, int b, int j) 
     return {q[0], q[WIDTH / 2], q[8 * (WIDTH / 2)], q[9 * (WIDTH / 2)]};
 }
 struct Nvfp4Turned : Nvfp4Tile {
-    enum { TURNED = 1 };
+    enum { TURNED = 1, BYTES = 1 };
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint8_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 4), two(b), two(b >> 4)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Nvfp4>(op, row, b); }
 };
 struct Mxfp8Turned : Mxfp8Tile {
-    enum { TURNED = 1 };
+    enum { TURNED = 1, BYTES = 1 };
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint16_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 8), two(b), two(b >> 8)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Mxfp8>(op, row, b); }
@@ -457,6 +457,7 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
     const float *undo = (const float *)(x + half_index(op, CHUNK / 8));
     const int cols = F::TURNED ? FFN : op.cols, strips = (F::TURNED ? WIDTH : op.rows) / 16, all = strips * parts;
     const int end = all * (blockIdx.x + 1) / gridDim.x, wide = cols / 16;
+    const bool lines = !F::TURNED && (op.rows > WIDTH || parts == 1);        // else most of them are in the L2 cache by now
     for (int from = all * blockIdx.x / gridDim.x, cuts = 1; from < end; from += warps() / cuts) {
         while ((end - from) * cuts * 2 <= warps() && cuts * 2 * BATCH <= wide) cuts *= 2;
         const int n = from + warp() / cuts, first = warp() % cuts * (wide / cuts);
@@ -468,6 +469,12 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
         for (int b = 0; b < wide / cuts; b += BATCH) {
             if (F::TURNED && b % STEP == 0) __syncthreads();
             if (idle) continue;
+            // By row, this step reads only 32 or 64 bytes of each row. Memory is faster if it can send 128 in a row.
+            enum { LINE = 128 / F::BYTES };
+            if (lines && b % LINE == 0) UNROLL for (int l = b ? 1 : 0; l < 2; l++) {
+                const char *line = (const char *)op.w + (size_t(row) * wide + first + b + l * LINE) * F::BYTES + j * 32;
+                if (b + l * LINE < wide / cuts) { prefetch(line); prefetch(line + 8 * wide * F::BYTES); }
+            }
             uint4 q[BATCH];
             uint2 s[BATCH];
             Halves h[BATCH][GROUPS];
