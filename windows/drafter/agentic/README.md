@@ -2,6 +2,14 @@
 
 1 January 2027. Windows training research only, based on 48d810f. The official engines and judges stay on main. No engine promotion follows from training scores. An engine candidate requires its own numbered experiment and a merge verdict.
 
+## Agent development
+
+![Actual pass counts on independent agent-development tasks](acceptance.png)
+
+The frozen R control processed 193 requests across 40 tasks. It emitted 32,950 tokens after the initial prompt choices in 12,919 passes. Two replies reached the 448-token limit. Preserve those exact requests, including the capped outputs, in all comparisons. The opening category is the first request of each conversation. Tool and answer bars group passes by where the pass began. See [measurements](measurements.json).
+
+The study uses 24 training tool families and 10 unseen development families. All use a two-stage directory pattern, so gains here could reflect the template. Before treating them as transferable, separately test different multi-argument workflows. Keep these transfer probes out of training. The primary confirmation split is still reserved.
+
 ## Training progress
 
 [A4 control result](A4.md) · [Development replay](ordinary.json) · [Collector and tool pilot](pilot.md)

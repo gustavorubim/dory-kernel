@@ -81,6 +81,48 @@ def training():
     plt.close(fig)
 
 
+def acceptance():
+    recorded = read(HERE / "measurements.json")
+    paths = [(tag[4:], row) for tag, row in recorded.items()
+             if tag.startswith("dev-") and "groups" in row and row["tasks"] == 40 and row["engine"] == "trace"]
+    if not paths:
+        return
+    fig, (a,b) = frame("Dory V2   /   Agent tasks",
+        f'40 development tasks   •   {paths[0][1]["requests"]} requests   •   {paths[0][1]["decoded"]:,} decoded tokens   •   Direct pass counts',
+        "R is the frozen again2 drafter. Passes are grouped by the first proposed position. Two replies reached the 448-token cap.")
+    a.set_title("Passes accepting at least k guesses", loc="left", size=11, weight="bold", pad=14)
+    b.set_title("Emitted tokens per pass", loc="left", size=11, weight="bold", pad=14)
+    metrics = ["all","thinking","call","answer","initial"]
+    labels = ["Overall","Reasoning","Tools","Answers","Opening"]
+    xs = np.arange(len(metrics))
+    width = .78/len(paths)
+    for i, (key,r) in enumerate(paths):
+        c = colors[i % len(colors)]
+        stats = r["groups"]
+        y = 100*np.asarray(stats["all"]["accepted_ge"])
+        a.plot(np.arange(1,8), y, color=c, marker="o", ms=5,lw=2,label=key)
+        scores = [stats[k]["tpp"] for k in metrics]
+        bars = b.bar(xs+(i-(len(paths)-1)/2)*width, scores, width=width*.92, color=c, label=key)
+        if len(paths) < 3:
+            b.bar_label(bars, fmt="%.2f", padding=4, color=c, fontsize=9, weight="bold")
+        if len(paths) == 1:
+            for x,v in enumerate(y):
+                a.annotate(f"{v:.1f}%", xy=(x+1,v),xytext=(10 if x in (1,2) else 0,11), textcoords="offset points",
+                           ha="center",color=c,weight="bold",fontsize=9)
+    b.set_ylim(0,max(3.2,max(d["groups"][k]["tpp"] for _,d in paths for k in metrics)*1.24))
+    b.set_xticks(xs, labels, fontsize=9)
+    a.set_xticks(np.arange(1,8))
+    a.set_xlim(.58,7.42)
+    a.set_xlabel("Consecutive accepted guesses", labelpad=7)
+    a.yaxis.set_major_formatter(StrMethodFormatter("{x:.0f}%"))
+    a.set_ylim(0,max(75,max(d["groups"]["all"]["accepted_ge"][0] for _,d in paths)*115))
+    a.legend(loc="upper right", ncol=2, frameon=False, fontsize=9)
+    if len(paths)>1:
+        b.legend(loc="upper center",ncol=min(len(paths),5),frameon=False,fontsize=9)
+    fig.savefig(HERE / "acceptance.png")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--refresh", nargs="*")
@@ -88,3 +130,5 @@ if __name__ == "__main__":
     if args.refresh:
         refresh(args.refresh)
     training()
+    if (HERE / "measurements.json").exists():
+        acceptance()
