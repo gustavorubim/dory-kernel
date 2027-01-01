@@ -4,6 +4,8 @@
 
 ## Training progress
 
+[A4 control result](A4.md) · [Development replay](ordinary.json)
+
 ![Ordinary-text policy replay and training progress](training.png)
 
 A4 is the ordinary continuation with seed 4. The chart at left replays actual decisions with prices from 055. The right chart gives each of three development groups equal weight and uses known preceding words. The dotted line marks the starting network. Only complete 10,000-step arms appear at left. For measured rates use the clean-engine comparisons below when available.

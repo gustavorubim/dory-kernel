@@ -73,6 +73,8 @@ def run(stage, seed, data, smoke):
         assert .185 <= meta["share"] <= .215
     options = ["--turns_only", "1"] if smoke else []
     base, init = (EXTENDED, EXTENDED.with_suffix(".init")) if stage == "C" else (BASE, INIT)
+    from play import cool
+    cool()
     train(("check" if smoke else "") + stage, seed, [shard] * copies, base, init,
           variant="turn-trainer", steps=24 if smoke else 10000, options=options)
 
