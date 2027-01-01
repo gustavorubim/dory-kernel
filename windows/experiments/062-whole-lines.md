@@ -49,7 +49,7 @@ Mean KL 8.0e-8, top-1 100%, token gap 0: the same as 061.
 ## What I learned
 
 - **Memory likes whole lines also when it isn't the limit.** The same bytes arrive, but in half or a quarter as many requests. It only helps where the lines wouldn't be in the L2 cache anyway.
-- **More text still helps, but less each time.** 36% more text and the average of six brought +3.7%. Another 10% of text and 27 more minutes brought +0.6% in simulation, and +1.2 to +1.7% in the two engines on 48 questions.
-- **The Windows judge can't see a drafter that is 1 to 2% better.** Its four questions took the same time with the last two better drafters (060 and 062), while 48 other questions got 5.1% and 1.2 to 1.6% faster. Changing the judge is up to the owner.
+- **More text still helps, but less each time.** 36% more text and the average of six brought +3.7%. Another 9% of text and 10,000 more steps brought +0.6% in simulation, and +1.2 to +1.7% in the two engines on 48 questions.
+- **The Windows judge can't see a drafter that is 1 to 2% better.** Its four questions took the same time with the last two better drafters (060 and 062), while 48 other questions got about 3.5% (060's drafter alone, in the assembly engine) and 1.2 to 1.7% faster. Changing the judge is up to the owner.
 
 **What to do with it:** the drafter and the whole lines are ready to go on top of the next change that clears the bar.
