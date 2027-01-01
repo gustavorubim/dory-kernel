@@ -16,7 +16,8 @@ ARENA = BUILD / "attention/arena"
 BASE = ARENA / "runs/again2"
 INIT = BUILD / "train/arena/all512.init"
 RUNS = LAB / "runs"
-DEADLINE = datetime.datetime(2027, 1, 1, 23, 0, tzinfo=datetime.timezone.utc).timestamp()
+# Extended by the owner on 1 January through 08:00 Eastern on 2 January 2027.
+DEADLINE = datetime.datetime(2027, 1, 2, 13, 0, tzinfo=datetime.timezone.utc).timestamp()
 SOURCES = [BUILD / "batch/data", BUILD / "batch4/big0", BUILD / "batch4/big1",
            *(BUILD / f"real/real{i}" for i in range(6))]
 

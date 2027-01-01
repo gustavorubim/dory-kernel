@@ -81,6 +81,12 @@ The bars show whole-run median rates. Each point on the right divides D4 by R wi
 
 [Aggregate validation results](validation.json) distinguish single-step references, instrumented passes and clean timings. The pilot compares a single-token decoder with a speculative engine to establish equality. Its two rates use different execution paths. Use the matched clean timings for the effect of changing the drafter. `validation.py` rechecks output tokens and stop decisions against the reference, plus prompt and tool fields. A replay sends the recorded requests and copies the tool fields. The live cache and transfer tests separately regenerate tool calls, returned observations and state.
 
+### Same workload as the 317.7 tokens/s result
+
+The [archived ASM port of 063](https://github.com/gustavorubim/dory-kernel/blob/6a5d181/windows/asm/derived/experiments/port-063.md) measured 317.71 tokens/s with `again2` in a previous five-pair comparison against D029. It remained an experiment outside main. The Windows speed set contains four fixed prompts generating 96 tokens each. The agent comparison uses 171 requests, with stops and variable output lengths. Comparing the two rates directly would confound the drafter, workload and executable.
+
+For a direct diagnostic after selection, [port063.py](port063.py) verifies the local archived executable and original weight hash. It stages two isolated copies, changing only the weights. Use the Windows `speed_run` function unmodified, alternating R then D4 with D4 then R. The initial plan allowed one or two pairs before 18:00. The owner extended the window before testing began, so the plan now specifies five pairs. Compare each of 384 output token IDs against the first R run. Decode throughput uses the 380 tokens after the first choices. Report every observation. No holdout, tuning, formal verdict or promotion follows from this short check.
+
 ## Ordinary text
 
 All 48 general development prompts use 160-token continuations. The first run with thinking enabled spent the entire budget reasoning. Keep that original measurement for comparison, and add a second view of the same prompts with the template's thinking-disabled suffix and the same token cap. This additional check measures emitted answers, including code and math, before concluding anything about generalization. It does not introduce a new task set.
