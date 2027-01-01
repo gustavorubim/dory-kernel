@@ -43,7 +43,7 @@ def gpu():
 
 
 class Engine:
-    def __init__(self, engine, weights, capture=None, single=False):
+    def __init__(self, engine, weights, capture=None, single=False, options=()):
         exe = qualify(engine, weights)
         env = os.environ.copy()
         for key in ("DORY_STUDY_STATES", "DORY_STUDY_SCALE", "DORY_STUDY_SINGLE", "DORY_PROFILE"):
@@ -57,7 +57,7 @@ class Engine:
         if single:
             env["DORY_STUDY_SINGLE"] = "1"
         cool()
-        self.p = sp.Popen([str(exe), "--model", str(MODEL), "--loops", "2", "--ctx", str(CTX), "--chat", "1"],
+        self.p = sp.Popen([str(exe), "--model", str(MODEL), "--loops", "2", "--ctx", str(CTX), "--chat", "1", *options],
                           cwd=ROOT, env=env, stdin=sp.PIPE, stdout=sp.PIPE, text=True, bufsize=1)
         self.timeout = threading.Timer(remaining(), self.p.kill)
         self.timeout.daemon = True
@@ -97,7 +97,7 @@ class Engine:
             raise TimeoutError("stopping before allocation ends")
         assert len(prompt) + n <= CTX and 0 < n
         line = json.dumps(dict(op="chat_generate", prompt=prompt, n=n, stop_ids=stop), **HERE_ARGS)
-        out, passes, ttft, pre = [], [], None, None
+        out, passes, ttft, pre, extra = [], [], None, None, {}
         t0 = time.perf_counter()
         self.p.stdin.write(line + "\n")
         self.p.stdin.flush()
@@ -114,6 +114,7 @@ class Engine:
             elif "prefill" in m:
                 assert m["prompt_tokens"] == len(prompt)
                 pre = m["seconds"]
+                extra = {k: m[k] for k in ("reused", "cache_bytes") if k in m}
             else:
                 raise ValueError(m)
         seconds = time.perf_counter() - t0
@@ -122,7 +123,7 @@ class Engine:
         assert (ended or len(out) == n) and not any(v in stop for v in out[:-1])
         if self.trace:
             verify_passes(out, passes)
-        return dict(out=out, ended=ended, seconds=seconds, ttft=ttft, prefill=pre, passes=passes)
+        return dict(out=out, ended=ended, seconds=seconds, ttft=ttft, prefill=pre, passes=passes, **extra)
 
 
 def verify_passes(out, passes):
