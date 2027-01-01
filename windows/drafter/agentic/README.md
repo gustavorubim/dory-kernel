@@ -43,6 +43,10 @@ A4 is the ordinary continuation with seed 4. The chart at left replays actual de
 
 ## Validation records
 
+![Independent clean comparisons, counts shown in plot](confirmation.png)
+
+The first [ASM comparison](pairs/confirm-asm.json) matched every greedy token. Its reference slowed late in the run, and D4 slowed early. Retain that pair in the plot and check the repeated measurements before interpreting the aggregate speed. [Complete and capped tasks](pairs/sensitivity-asm.json) are broken out separately. These are research comparisons outside the official judges.
+
 The reserved 40-task set produced 171 requests with 141,143 input and 32,470 output tokens. The 32,299 decoded tokens exclude each request's first choice. Thirteen conversations reached the fixed 448-token reply cap. The primary returned action occurred for 34 tasks. That check does not grade the model's answers. Report both the full set and the 27 uncapped tasks in [the separate sensitivity analysis](pairs/sensitivity-cuda.json). All timed replays compare every generated ID and stop against the greedy reference with speculation disabled. Prefix-cache timing is separate.
 
 The [first clean CUDA pair](pairs/confirm-cuda.json) used fresh processes and an unchanged executable. It measured 240.82 tokens/s for R and 296.11 for D4 on the full set. D4 decoded 39 of 40 tasks faster. On the 27 complete tasks the two rates were 242.17 and 302.77 tokens/s. The link will include additional timing repetitions as they finish.
