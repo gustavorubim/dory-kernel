@@ -133,3 +133,11 @@ The table counts words on the texts that were only used for reporting. On the te
 ## The rule for guessing further
 
 With a better drafter the engine might want to guess further more often. It doesn't: any limit from 0.45 to 0.55 gives 269.5 or 269.6 tokens per second (`limit.py`), and today's prices for wider passes are at their best (`prices.py`).
+
+## Where it ended
+
+![Tokens per second of both engines at the end of the day](plots/final.png)
+
+What helped the drafter, in order: more text by real people, averaging networks that had gone different ways, training on. What didn't pay: a cheaper attention, more layers, more numbers, another rule for guessing further.
+
+**Next:** part 5 of the new questions (`build/real/real5.bin`) is being answered as this is written. Train once more with it from `again`, then let the larger networks learn from a finished smaller one instead of from nothing.
