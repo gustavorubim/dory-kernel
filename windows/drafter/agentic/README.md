@@ -14,7 +14,7 @@ The [20 transfer scenarios](transfer.py) reserve calendars, in-memory configurat
 
 ## Training progress
 
-[A4 control result](A4.md) · [Development replay](ordinary.json) · [Collector and tool pilot](pilot.md)
+[A4 control result](A4.md) · [B4 agent mixture](B4.md) · [Development replay](ordinary.json) · [Collector and tool pilot](pilot.md)
 
 ![Ordinary-text policy replay and training progress](training.png)
 
