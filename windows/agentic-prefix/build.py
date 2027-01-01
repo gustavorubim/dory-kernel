@@ -10,7 +10,7 @@ import subprocess as sp
 
 HERE = Path(__file__).resolve().parent
 WT = HERE.parents[1]
-ROOT = WT.parents[1]
+ROOT = WT.parents[1] if WT.parent.name == "worktrees" else WT
 LAB = ROOT / "build/agent-draft-20270101"
 SRC = WT / "windows"
 
@@ -56,8 +56,7 @@ def build():
     src.mkdir(parents=True, exist_ok=True)
     for rel in ("src/dory.cpp", "src/json.h", "src/shared.h", "src/kernels.cu", "build.cmd"):
         original = sp.check_output(["git", "show", f"725ac13:windows/{rel}"], cwd=ROOT)
-        assert (SRC / rel).read_bytes().replace(b"\r\n", b"\n") == original.replace(b"\r\n", b"\n")
-        shutil.copyfile(SRC / rel, dest / rel)
+        (dest / rel).write_bytes(original)
     shutil.copyfile(HERE / "prefix.h", src / "prefix.h")
     cpp = src / "dory.cpp"
     cpp.write_text(instrument(cpp.read_text(encoding="utf8")), encoding="utf8")
@@ -70,9 +69,7 @@ ASMCOPY = LAB / "asm-cache/windows/asm/derived"
 
 
 def check_asm():
-    sp.run([sys.executable, "-B", "-c",
-            "from launch import check_model, MODEL, accepted; check_model(MODEL); print(accepted())"],
-           cwd=D029, check=True)
+    sp.run([sys.executable, "-B", str(HERE.parent / "drafter/agentic/verify_asm.py")], check=True)
     meta = json.loads((D029 / "build/accepted/D029/identity.json").read_text())
     assert meta["build"]["cubin"] == DEVICE
 

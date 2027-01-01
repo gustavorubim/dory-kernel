@@ -2,7 +2,7 @@
 
 ## C16 feasibility experiment, 1 January 2027
 
-This is a separate agent workload study on 061. The Windows judge sends independent prompts and cannot score this effect. No change to the judge, accepted executable, model, drafter, greedy verification or main. Compare the same weights in both arms. Keep the cache opt-in, process-local and valid only for consecutive chat requests. Cache model state only. Never cache answers.
+This opt-in study adds process-local state reuse for consecutive chat requests on CUDA 061 and ASM D029. It saves the state after complete prompt chunks. No answers are stored. The Windows judge measures independent prompts, so timings here are separate. The [launcher](../drafter/agentic/README.md) supports the bundled drafters and local D4. No changes to the original engine launchers, model, judge or greedy verification are required.
 
 ## Frozen D4 on reserved conversations
 

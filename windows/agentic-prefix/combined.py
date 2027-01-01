@@ -7,7 +7,7 @@ import numpy as np
 from report import HERE, arm, NAVY, DIM, BLUE, GREEN
 from build import ROOT
 
-STUDY = ROOT / "worktrees/win-drafter-agentic/windows/drafter/agentic"
+STUDY = HERE.parent / "drafter/agentic"
 OUT = HERE / "combined.json"
 
 

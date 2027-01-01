@@ -3,7 +3,7 @@ import json
 import sys
 from build import HERE, ROOT
 
-STUDY = ROOT / "worktrees/win-drafter-agentic/windows/drafter/agentic"
+STUDY = HERE.parent / "drafter/agentic"
 OUT = HERE / "turns.json"
 
 

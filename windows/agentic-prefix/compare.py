@@ -6,8 +6,8 @@ import sys
 import time
 from pathlib import Path
 
-from build import LAB, ROOT
-sys.path.insert(0, str(ROOT / "worktrees/win-drafter-agentic/windows/drafter/agentic"))
+from build import HERE, LAB, ROOT
+sys.path.insert(0, str(HERE.parent / "drafter/agentic"))
 from play import Engine, compare, compare_task, gpu, interact, load
 from scenarios import chat, World
 

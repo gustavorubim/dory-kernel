@@ -9,7 +9,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 WT = HERE.parents[2]
-ROOT = WT.parents[1]
+ROOT = WT.parents[1] if WT.parent.name == "worktrees" else WT
 BUILD = ROOT / "build"
 LAB = BUILD / "agent-draft-20270101"
 ARENA = BUILD / "attention/arena"

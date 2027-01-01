@@ -4,7 +4,7 @@
 
 ## Running the optional D4 drafter
 
-The trial uses the locally exported `build/agent-draft-20270101/runs/D4.bin` and checks its [recorded SHA-256](D4.md). The ordinary and assembly engines in main retain their original drafters. The study requires the local Dory model, the existing Windows toolchain and the local model checks. Use the same folder layout as this study, with this branch at `worktrees/win-drafter-agentic` and the optional [cache branch](https://github.com/gustavorubim/dory-kernel/tree/win/agentic-prefix/windows/agentic-prefix) at `worktrees/win-agentic-prefix`. D029 requires the accepted local export in the main checkout.
+Use the scripts in this checkout with the local Dory model and Windows toolchain. The D4 option requires the local inference export `build/agent-draft-20270101/runs/D4.bin` and checks its [recorded SHA-256](D4.md). This file is separate from the source and plots. To use [prefix reuse](../../agentic-prefix/README.md) with the original drafters, add `--weights bundled` to both commands below. The CUDA path uses 061 and the ASM path requires the accepted [D029 export](../../asm/derived/README.md). Both run from independent lab copies. The original engine launchers keep their defaults.
 
 From this folder, use the following with the local Python environment. The first command stages an independent lab copy and exits. The second launches the token-based chat protocol from Windows 061 with two loops and context 4,096. Use `--engine asm` instead to run the D029 variant. Omit `--prefix-cache` from both commands to use the unchanged executable. Use `--check` to verify without starting inference.
 
@@ -113,9 +113,9 @@ The old mix has 8,420,023 first proposal opportunities before vocabulary masking
 
 ## Reproduction
 
-The scripts use local Windows assets from the capacity and agent benchmark worktrees. They validate the historical trainer, chat renderer, 061 sources and D029 launcher identity. Keep the research worktree at `worktrees/win-drafter-agentic` and use the existing offline Python with NumPy and tokenizers. The plots need the existing Matplotlib environment. Launch one phase at a time, after the previous one exits. The deadline in `lab.py` enforces the owner's current GPU allocation. A later run needs its own authorized time window and lab output folder.
+The scripts use this checkout's Windows sources and the repository's full Git history. They check the historical trainer, chat renderer, 061 sources and D029 export. Use the local offline Python with NumPy and tokenizers. Run one phase at a time. The training deadline in `lab.py` covers the GPU allocation for this study. A later study needs a fresh authorized time window and output folder. The chat launcher is independent of this training deadline.
 
-The pinned [chat renderer](https://github.com/gustavorubim/dory-kernel/tree/ab745d2/windows/agentic) lives in `worktrees/win-agentic-bench`. The [exporter and trainer](https://github.com/gustavorubim/dory-kernel/tree/0c87b2b/windows/drafter) use `worktrees/win-drafter-capacity` and its existing local assets in `build/attention/arena`. Training also requires the nine original sources, scales, initialization, calibration windows and local model. The combined cache report uses both study worktrees. A checkout alone can reproduce the figures from aggregates with Python, NumPy and Matplotlib using `chart.py`, `validation.py chart`, `misses.py`, `transfer_report.py` and the cache branch's `turns.py` and `combined.py`. For the other scripts use the full local lab layout.
+The [chat renderer](../../agentic/chat.py) is pinned to ab745d2. The [exporter](../capacity/export7.py) and trainer use 0c87b2b and the local files in `build/attention/arena`. Training needs the nine original sources, scales, initialization, calibration windows and model. The aggregate charts can be drawn with Python, NumPy and Matplotlib using `chart.py`, `validation.py chart`, `misses.py`, `transfer_report.py` and the cache folder's `turns.py` and `combined.py`. No separate study checkouts are required.
 
 | Phase | Command from this folder |
 | --- | --- |

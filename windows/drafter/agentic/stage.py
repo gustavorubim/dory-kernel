@@ -53,13 +53,8 @@ def instrument(src):
 
 
 def check_asm():
-    # Import the original launcher's checks in its own namespace.
-    sp.run([sys.executable, "-B", "-c",
-            "from launch import check_model,MODEL,accepted; check_model(MODEL); print(accepted())"],
-           check=True, cwd=ASM)
-    original = ASM / "build/accepted/D029/build/dory.exe"
-    assert digest(original) == "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb"
-    return original
+    sp.run([sys.executable, "-B", str(HERE / "verify_asm.py")], check=True)
+    return ASM / "build/accepted/D029/build/dory.exe"
 
 
 def build(engine):
@@ -69,15 +64,13 @@ def build(engine):
     src = dest / "src"
     src.mkdir(exist_ok=True, parents=True)
     for name in ("shared.h", "json.h", "kernels.cu", "dory.cpp"):
-        path = SOURCE / "src" / name
         original = sp.check_output(["git", "show", f"725ac13:windows/src/{name}"], cwd=ROOT)
-        assert path.read_bytes().replace(b"\r\n", b"\n") == original.replace(b"\r\n", b"\n")
-        shutil.copyfile(path, src / name)
+        (src / name).write_bytes(original)
     if engine == "trace":
         shutil.copyfile(HERE / "study_buffer.h", src / "study_buffer.h")
         cpp = src / "dory.cpp"
         cpp.write_text(instrument(cpp.read_text(encoding="utf8")), encoding="utf8")
-    shutil.copyfile(SOURCE / "build.cmd", dest / "build.cmd")
+    (dest / "build.cmd").write_bytes(sp.check_output(["git","show","725ac13:windows/build.cmd"], cwd=ROOT))
     sp.run(["cmd.exe", "/d", "/c", "build.cmd"], cwd=dest, check=True, timeout=180)
     return dest / "build/dory.exe"
 
