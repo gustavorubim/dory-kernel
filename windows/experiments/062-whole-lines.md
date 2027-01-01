@@ -30,3 +30,26 @@
 So both engines get faster, which is the owner's rule for a drafter.
 
 **Prediction:** decode ×1.014, prefill ×1.015, memory ×1. Score **+1.8%**, below the bar of +3.16%: a reject. The judge's four questions can show anything from −2.6 to +5.5% for a drafter that is 1.4% better: that is the middle 90% of 100,000 draws of four from my 48. I haven't looked at the judge's own questions with this drafter. The run is for the record, and to check that nothing changed in the output.
+
+## Result
+
+**Reject** at 647c743: score +0.5%, 5 of 5 rounds, needed +3.2%.
+
+| Median | 061 | 062 |
+|---|---:|---:|
+| Decode tokens/s | 311.1 | 311.3 (+0.1%) |
+| Prefill tokens/s | 2,390 | 2,425 (+1.5%) |
+| Memory GB | 2.868 | 2.868 |
+| Score | | 7.076 |
+
+Mean KL 8.0e-8, top-1 100%, token gap 0: the same as 061.
+
+**Was the prediction right?** For prompts exactly: +1.5%. 78% of the judge's prompt time goes to the one of 1,024 tokens, where whole lines gain nothing, so 15% at 24 tokens becomes 1.5% in all. For writing not: I expected +1.4%, and these four questions gave +0.1%. That is within the range that four questions can show.
+
+## What I learned
+
+- **Memory likes whole lines also when it isn't the limit.** The same bytes arrive, but in half or a quarter as many requests. It only helps where the lines wouldn't be in the L2 cache anyway.
+- **More text still helps, but less each time.** 36% more text and the average of six brought +3.7%. Another 10% of text and 27 more minutes brought +0.6% in simulation, and +1.2 to +1.7% in the two engines on 48 questions.
+- **The Windows judge can't see a drafter that is 1 to 2% better.** Its four questions took the same time with the last two better drafters (060 and 062), while 48 other questions got 5.1% and 1.2 to 1.6% faster. Changing the judge is up to the owner.
+
+**What to do with it:** the drafter and the whole lines are ready to go on top of the next change that clears the bar.
