@@ -123,7 +123,7 @@ The owner asked for this ladder: 4,000 steps from nothing, three guesses, the sa
 |---|---|---:|---:|---:|---:|
 | 31 million, today's | 512 wide, 2 layers | 2.051 | 2.025 | 3.1% | 5.3 |
 | 72 million, 2.3× | 1,024 wide, 2 layers | 2.037 | 1.985 | 8.3% | 12.3 |
-| 97 million, 3.1× | 1,024 wide, 4 layers | 2.038 | 1.986 | 14.0% | 20.6 |
+| 97 million, 3.1× | 1,024 wide, 4 layers | 2.038 | 1.986 | 14.0% | 20.6, with pauses |
 | 154 million, 5× | 1,536 wide, 3 layers | 1.789 | 2.556 | 21.4% | 19.3 |
 
 The table counts words on the texts that were only used for reporting. On the texts of the training curve, two and three times as large guess 0.3 and 0.4% more words. Either way they are far from the 5.3 and 10.8% that would pay for their time. I had predicted +1.5, +2.5 and +3% words.
