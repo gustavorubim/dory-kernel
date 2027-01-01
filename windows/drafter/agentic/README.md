@@ -89,6 +89,10 @@ For a direct diagnostic after selection, [port063.py](port063.py) verifies the l
 
 [The five-pair result](pairs/port-063.json) does not establish a speed improvement over 317.71. R measured 312.88, 307.81, 308.43, 280.87 and 272.65 tokens/s. D4 measured 313.99, 313.19, 310.11, 292.99 and 270.22. The median within-pair difference was +0.54%. All tokens matched. The range over the R median was 13.07%, so performance judgment paused. A group of CPU workers appeared at approximately the same time as the late slowdown. There is no causal test for that association. The next step is a fresh control with the same weights on both sides. Preserve these runs, regardless of the repeat.
 
+### Timing review protocol
+
+The subsequent controls use `python -B repeat.py control 1`. This runs ten copies of R on the archived 063 port, checks every output and measures five A/A paired scores. Require both a maximum absolute A/A score deviation of 5% or less and a full R decode range divided by its median of 5% or less. Record every review under its own label. Only after a stable control, `repeat.py repeat 1` may repeat the frozen comparison. The same 5% range limit applies to its reference. Use the same label with `repeat.py ordinary 1` to extend both ordinary forms to five alternating pairs including the first pair. All numbers are research measurements. The official ledger and noise file are untouched.
+
 ## Ordinary text
 
 All 48 general development prompts use 160-token continuations. The first run with thinking enabled spent the entire budget reasoning. A second view uses the same prompts and the template's thinking-disabled suffix to measure answers, including code and math.
