@@ -41,8 +41,8 @@ def digest(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
-def trainer():
-    directory = LAB / "trainer"
+def trainer(variant="trainer", transform=None):
+    directory = LAB / variant
     directory.mkdir(parents=True, exist_ok=True)
     src = sp.check_output(["git", "show", "0c87b2b:windows/drafter/src/train.cu"], cwd=ROOT).decode()
     anchor = '    load();\n    printf("texts that decided'
@@ -51,23 +51,25 @@ def trainer():
     cmd = (ARENA / "bin/512_7_4_8_8/build.cmd").read_text()
     assert cmd.count(r"..\train_512_7_4_8_8.exe") == 1
     cmd = cmd.replace(r"..\train_512_7_4_8_8.exe", "study.exe")
+    if transform:
+        src = transform(src)
     (directory / "train.cu").write_text(src, encoding="utf-8")
     (directory / "build.cmd").write_text(cmd, encoding="utf-8")
     sp.run(["cmd.exe", "/d", "/c", "build.cmd"], cwd=directory, check=True, timeout=150)
 
 
-def train(arm, seed, extra=(), base=BASE, init=INIT):
-    preflight(1750)
+def train(arm, seed, extra=(), base=BASE, init=INIT, variant="trainer", steps=10000, options=()):
+    preflight(1750 if steps >= 10000 else 180)
     RUNS.mkdir(exist_ok=True, parents=True)
     out = RUNS / f"{arm}{seed}"
     if any(out.parent.glob(out.name + ".*")):
         raise FileExistsError(out)
-    exe = LAB / "trainer/study.exe"
+    exe = LAB / variant / "study.exe"
     args = [str(exe), "--data", ",".join(p.as_posix() for p in [*SOURCES, *extra]),
             "--init", str(init), "--out", str(out), "--attention", "1", "--cosine", "1",
-            "--seconds", "3200", "--exam", str(BUILD / "real/exam"), "--steps", "10000",
-            "--every", "500", "--layers", "2", "--rate", "0.0005", "--tv", "0.8",
-            "--drop_in", "0", "--seed", str(seed), "--from", str(base), "--policy", "1"]
+            "--seconds", "3200", "--exam", str(BUILD / "real/exam"), "--steps", str(steps),
+            "--every", str(min(500, steps)), "--layers", "2", "--rate", "0.0005", "--tv", "0.8",
+            "--drop_in", "0", "--seed", str(seed), "--from", str(base), "--policy", "1", *options]
     meta = dict(args=args, sha256={str(p): digest(p) for p in [exe, base.with_suffix(".net"), init]})
     out.with_suffix(".config.json").write_text(json.dumps(meta, indent=2))
     with out.with_suffix(".log").open("x") as f:

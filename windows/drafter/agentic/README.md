@@ -8,6 +8,14 @@
 
 A4 is the ordinary continuation with seed 4. The chart at left replays actual decisions with prices from 055. The right chart gives each of three development groups equal weight and uses known preceding words. The dotted line marks the starting network. Only complete 10,000-step arms appear at left. For measured rates use the clean-engine comparisons below when available.
 
+## Method and exposure
+
+Run `checks.py` with the existing local Python environment. It checks split isolation and the proposed attention indexes. The new training path keeps 508 positions, including the current note. It uses a negative encoded sequence start for the new conversations only. Both backward passes address the same positions as forward attention. Existing short examples keep the old indexing. The full teacher reads every prompt and verifies every emitted token on the original 061 path.
+
+Each assistant reply stores the most recent 509 prompt rows, including the last row which predicts the first emitted token. The first output token comes from the teacher. A training sample with an output of length L therefore has L − 1 possible first proposals. Only current assistant targets count, including stop decisions. The collector checks all retained input token IDs after speculative rollback. Incomplete replies and turns shorter than nine tokens are excluded from the training shard. The tensors of the previous turns supply context only.
+
+The old mix has 8,420,023 first proposal opportunities before vocabulary masking. Aim for 2,105,006 agent opportunities per epoch, using at most four references to the same shard. Collect at least about 526,000 positions for four references. Record the achieved first-position share and normalized loss share. The new turns require more masked history per target. Matching optimizer updates does not guarantee an equal number of supervised positions. Quantify this difference before interpreting a speed change.
+
 ## Predictions and comparisons recorded before training
 
 The question is whether matching the teacher on tool-using conversations buys longer accepted prefixes at the same network size. Start all continuations at the full precision again2 checkpoint from the 0c87b2b capacity study. Use its 512-wide two-layer eight-head network, optimizer reset, 10,000 steps of cosine decay from 0.0005, seed 4, TV weight 0.8, no input dropout and the final step. Keep old selection windows for calibration only. Exclude reporting windows, BFCL tasks and judge prompts from training and tuning.
