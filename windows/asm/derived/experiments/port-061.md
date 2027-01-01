@@ -25,6 +25,8 @@ The judge's quality test and five paired rounds against D029. The candidate also
 
 Paired score **+1.4%**, 5 of 5 rounds. Mean KL 8.0e-8, top-1 100%, token gap 0.
 
+**Reversed order**, the port first and D029 second, as the assembly climb asks for small gains: the port wins 5 of 5 again, in the middle by 1.4% (prefill 2,431.8 against 2,289.8, decode 312.1 against 312.3).
+
 Milliseconds per prompt, median of three:
 
 | Tokens | 12 | 24 | 40 | 64 | 80 | 96 | 128 | 256 | 512 |
