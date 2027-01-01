@@ -49,7 +49,29 @@ One run each. Our four engines write the same replies. llama.cpp's were compared
 
 1. **Our engine forgets everything between requests.** 92% of all prompt tokens had been read for the request before. llama.cpp keeps them and starts writing after 0.2 s, we after 1.8 s. So we write 3.2 times as fast, but finish only 1.23 times as fast.
 2. **From about 512 tokens on, llama.cpp reads faster**, 39% at 7,168. It reads 512 tokens in a pass, we 256, and our passes get slower as the context grows. The judge hides this.
-3. **Writing is about a third slower than on the judge's questions** (203 against 317). On 48 other questions a pass took 9.5 to 9.6 ms and brought 2.50 to 2.65 words; here it takes 11.1 ms and brings 2.2. The drafter has seen questions and answers, but no tool calls.
+3. **Writing is about a third slower than on the judge's questions** (203 against 317). On 48 other questions a pass took 9.5 to 9.6 ms and brought 2.50 to 2.65 words; here it takes 11.1 ms and brings 2.2.
+
+## Why writing is slower here
+
+C++ 063, from the judge's questions to all 12 tasks. The 3.0 and the 231 are calculated from the other numbers:
+
+| Cause | Words per pass | ms per pass | Tokens/s |
+|---|---:|---:|---:|
+| The judge's questions | about 3.0 | about 9.5 | 317 |
+| 48 varied questions are harder to guess | about 2.6 | 9.5 | 269 |
+| A long conversation makes each pass slower | about 2.6 | 11.1 | about 231 |
+| Agentic text is harder still to guess | 2.2 | 11.1 | 199 |
+
+**Passes get slower with the context**, but the drafter doesn't guess worse there:
+
+| Tokens of context | 2,000s | 3,000s | 4,000s | 5,000s | 6,000s | 7,000s |
+|---|---:|---:|---:|---:|---:|---:|
+| ms per pass | 10.15 | 10.66 | 10.90 | 11.30 | 11.50 | 11.81 |
+| Words per pass | 2.10 | 2.23 | 2.20 | 2.26 | 2.15 | 2.26 |
+
+Part of that looks avoidable. Nine runs of attention keep 4 KB per token each, so at 4,800 tokens a pass looks back at about 170 MB. The card could read that in 0.35 ms, but a pass takes about 1.6 ms longer than with a short text. Which part of the pass takes that time isn't measured yet.
+
+**The drafter has never seen anything like this.** `training_text.py` counts what it learned from, 34,040 texts with 8.6 million words of answers: none describes tools, none has a second question, a prompt has 77 tokens on average (here 4,776), and no text is longer than 513. Tool calls aren't the slow part, though: they are written fastest, and the thoughts, 73% of all words, slowest. So it should learn from whole agentic conversations. `<tool_call>` isn't in its list of 18,072 words, so each call starts with a miss, but that matters little: 6.3% of the words here are missing from the list, against 7.1% for ordinary questions of real people.
 
 ## What remembering would bring
 
@@ -72,6 +94,7 @@ python fetch.py
 uv run --with "tokenizers>=0.22,<1" --with numpy python play.py twelve 12 --engine windows/build/dory.exe
 uv run --with "tokenizers>=0.22,<1" --with numpy python replay.py twelve 2,7,9 llama.cpp llama.cpp+cache "C++ main=windows/build/dory.exe"
 python analyse.py twelve
+uv run --with "tokenizers>=0.22,<1" --with numpy python training_text.py twelve
 ```
 
 Engine paths start at the main checkout. The first run with 12 tasks takes about 8 minutes, and every engine in the replay about 2 to 3.
