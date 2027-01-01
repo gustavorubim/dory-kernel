@@ -1,6 +1,7 @@
 """Independent A/A review after drift, plus locked post-selection replays. No official records."""
 import argparse
 import json
+import statistics
 from lab import HERE, preflight
 from port063 import WORK, prepare, bench, Observed
 from validation import stats_one, check
