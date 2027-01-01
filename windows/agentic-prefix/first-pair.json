@@ -1,0 +1,88 @@
+{
+  "names": [
+    "dev-R-cold1",
+    "dev-R-warm1"
+  ],
+  "pairs": [
+    {
+      "before": {
+        "mode": "control",
+        "weights": "R",
+        "tasks": 40,
+        "source": "dev-R",
+        "live": true,
+        "total": 192.501091299986,
+        "prefill": 62.10186969999998,
+        "prompt": 157876,
+        "reused": 0,
+        "decoded": 32950,
+        "decode_tps": 253.09338356883816,
+        "service": 192.2909704002086,
+        "requests": 193,
+        "ttft": 0.3223440756483264,
+        "decode": 130.18910070020863,
+        "peak_bytes": 0,
+        "first_requests": 38.234649399877526,
+        "later_requests": 154.05632100033108,
+        "first_prompt_s": 6.4928088,
+        "later_prompt_s": 55.6090609,
+        "hits": 0
+      },
+      "after": {
+        "mode": "on",
+        "weights": "R",
+        "tasks": 40,
+        "source": "dev-R",
+        "live": true,
+        "total": 164.95012930006487,
+        "prefill": 34.571048600000005,
+        "prompt": 157876,
+        "reused": 72960,
+        "decoded": 32950,
+        "decode_tps": 253.1598091643679,
+        "service": 164.72598949982785,
+        "requests": 193,
+        "ttft": 0.17968386373032666,
+        "decode": 130.15494089982784,
+        "peak_bytes": 444071936,
+        "first_requests": 38.25775180000346,
+        "later_requests": 126.46823769982439,
+        "first_prompt_s": 6.5123554,
+        "later_prompt_s": 28.0586932,
+        "hits": 153
+      }
+    }
+  ],
+  "medians": [
+    {
+      "total": 192.501091299986,
+      "prefill": 62.10186969999998,
+      "decode": 130.18910070020863,
+      "decode_tps": 253.09338356883816,
+      "ttft": 0.3223440756483264,
+      "first_requests": 38.234649399877526,
+      "later_requests": 154.05632100033108
+    },
+    {
+      "total": 164.95012930006487,
+      "prefill": 34.571048600000005,
+      "decode": 130.15494089982784,
+      "decode_tps": 253.1598091643679,
+      "ttft": 0.17968386373032666,
+      "first_requests": 38.25775180000346,
+      "later_requests": 126.46823769982439
+    }
+  ],
+  "matched": {
+    "speedup": 1.1670260103270516,
+    "saved": 0.14312106915272915,
+    "ci95": [
+      1.153646504388488,
+      1.181615351283649
+    ],
+    "faster": 40
+  },
+  "speedups": [
+    1.1670260103270516
+  ]
+}

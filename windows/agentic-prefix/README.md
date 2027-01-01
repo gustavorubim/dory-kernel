@@ -4,6 +4,18 @@
 
 This is a separate agent workload study on 061. The Windows judge sends independent prompts and cannot score this effect. No change to the judge, accepted executable, model, drafter, greedy verification or main. Compare the same weights in both arms. Keep the cache opt-in, process-local and valid only for consecutive chat requests. Cache model state only. Never cache answers.
 
+## First paired result
+
+![Cold and cached agent task timings](first-pair.png)
+
+The same 40 synthetic development tasks with 193 live requests took 192.50 seconds on 061 and 164.95 seconds with the prefix cache. All 40 tasks ran faster. Mean time to the first token fell from 322 to 180 ms. Generating tokens after that stayed at 253.1 versus 253.2 tokens/s. End-to-end speed was 1.167×, with a paired whole-task 95% bootstrap interval of 1.154× to 1.182×. This interval describes variation across these tasks. A single run in each condition cannot quantify run-to-run timing noise.
+
+All 33,143 output tokens including initial tokens, stop positions, tool arguments, returned observations and final state matched. The same two capped replies are included. These numbers are for research weights R (again2), the ordinary 061 executable and a second build with cache enabled. Each conversation started cold. The following 153 requests reused 72,960 of 157,876 total input tokens.
+
+Reading prompts took only 32.3% of the initial time here. Reusing 46.2% of input tokens implies a simple estimate of 1 / (1 − 0.323 × 0.462) = 1.175×. That explains the gap from the original 1.62× estimate based on longer conversations. Reuse cuts prompt time. The drafter still has to improve decode throughput separately.
+
+[First paired results](first-pair.json) · [Chart and paired resampling](report.py)
+
 ## Correctness
 
 The first boundary test compared the original CUDA 061 executable built from 725ac13 with the experimental cache, both using frozen again2. All 664 output tokens across 56 requests matched. Predicted and observed reuse agreed for each request, totaling 48,896 prefix tokens. Fifteen pages occupied 832,634,880 bytes (794 MiB) at full context. The final GPU sample had 7,518 MiB free.
