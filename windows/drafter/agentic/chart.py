@@ -63,7 +63,7 @@ def training():
     a.set_ylim(min(v)-1.7, max(v)+1.9)
     for i, val in enumerate(v):
         a.annotate(f"{val:.2f}", xy=(i, val), xytext=(0, 11), textcoords="offset points",
-                   ha="center", weight="bold", color=colors[1])
+                   ha="center", weight="bold", color=colors[1],bbox=dict(facecolor="white",edgecolor="none",alpha=.92,pad=.5))
     if len(v) > 5:
         a.tick_params(axis="x", rotation=25, labelsize=8)
     b.set_title("Teacher-forced tokens per pass", loc="left", size=11, weight="bold", pad=14)
@@ -128,7 +128,7 @@ def hill():
     all_runs = read(HERE / "measurements.json")
     agent = {k[4:]:v for k,v in all_runs.items()
              if k.startswith("dev-") and v["engine"] == "trace" and v["tasks"] == 40}
-    names = ["R"] + sorted(n for n in agent if n != "R")
+    names = ["R"] + sorted(n for n in agent if n != "R" and n.endswith("4"))
     if len(names) < 2:
         return
     fig,(a,b) = frame("Dory V2   /   Drafter hill climb",

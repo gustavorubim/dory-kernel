@@ -43,5 +43,16 @@
     "close": 115,
     "close_accepted": 107,
     "outside_proposal": 14
+  },
+  "dev-D4": {
+    "positions": 230,
+    "open": 115,
+    "accepted": 212,
+    "open_accepted": 108,
+    "neural": 212,
+    "continued": 197,
+    "close": 115,
+    "close_accepted": 104,
+    "outside_proposal": 18
   }
 }
