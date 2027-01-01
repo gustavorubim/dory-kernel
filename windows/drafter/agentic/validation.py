@@ -97,6 +97,7 @@ def clean():
     bx.set_xticks(np.arange(1,max(number)+1))
     bx.set_xlim(.7,max(number)+.3)
     bx.set_xlabel("Run pair")
+    bx.yaxis.set_major_locator(plt.matplotlib.ticker.MultipleLocator(2))
     bx.yaxis.set_major_formatter(plt.matplotlib.ticker.StrMethodFormatter("{x:.0f}%"))
     bx.margins(y=.38)
     bx.legend(loc="upper center",ncol=2,frameon=False,fontsize=9)
