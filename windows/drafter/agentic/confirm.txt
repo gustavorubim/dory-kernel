@@ -1,0 +1,48 @@
+How can I tell a memorable story about my first day at a new school?
+Explain why soap bubbles reflect a changing pattern of colors.
+Design an afternoon of quiet activities for a group of visitors to a nature center.
+Give practical suggestions for packing a fragile ceramic bowl for a move.
+Describe how a sundial works to someone who has never used one.
+Write a short invitation for a neighborhood seed exchange next Sunday.
+Offer a few strategies for listening carefully when learning a new language.
+What makes a jazz trio sound different from a full brass band?
+Invent a short dialogue between a lost mitten and a cheerful scarf.
+How can a small club choose a meeting place that most people can reach?
+Walk me through organizing a drawer of loose cables by function.
+Write a pep talk for a chess player about to enter a first tournament.
+Write a Python function that rotates a list by k positions, including negative values of k.
+A C loop with unsigned i uses i >= 0 as its termination condition while counting down. Explain the problem and give a fix.
+Show an SQL query to select products whose stock is below their category average.
+Design three tests for a parser of times written as HH:MM.
+Explain why a nested loop over two growing collections might become expensive.
+Show how to implement an immutable update of an array item in JavaScript.
+Write a concise C# example that maps a string sequence to counts by initial letter.
+Compare the use of a stack and a queue for traversing a tree.
+In Python, use a context manager to record the elapsed time of a block.
+Write pseudocode for a minimum spanning tree of a small connected graph.
+Why is comparing two calculated decimals for exact equality sometimes unreliable? Show an example.
+Build a small HTML table with three rows of fruit names and quantities and accessible headers.
+A courier covers 35 km at 14 km/h and 27 km at 18 km/h. Find the average speed.
+A square is divided into 49 identical squares of side length 6. What is the perimeter of the original square?
+If the ratio of red to green ribbons is 7 to 3 and there are 90 ribbons, how many are green?
+How many different three-letter arrangements can be formed from the letters in PLANT without repetition?
+Find x if 4 times the sum of x and 9 equals 7x minus 12.
+A clock gains 90 seconds each day. How far ahead is it after 16 days?
+Compute the least common multiple of 24, 35 and 54. Explain each step.
+Two workers finish a task alone in 8 and 12 hours respectively. How long will it take if they work together?
+Write 0.272727 repeating as a fraction in simplest form.
+What is the angle between a clock's hands at 5:20?
+Calculate the surface area of a closed cylinder with radius 3 and height 8 in terms of pi.
+Find the mean of the first ten positive multiples of 9.
+Create an agenda from this note. Review last quarter, choose a venue, discuss the poster draft, confirm who will order supplies.
+Condense this into one neutral sentence. Everyone enjoyed the first two talks and stayed late for questions. A few people said the room was cold.
+Make this sign more welcoming. No food beyond this point. Water in sealed bottles is allowed.
+List the names and destinations in JSON. Piers heads to Milan, Jo goes to Oslo and Fran travels to Lyon.
+Turn these facts into a short incident report. The hallway light failed at noon, the caretaker changed the bulb at 12:30, and the circuit was checked at one.
+Explain both meanings of this sentence. I saw a man on a hill with a telescope.
+Rewrite the following directions in numbered steps. Leave the station by the north exit, cross the square, follow the blue signs and take the lift to level three.
+Produce a Markdown table of stock. Pine boards 26, oak boards 17, maple boards 9. Mark quantities below 10 as low.
+Write a short project summary from these milestones. Survey finished in July, drawings approved in September, construction begins in February.
+Translate into Portuguese. The train is running ten minutes late and will arrive on platform seven.
+Provide a neutral title and a two-line abstract for an article about restoring a canal towpath with volunteers.
+Compare these plans in a paragraph. Option A seats 40 people at a cost of 200. Option B seats 65 people at a cost of 390.
