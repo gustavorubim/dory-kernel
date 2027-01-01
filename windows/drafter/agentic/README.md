@@ -16,6 +16,29 @@ Each assistant reply stores the most recent 509 prompt rows, including the last 
 
 The old mix has 8,420,023 first proposal opportunities before vocabulary masking. Aim for 2,105,006 agent opportunities per epoch, using at most four references to the same shard. Collect at least about 526,000 positions for four references. Record the achieved first-position share and normalized loss share. The new turns require more masked history per target. Matching optimizer updates does not guarantee an equal number of supervised positions. Quantify this difference before interpreting a speed change.
 
+## Reproduction
+
+The scripts use local Windows assets from the capacity and agent benchmark worktrees. They validate the historical trainer, chat renderer, 061 sources and D029 launcher identity. Keep the research worktree at `worktrees/win-drafter-agentic` and use the existing offline Python with NumPy and tokenizers. The plots need the existing Matplotlib environment. Launch one phase at a time, after the previous one exits. The deadline in `lab.py` enforces the owner's current GPU allocation. A later run needs its own authorized time window and lab output folder.
+
+| Phase | Command from this folder |
+| --- | --- |
+| Local source and index checks | `python -B checks.py` |
+| Matched continuation | `python -B lab.py build` then `python -B lab.py A` |
+| Clean copies | `python -B stage.py cuda M R --build` and `python -B stage.py asm S R --build` |
+| Pass counters and training collector | `python -B stage.py trace R M --build` |
+| Export and verify | `python -B checkpoint.py R` then `python -B checkpoint.py A4` |
+| Optional markers | `python -B checkpoint.py markers` |
+| Pilot | `python -B play.py pilot --count 12 --capture` |
+| Check pilot rows | `python -B shard.py pilot-shard pilot --audit` |
+| Turn training | `python -B mix.py build` then smoke-test B and C with `--data pilot-shard --smoke` |
+| Agent development | `python -B play.py dev-R --split dev --count 40` |
+| General development | `python -B play.py general-R --kind general --split dev --count 48 --limit 160` |
+| Clean paired timings | `python -B paired.py TAG SOURCE cuda R A4 --repeats 5` with an existing token recording as SOURCE |
+| Instrumented acceptance | `python -B stats.py dev-R --verbose` |
+| Refresh training chart | `python -B replay_policy.py more_text again A4` then `python -B chart.py --refresh A4` |
+
+Each task contains up to two questions and four requests per question. The simulator records the exact generated argument strings and tool responses. The task's primary-operation flag only checks the intended primary reference. It does not certify the quality of an answer. Clean decode time includes the interval between prefill completion and the last streamed response. Decode counts exclude the first token. For the separate cache study, end-to-end time includes reading the prompt. Bootstrap intervals resample complete tasks in pairs, keeping their turns together.
+
 ## Predictions and comparisons recorded before training
 
 The question is whether matching the teacher on tool-using conversations buys longer accepted prefixes at the same network size. Start all continuations at the full precision again2 checkpoint from the 0c87b2b capacity study. Use its 512-wide two-layer eight-head network, optimizer reset, 10,000 steps of cosine decay from 0.0005, seed 4, TV weight 0.8, no input dropout and the final step. Keep old selection windows for calibration only. Exclude reporting windows, BFCL tasks and judge prompts from training and tuning.
