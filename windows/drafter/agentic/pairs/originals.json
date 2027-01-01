@@ -1,0 +1,82 @@
+{
+  "cuda": {
+    "original": "M",
+    "single_run": {
+      "engine": "cuda",
+      "weights": "M",
+      "single_step": false,
+      "tasks": 40,
+      "clipped": 13,
+      "requests": 171,
+      "prompt": 141143,
+      "tokens": 32470,
+      "decode": 32299,
+      "decode_tps": 238.46920246511806,
+      "seconds": 191.15173710003728,
+      "prefill": 55.70867080000002,
+      "ttft_ms": 326.6796023399046,
+      "passes": 0,
+      "matched": true
+    },
+    "identities": {
+      "M": {
+        "engine": "cuda",
+        "weights": "M",
+        "exe": "2878628f2eaffcb73aa2c2a09d3b6d905d21c0fb6816554b6fc6db62dcbb54c6",
+        "net": "b883480ed334db5abc396dfde82a30018dbb35c2bc7a241dbc26e8dc5c6da681"
+      },
+      "R": {
+        "engine": "cuda",
+        "weights": "R",
+        "exe": "2878628f2eaffcb73aa2c2a09d3b6d905d21c0fb6816554b6fc6db62dcbb54c6",
+        "net": "aff948431aeb207cb0737312c8e8ad01c81ba86ff9d64ed44b56f9a739282ac0"
+      },
+      "D4": {
+        "engine": "cuda",
+        "weights": "D4",
+        "exe": "2878628f2eaffcb73aa2c2a09d3b6d905d21c0fb6816554b6fc6db62dcbb54c6",
+        "net": "1861f74a66463734a5e36da139567423e43c8b84a7adfbfe549f79b3deadcad7"
+      }
+    }
+  },
+  "asm": {
+    "original": "S",
+    "single_run": {
+      "engine": "asm",
+      "weights": "S",
+      "single_step": false,
+      "tasks": 40,
+      "clipped": 13,
+      "requests": 171,
+      "prompt": 141143,
+      "tokens": 32470,
+      "decode": 32299,
+      "decode_tps": 232.92214914387878,
+      "seconds": 195.69219569925917,
+      "prefill": 57.02354560000002,
+      "ttft_ms": 334.41731871217377,
+      "passes": 0,
+      "matched": true
+    },
+    "identities": {
+      "S": {
+        "engine": "asm",
+        "weights": "S",
+        "exe": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+        "net": "e52f2ad260de0cdae0a2a26d57bf4d5aa15209c4eed95949cd1cf866c881c834"
+      },
+      "R": {
+        "engine": "asm",
+        "weights": "R",
+        "exe": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+        "net": "aff948431aeb207cb0737312c8e8ad01c81ba86ff9d64ed44b56f9a739282ac0"
+      },
+      "D4": {
+        "engine": "asm",
+        "weights": "D4",
+        "exe": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+        "net": "1861f74a66463734a5e36da139567423e43c8b84a7adfbfe549f79b3deadcad7"
+      }
+    }
+  }
+}
