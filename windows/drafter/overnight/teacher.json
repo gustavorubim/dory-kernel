@@ -1,0 +1,9 @@
+{
+  "prompts": 4800,
+  "windows": 4800,
+  "rows": 1456830,
+  "emitted": 1245416,
+  "first_targets": 1240616,
+  "tokens_sha256": "1ceaae633dbcfcea4bebe7e8bad1408b0acee5ca0c17a215ee806bbf9e2cac60",
+  "states_sha256": "5e4b77e07690dbdf005edb08b48573853c6d47c75d118c116741bbb644771710"
+}
