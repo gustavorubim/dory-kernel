@@ -16,6 +16,17 @@ The plot compares request times inside the client, excluding external tool handl
 
 [Aggregate data](combined.json) · [Chart and verification](combined.py). Run `python -B combined.py --collect` after the lab comparisons to check the local recordings against the frozen reference and collect the measurements. Use `python -B combined.py` to plot the saved aggregates. Each cached comparison ran `compare.py confirm-cache-ENGINE on --target ENGINE --weights D4 --source confirm-greedy --live` with ENGINE set to `cuda` or `asm`.
 
+### Throughput including prompt time
+
+For a comparison with the engines' [original weights](https://github.com/gustavorubim/dory-kernel/blob/win/drafter-agentic/windows/drafter/agentic/pairs/originals.json), divide all 32,470 output tokens by total request time. This includes the first token and the wait to read each prompt. The decode metric in the drafter study excludes each request's first choice and prefill time.
+
+| Engine | Original drafter, cold | D4 with cache | Request time saved |
+| --- | ---: | ---: | ---: |
+| CUDA 061 | 169.9 tokens/s | 230.8 tokens/s | 26.4% |
+| ASM D029 | 165.9 tokens/s | 229.7 tokens/s | 27.8% |
+
+This combines two changes in a single comparison. Each endpoint is one run on the same generated conversations. The original weights used replayed requests. The cache variant rebuilt those requests live. Time in external tools is excluded. The chart above separates the effect of reusing a prefix with D4 fixed.
+
 ## First paired result
 
 ![Cold and cached agent task timings](first-pair.png)
