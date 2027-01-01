@@ -20,6 +20,12 @@ The [20 transfer scenarios](transfer.py) reserve calendars, in-memory configurat
 
 A4 is the ordinary continuation with seed 4. The chart at left replays actual decisions with prices from 055. The right chart gives each of three development groups equal weight and uses known preceding words. The dotted line marks the starting network. Only complete 10,000-step arms appear at left. For measured rates use the clean-engine comparisons below when available.
 
+## Ordinary text
+
+All 48 general development prompts use 160-token continuations. The first run with thinking enabled spent the entire budget reasoning. Keep that original measurement for comparison, and add a second view of the same prompts with the template's thinking-disabled suffix and the same token cap. This additional check measures emitted answers, including code and math, before concluding anything about generalization. It does not introduce a new task set.
+
+The [separate cache experiment](https://github.com/gustavorubim/dory-kernel/tree/win/agentic-prefix/windows/agentic-prefix) times prefix reuse while keeping the drafter fixed. Its first live pair took 192.5 and 165.0 seconds, with identical outputs.
+
 ## Method and exposure
 
 Run `checks.py` with the existing local Python environment. It checks split isolation and the proposed attention indexes. The new training path keeps 508 positions, including the current note. It uses a negative encoded sequence start for the new conversations only. Both backward passes address the same positions as forward attention. Existing short examples keep the old indexing. The full teacher reads every prompt and verifies every emitted token on the original 061 path.

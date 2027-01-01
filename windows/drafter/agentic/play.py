@@ -185,10 +185,10 @@ def interact(world, engine, words, limit):
 
 def fresh(split, kind, start, count, engine, words, limit):
     for i in range(start, start + count):
-        if kind == "general":
-            prompt = ordinary(words, split, i)
+        if kind in ("general", "direct"):
+            prompt = ordinary(words, split, i, direct=kind == "direct")
             res = engine.ask(prompt, limit)
-            yield dict(id=f"{split}-general-{i}", family=("chat", "code", "math", "document")[i // 12],
+            yield dict(id=f"{split}-{kind}-{i}", family=("chat", "code", "math", "document")[i // 12],
                        requests=[dict(prompt=prompt, n=limit, turn=0, step=0, **res)])
         elif kind == "transfer":
             from transfer import Transfer
@@ -296,7 +296,7 @@ if __name__ == "__main__":
     p.add_argument("--engine", choices=["trace", "cuda", "asm"], default="trace")
     p.add_argument("--weights", default="R")
     p.add_argument("--split", choices=["train", "dev", "confirm"], default="train")
-    p.add_argument("--kind", choices=["agent", "general", "edge", "transfer"], default="agent")
+    p.add_argument("--kind", choices=["agent", "general", "direct", "edge", "transfer"], default="agent")
     p.add_argument("--start", type=int, default=0)
     p.add_argument("--count", type=int, default=0)
     p.add_argument("--limit", type=int, default=448)

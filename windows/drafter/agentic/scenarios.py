@@ -228,9 +228,10 @@ class World:
                     primary_ok=self.expected[0] in self.done, mode=self.mode, extended=self.extended)
 
 
-def ordinary(words, split, index):
+def ordinary(words, split, index, direct=False):
     q = (HERE / f"{split}.txt").read_text(encoding="utf8").splitlines()[index]
-    text = chat.START + "user\n" + q + chat.END + chat.START + "assistant\n<think>\n"
+    ending = "<think></think>" if direct else "<think>\n"
+    text = chat.START + "user\n" + q + chat.END + chat.START + "assistant\n" + ending
     return words.ids(text)
 
 

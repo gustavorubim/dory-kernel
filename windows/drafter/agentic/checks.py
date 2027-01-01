@@ -1,5 +1,4 @@
 """CPU checks for task separation, token masking, pass accounting and attention indexing."""
-from itertools import chain
 import json
 import numpy as np
 from lab import HERE
@@ -49,6 +48,7 @@ def test_tools():
     for split in ("dev", "confirm"):
         q = [tuple(ordinary(words, split, i)) for i in range(48)]
         questions.extend(q)
+        assert all(ordinary(words, split, i, True)[-2:] == [12,13] for i in range(48))
     assert len(set(questions)) == 96
     lengths = []
     for i in range(120):

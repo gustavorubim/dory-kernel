@@ -13,7 +13,7 @@ def groups(task, r, p):
     at = p["pass"]
     length = len(r["prompt"]) + at
     yield "all"
-    yield list(phases(r["out"]))[at]
+    yield ("stop" if r["out"][at] in (2,11) else "answer") if r["prompt"][-1] == 13 else list(phases(r["out"]))[at]
     yield "ctx" + ("0-1023" if length < 1024 else "1024-2047" if length < 2048 else "2048-4095")
     yield "after_tool" if r["step"] else ("followup" if r["turn"] else "initial")
     if r["out"][at] in (14, 15):
