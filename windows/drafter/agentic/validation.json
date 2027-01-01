@@ -1,0 +1,67 @@
+{
+  "pilot-single": {
+    "engine": "trace",
+    "weights": "R",
+    "single_step": true,
+    "tasks": 12,
+    "clipped": 0,
+    "requests": 51,
+    "prompt": 42899,
+    "tokens": 7800,
+    "decode": 7749,
+    "decode_tps": 118.4624212459679,
+    "seconds": 82.2034806998563,
+    "prefill": 16.7903318,
+    "ttft_ms": 329.5968549004208,
+    "passes": 7749,
+    "matched": false,
+    "tpp": 1.0
+  },
+  "pilot-clean": {
+    "engine": "cuda",
+    "weights": "R",
+    "single_step": false,
+    "tasks": 12,
+    "clipped": 0,
+    "requests": 51,
+    "prompt": 42899,
+    "tokens": 7800,
+    "decode": 7749,
+    "decode_tps": 240.01304451797503,
+    "seconds": 49.15885040006833,
+    "prefill": 16.873105199999998,
+    "ttft_ms": 331.39504902019144,
+    "passes": 0,
+    "matched": true,
+    "reference": "pilot-single",
+    "paired": {
+      "decode": {
+        "gain": 1.0260690436136457,
+        "interval": [
+          0.9757161521451546,
+          1.0737926911556748
+        ],
+        "wins": 12,
+        "losses": 0
+      },
+      "elapsed": {
+        "gain": 0.6722010386911332,
+        "interval": [
+          0.5809836081497685,
+          0.747257763526523
+        ],
+        "wins": 12,
+        "losses": 0
+      },
+      "prefill": {
+        "gain": -0.004905641197566757,
+        "interval": [
+          -0.0059868584458057095,
+          -0.004093473356461444
+        ],
+        "wins": 0,
+        "losses": 12
+      }
+    }
+  }
+}
