@@ -16,6 +16,8 @@ Reading prompts took only 32.3% of the initial time here. Reusing 46.2% of input
 
 [First paired results](first-pair.json) · [Chart and paired resampling](report.py)
 
+The [D029 cache prototype](ASM.md) also passed the boundary tests with an unchanged GPU image.
+
 ## Correctness
 
 The first boundary test compared the original CUDA 061 executable built from 725ac13 with the experimental cache, both using frozen again2. All 664 output tokens across 56 requests matched. Predicted and observed reuse agreed for each request, totaling 48,896 prefix tokens. Fifteen pages occupied 832,634,880 bytes (794 MiB) at full context. The final GPU sample had 7,518 MiB free.

@@ -1,5 +1,7 @@
 # Cross-engine check for C16
 
+The D029 cache prototype matched all 664 output tokens and the expected reuse count on 56 requests, including the full-context and divergence tests. It reused 48,896 input positions, with 832,634,880 bytes of allocated checkpoint storage and 7,116 MiB free at the last sample. These results are for R weights in separate copies of the original and modified hosts.
+
 The research executable built with a changed host. The cubin extracted from that executable and the cubin produced by ptxas both matched the D029 SHA-256 digest `b995eaecc0e7b7b96a55bcec08d7a6dff0923b3e88c4e39d5489d129a5945a7c`. The cache adds no GPU instructions to inference kernels. Copying snapshots uses CUDA device-to-device transfers.
 
 Run `build.py --build --target asm R` and `compare.py edge-asm-R test --target asm` with the study's pinned local assets. The original launcher verifies the model, accepted executable and original weights before the research harness uses its own copies.
