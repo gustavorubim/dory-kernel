@@ -2,15 +2,16 @@
 import argparse
 import json
 import numpy as np
-from lab import HERE, digest
-from play import DATA, load, compare_task
-from paired import contrast
-from stats import vectors
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
 
 SUMMARY = HERE / "validation.json"
 
 
 def check(name, reference=None):
+    from lab import digest
+    from play import DATA, load, compare_task
     summary = json.loads((DATA / f"{name}.summary.json").read_text())
     config = json.loads((DATA / f"{name}.config.json").read_text())
     path = DATA / f"{name}.jsonl"
@@ -23,6 +24,7 @@ def check(name, reference=None):
 
 
 def stats_one(name, reference=None):
+    from stats import vectors
     tasks, cfg = check(name, reference)
     v = vectors(tasks)
     nt, npass, secs, wall, pre, prompt, nq, ttft = v.sum(axis=0)
@@ -37,6 +39,7 @@ def stats_one(name, reference=None):
 
 
 def compare(names, refname):
+    from paired import contrast
     data=json.loads(SUMMARY.read_text()) if SUMMARY.exists() else {}
     base, a, summary=stats_one(refname)
     data[refname]=summary

@@ -95,6 +95,8 @@ The old mix has 8,420,023 first proposal opportunities before vocabulary masking
 
 The scripts use local Windows assets from the capacity and agent benchmark worktrees. They validate the historical trainer, chat renderer, 061 sources and D029 launcher identity. Keep the research worktree at `worktrees/win-drafter-agentic` and use the existing offline Python with NumPy and tokenizers. The plots need the existing Matplotlib environment. Launch one phase at a time, after the previous one exits. The deadline in `lab.py` enforces the owner's current GPU allocation. A later run needs its own authorized time window and lab output folder.
 
+The pinned [chat renderer](https://github.com/gustavorubim/dory-kernel/tree/ab745d2/windows/agentic) lives in `worktrees/win-agentic-bench`. The [exporter and trainer](https://github.com/gustavorubim/dory-kernel/tree/0c87b2b/windows/drafter) use `worktrees/win-drafter-capacity` and its existing local assets in `build/attention/arena`. Training also requires the nine original sources, scales, initialization, calibration windows and local model. The combined cache report uses both study worktrees. A checkout alone can reproduce the figures from aggregates with Python, NumPy and Matplotlib using `chart.py`, `validation.py chart`, `misses.py`, `transfer_report.py` and the cache branch's `turns.py` and `combined.py`. For the other scripts use the full local lab layout.
+
 | Phase | Command from this folder |
 | --- | --- |
 | Local source and index checks | `python -B checks.py` |
@@ -106,9 +108,17 @@ The scripts use local Windows assets from the capacity and agent benchmark workt
 | Pilot | `python -B play.py pilot --count 12 --capture` |
 | Check pilot rows | `python -B shard.py pilot-shard pilot --audit` |
 | Turn training | `python -B mix.py build` then smoke-test B and C with `--data pilot-shard --smoke` |
-| Agent development | `python -B play.py dev-R --split dev --count 40` |
-| General development | `python -B play.py general-R --kind general --split dev --count 48 --limit 160` |
-| Clean paired timings | `python -B paired.py TAG SOURCE cuda R A4 --repeats 5` with an existing token recording as SOURCE |
+| Full training shard | Follow the exact collection ranges and audit in [shard.md](shard.md) |
+| Training | `python -B mix.py B`, `python -B mix.py C`, `python -B mix.py D --vocabulary C` and `python -B mix.py D --vocabulary C --seed 5` |
+| Stage each completed network | `python -B checkpoint.py D4` for D4 and the corresponding names for the other arms |
+| Agent development | `python -B play.py dev-R --split dev --count 40 --warm` |
+| General development | `python -B play.py general-R --kind general --split dev --count 48 --limit 160 --warm` and repeat with `direct-R` and `--kind direct` |
+| Replay a candidate | `python -B play.py dev-D4 --weights D4 --source dev-R --warm`. Use the other weights and source names for the remaining development arms. |
+| Frozen confirmation | `python -B play.py confirm-greedy --single --split confirm --count 40 --warm` |
+| Clean paired timings | `python -B paired.py confirm-cuda confirm-greedy cuda R D4 --repeats 5` and the same with both occurrences of `cuda` replaced by `asm` |
+| Verify full runs | `python -B held.py cuda 5` and `python -B held.py asm 5` after all five pairs, then `python -B validation.py chart` |
+| Additional deployed controls | `python -B play.py confirm-M --engine cuda --weights M --source confirm-greedy --warm` and `python -B play.py confirm-S --engine asm --weights S --source confirm-greedy --warm` |
+| Separate workflow comparison | `python -B play.py transfer-R --engine cuda --kind transfer --split confirm --count 20 --limit 640 --warm` then change the run name to `transfer-D4` and add `--weights D4 --reference transfer-R` |
 | Instrumented acceptance | `python -B stats.py dev-R --verbose` |
 | Refresh training chart | `python -B replay_policy.py more_text again A4` then `python -B chart.py --refresh A4` |
 
