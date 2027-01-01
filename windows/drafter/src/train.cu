@@ -20,6 +20,13 @@
 // place, a = V h + E[w] + P[i] + B E[word i], and only the unknown words are trained. The number of known words is 0 to the
 // size of the block - 1, all equally likely.
 //
+// The notes on earlier words can be smaller:
+//   KVH=2 (when compiling): grouped-query attention, arXiv 2305.13245. The 8 heads ask their own questions, but every 4 of them
+//   share a key and a value.
+//   --latent 128: multi-head latent attention, DeepSeek-V2, arXiv 2405.04434. Of each word only c = R norm(a) is kept, 128 numbers,
+//   and all heads' keys K c and values X c are made from it. With --shared 1 all layers use the same c, as in cross-layer
+//   attention, arXiv 2405.12981.
+//
 // Other variants: --layers more than one, --untied 1 (each guess has weights of its own), --linear 1 (a memory that fades
 // instead of attention), --foresee (a learns to be what it will be when the next word is there), --muon 1, 2 or 3 (Muon, NorMuon or SAMuon-lite
 // instead of Adam, for all matrices but the word tables),
@@ -55,7 +62,15 @@
 #ifndef FFX
 #define FFX 4           // how much larger the hidden layer is
 #endif
-enum : int { IN = 3 * 3072, HEADS = 8, HEAD = DIM / HEADS, FF = FFX * DIM, WORDS = AHEAD, N = 2048, LONGEST = 512 };
+#ifndef HEADS
+#define HEADS 8         // how many heads each attention has. More of them than DIM / 64 make it wider than the network
+#endif
+#ifndef KVH
+#define KVH HEADS       // how many of them have a key and a value of their own
+#endif
+enum : int { IN = 3 * 3072, HEAD = DIM / 8, SPAN = HEADS * HEAD, FF = FFX * DIM, WORDS = AHEAD, N = 2048, LONGEST = 512,
+             ASKERS = HEADS / KVH, NOTE = KVH * HEAD };     // heads that share a key, and the numbers in all keys of a word
+static_assert(NOTE % 128 == 0, "the matrix product works on 128 rows at a time, so fewer than two keys of 64 numbers are never made");
 #define FN static __device__ __forceinline__
 #define UNROLL _Pragma("unroll")
 static void check(cudaError_t e) { if (e != cudaSuccess) { fprintf(stderr, "train: %s\n", cudaGetErrorString(e)); exit(1); } }
@@ -158,9 +173,11 @@ __global__ void look_up(float *y, const float *E, const int *row) { EACH(size_t(
 __global__ void look_up_back(float *dE, const float *dy, const int *row) { EACH(size_t(N) * DIM) if (row[i / DIM] >= 0) atomicAdd(&dE[size_t(row[i / DIM]) * DIM + i % DIM], dy[i]); }
 
 // How a head weighs the distance to a past token: some don't care, others prefer the latest.
-FN float slope(int h) { return h < 4 ? 0 : 1.f / (512 >> 2 * (h - 4)); }
+FN float slope(int h) { return h < HEADS / 2 ? 0 : 1.f / (512 >> 16 / HEADS * (h - HEADS / 2)); }
 // Without the softmax this is a memory of fixed size, the sum of all k v^T, that each head forgets at its own pace.
 constexpr float FAINT = 1.f / 16;
+// Where the key or value for head h is among the notes on word s.
+FN size_t note(int s, int h) { return (size_t(s) * KVH + h / ASKERS) * HEAD; }
 // A warp per head and token. first[t]: where the text of token t starts.
 __global__ void attend(float *o, float *P, const float *q, const float *k, const float *v, const int *first, bool linear) {
     const int id = blockIdx.x * 8 + warp(), h = id % HEADS, t = id / HEADS, from = first[t], n = t - from + 1;
@@ -169,7 +186,7 @@ __global__ void attend(float *o, float *P, const float *q, const float *k, const
     float *p = P + size_t(id) * LONGEST;
     for (int s = 0; s < n; s++) {
         float score = 0;
-        UNROLL for (int j = 0; j < HEAD / 32; j++) score += x[j] * k[((from + s) * HEADS + h) * HEAD + j * 32 + lane()];
+        UNROLL for (int j = 0; j < HEAD / 32; j++) score += x[j] * k[note(from + s, h) + j * 32 + lane()];
         score = linear ? sum_lanes(score) * FAINT * expf(-slope(h) * (n - 1 - s)) : sum_lanes(score) - slope(h) * (n - 1 - s);
         if (lane() == 0) p[s] = score;
         top = fmaxf(top, score);
@@ -181,7 +198,7 @@ __global__ void attend(float *o, float *P, const float *q, const float *k, const
         for (int s = lane(); s < n; s += 32) p[s] = expf(p[s] - top) / sum;
         __syncthreads();
     }
-    for (int s = 0; s < n; s++) UNROLL for (int j = 0; j < HEAD / 32; j++) acc[j] += p[s] * v[((from + s) * HEADS + h) * HEAD + j * 32 + lane()];
+    for (int s = 0; s < n; s++) UNROLL for (int j = 0; j < HEAD / 32; j++) acc[j] += p[s] * v[note(from + s, h) + j * 32 + lane()];
     UNROLL for (int j = 0; j < HEAD / 32; j++) o[(t * HEADS + h) * HEAD + j * 32 + lane()] = acc[j];
 }
 // P becomes the gradient of the scores in `S`.
@@ -193,7 +210,7 @@ __global__ void attend_back_q(float *dq, float *S, const float *P, const float *
     float *g = S + size_t(id) * LONGEST;
     for (int s = 0; s < n; s++) {
         float e = 0;
-        UNROLL for (int j = 0; j < HEAD / 32; j++) e += d[j] * v[((from + s) * HEADS + h) * HEAD + j * 32 + lane()];
+        UNROLL for (int j = 0; j < HEAD / 32; j++) e += d[j] * v[note(from + s, h) + j * 32 + lane()];
         e = sum_lanes(e);
         if (lane() == 0) g[s] = e;
         mean += e * p[s];
@@ -201,13 +218,13 @@ __global__ void attend_back_q(float *dq, float *S, const float *P, const float *
     __syncthreads();
     for (int s = lane(); s < n; s += 32) g[s] = (linear ? g[s] * FAINT * expf(-slope(h) * (n - 1 - s)) : (g[s] - mean) * p[s]) / sqrtf(HEAD);
     __syncthreads();
-    for (int s = 0; s < n; s++) UNROLL for (int j = 0; j < HEAD / 32; j++) acc[j] += g[s] * k[((from + s) * HEADS + h) * HEAD + j * 32 + lane()];
+    for (int s = 0; s < n; s++) UNROLL for (int j = 0; j < HEAD / 32; j++) acc[j] += g[s] * k[note(from + s, h) + j * 32 + lane()];
     UNROLL for (int j = 0; j < HEAD / 32; j++) dq[(t * HEADS + h) * HEAD + j * 32 + lane()] = acc[j];
 }
 __global__ void attend_back_kv(float *dk, float *dv, const float *S, const float *P, const float *dO, const float *q, const int *first) {
-    const int id = blockIdx.x * 8 + warp(), h = id % HEADS, s = id / HEADS, from = first[s];
+    const int id = blockIdx.x * 8 + warp(), s = id / KVH, from = first[s];      // a warp per word and key
     float a[HEAD / 32] = {}, b[HEAD / 32] = {};
-    for (int t = s; t < N && first[t] == from; t++) {
+    for (int h = id % KVH * ASKERS, last = h + ASKERS; h < last; h++) for (int t = s; t < N && first[t] == from; t++) {
         const size_t at = size_t(t * HEADS + h) * LONGEST + s - from;
         const float g = S[at], p = P[at];
         UNROLL for (int j = 0; j < HEAD / 32; j++) {
@@ -610,8 +627,11 @@ int main(int argc, char **argv) {
     const float unit = 1 / sqrtf(DIM);
     Weights &V = weights("V", DIM, IN, 1 / sqrtf(IN)), &E = weights("E", padded, DIM, 0, E0), &U = weights("U", padded, DIM, 0, U0);
     Weights &A = weights("A", DIM, DIM, unit), &C = weights("C", FF, DIM, unit), &D = weights("D", DIM, FF, 0);
-    Weights &Q = weights("Q", DIM, DIM, unit), &K = weights("K", DIM, DIM, unit), &X = weights("X", DIM, DIM, unit), &O = weights("O", DIM, DIM, 0), &P = weights("P", WORDS, DIM, unit);
-    struct Layer { Weights *C[WORDS], *D[WORDS], *Q[WORDS], *O[WORDS], *K, *X, *QM, *KM, *XM, *OM; float *k, *v, *dk, *dv, *q2, *k2, *v2, *o2; };
+    const int latent = int(number("--latent", 0)), seen_by = latent ? latent : int(DIM);      // what K and X read
+    const bool shared = latent && number("--shared", 0);
+    const float unit_in = 1 / sqrtf(float(seen_by));
+    Weights &Q = weights("Q", SPAN, DIM, unit), &K = weights("K", NOTE, seen_by, unit_in), &X = weights("X", NOTE, seen_by, unit_in), &O = weights("O", DIM, SPAN, 0), &P = weights("P", WORDS, DIM, unit);
+    struct Layer { Weights *C[WORDS], *D[WORDS], *Q[WORDS], *O[WORDS], *K, *X, *R, *QM, *KM, *XM, *OM; float *k, *v, *dk, *dv, *c, *dc, *q2, *k2, *v2, *o2; };
     auto same = [&](Weights **to, Weights *w) { for (int i = 0; i < WORDS; i++) to[i] = w; };
     std::vector<Layer> net(layers);
     Weights *step[WORDS]; same(step, &A);
@@ -619,8 +639,9 @@ int main(int argc, char **argv) {
     for (int l = 1; l < layers; l++) {
         auto of = [&](const char *name, int rows, int cols, float size) { return &weights((name + std::to_string(l)).c_str(), rows, cols, size); };
         Layer &y = net[l];
-        same(y.C, of("C", FF, DIM, unit)); same(y.D, of("D", DIM, FF, 0)); same(y.Q, of("Q", DIM, DIM, unit)); y.K = of("K", DIM, DIM, unit); y.X = of("X", DIM, DIM, unit); same(y.O, of("O", DIM, DIM, 0));
+        same(y.C, of("C", FF, DIM, unit)); same(y.D, of("D", DIM, FF, 0)); same(y.Q, of("Q", SPAN, DIM, unit)); y.K = of("K", NOTE, seen_by, unit_in); y.X = of("X", NOTE, seen_by, unit_in); same(y.O, of("O", DIM, SPAN, 0));
     }
+    for (int l = 0; latent && l < layers; l++) net[l].R = shared && l ? net[0].R : &weights(("R" + std::to_string(l)).c_str(), latent, DIM, unit);
     Weights *M1 = block == 3 ? &weights("M1", padded, DIM, unit) : nullptr, *M2 = block == 3 ? &weights("M2", padded, DIM, 0) : nullptr;
     for (int i = 1; untied && i < WORDS; i++) {
         auto of = [&](const char *name, int l, int rows, int cols, float size) { return &weights((name + std::to_string(l) + "_" + std::to_string(i)).c_str(), rows, cols, size); };
@@ -628,6 +649,8 @@ int main(int argc, char **argv) {
         for (int l = 0; l < layers; l++) { net[l].C[i] = of("C", l, FF, DIM, unit); net[l].D[i] = of("D", l, DIM, FF, 0); net[l].Q[i] = of("Q", l, DIM, DIM, unit); net[l].O[i] = of("O", l, DIM, DIM, 0); }
     }
     const bool among = number("--among", 0) && block, all_unknown = number("--unknown", 0);
+    if (int(SPAN) != int(DIM) && (among || untied)) { fprintf(stderr, "a wider attention does not go with --among or --untied\n"); return 1; }
+    if (latent % 128 || (latent && block == 4)) { fprintf(stderr, "a latent has 128 numbers, or a multiple, and not with --block 4\n"); return 1; }
     for (int l = 0; among && l < layers; l++) {
         auto of = [&](const char *name, float size) { return &weights((name + std::to_string(l)).c_str(), DIM, DIM, size); };
         net[l].QM = of("QM", unit); net[l].KM = of("KM", unit); net[l].XM = of("XM", unit); net[l].OM = of("OM", 0);
@@ -654,14 +677,15 @@ int main(int argc, char **argv) {
     struct Inner { float *n1, *s1, *q, *o, *P, *n2, *s2, *u, *m, *ms; };
     struct Step { std::vector<Inner> in; float *a, *z, *n3, *s3, *e; } s[WORDS];
     for (Step &x : s) {
-        for (int l = 0; l < layers; l++) x.in.push_back({wide(), wide(1), wide(), wide(), room<float>(size_t(N) * HEADS * LONGEST), wide(), wide(1), wide(FF), among ? wide() : nullptr, among ? wide(1) : nullptr});
+        for (int l = 0; l < layers; l++) x.in.push_back({wide(), wide(1), wide(SPAN), wide(SPAN), room<float>(size_t(N) * HEADS * LONGEST), wide(), wide(1), wide(FF), among ? wide() : nullptr, among ? wide(1) : nullptr});
         x.a = wide(); x.z = wide(); x.n3 = wide(); x.s3 = wide(1); x.e = wide();
     }
-    for (Layer &y : net) { y.k = wide(); y.v = wide(); y.dk = wide(); y.dv = wide(); }
+    for (Layer &y : net) for (float **p : {&y.k, &y.v, &y.dk, &y.dv}) *p = wide(NOTE);
+    for (int l = 0; latent && l < layers; l++) { net[l].c = shared && l ? net[0].c : wide(latent); net[l].dc = shared && l ? net[0].dc : wide(latent); }
     if (among) for (Layer &y : net) for (float **p : {&y.q2, &y.k2, &y.v2, &y.o2}) *p = wide(WORDS * DIM);
     float *dO2 = nullptr, *dq2 = nullptr, *dk2 = nullptr, *dv2 = nullptr, *dzs[WORDS] = {}, *weigh = wide(1), *was_sure = wide(WORDS);
     if (among) { for (float **p : {&dO2, &dq2, &dk2, &dv2}) *p = wide(WORDS * DIM); for (float *&d : dzs) d = wide(); }
-    float *scores = wide(padded), *dz = wide(), *dn = wide(), *db = wide(), *da = wide(), *du = wide(FF), *dO = wide(), *dq = wide(), *dnotes = wide(), *S = room<float>(size_t(N) * HEADS * LONGEST);
+    float *scores = wide(padded), *dz = wide(), *dn = wide(), *db = wide(), *da = wide(), *du = wide(FF), *dO = wide(SPAN), *dq = wide(SPAN), *dnotes = wide(), *S = room<float>(size_t(N) * HEADS * LONGEST);
     uint16_t *head = room<uint16_t>(size_t(padded) * 3072), *last = room<uint16_t>(size_t(N) * 3072);
     { float *f = room<float>(size_t(padded) * 3072); check(cudaMemcpy(f, H0, size_t(padded) * 3072 * 4, cudaMemcpyHostToDevice)); narrower(head, f, size_t(padded) * 3072); check(cudaDeviceSynchronize()); check(cudaFree(f)); }
     float *odds = room<float>(size_t(N + WORDS + 1) * padded);
@@ -742,7 +766,7 @@ int main(int argc, char **argv) {
         const float leave = learn ? dropped : 0, leave_in = learn ? dropped_in : 0, teach = learn ? mix : 0;
         if (leave_in) ALL(drop, wideN)(s[0].a, wideN, leave_in, seed);
         if (teach || (tv && learn && sharp)) { ALL(first_state, size_t(N) * 3072)(last, h); mul(odds, last, head, N, padded, 3072, false); RUN(soften, N, 256)(odds, padded, sharp ? sharp : 1); }
-        if (learn) { for (Layer &y : net) { zero(y.dk, wideN); zero(y.dv, wideN); } zero(dnotes, wideN); }
+        if (learn) { for (Layer &y : net) { zero(y.dk, size_t(N) * NOTE); zero(y.dv, size_t(N) * NOTE); } zero(dnotes, wideN); }
         double before[WORDS] = {};
         static float *plain = nullptr, *plain_size = nullptr;
         if (block == 4 && !plain) { plain = wide(); plain_size = wide(1); }
@@ -781,7 +805,11 @@ int main(int argc, char **argv) {
                     ROWS(norm)(y.n1, y.s1, x.z);
                     ahead(y.q, y.n1, *w.Q[i]);
                     // As in DFlash, the notes of every layer come straight from the model's states, so a prompt's can be made at once.
-                    if (i == 0 && block != 4) { ahead(w.k, x.in[0].n1, *w.K); ahead(w.v, x.in[0].n1, *w.X); }
+                    if (i == 0 && block != 4) {
+                        if (latent && !(shared && l)) ahead(w.c, x.in[0].n1, *w.R);
+                        const float *from = latent ? w.c : x.in[0].n1;
+                        ahead(w.k, from, *w.K); ahead(w.v, from, *w.X);
+                    }
                     if (i == 0 && block == 4) { if (l == 0) ROWS(norm)(plain, plain_size, x.a); ahead(w.k, plain, *w.K); ahead(w.v, plain, *w.X); }
                     RUN(attend, N * HEADS / 8, 256)(y.o, y.P, y.q, w.k, w.v, first, linear);
                     ahead(x.z, y.o, *w.O[i], true);
@@ -859,11 +887,18 @@ int main(int argc, char **argv) {
         auto forget = [&](int i, int l) {
             if (!attention) return;
             Step &x = s[i]; Layer &w = net[l]; Inner &y = x.in[l];
-                zero(dO, wideN); back(dO, dz, y.o, *w.O[i]);
+                zero(dO, size_t(N) * SPAN); back(dO, dz, y.o, *w.O[i]);
                 RUN(attend_back_q, N * HEADS / 8, 256)(dq, S, y.P, dO, w.k, w.v, first, linear);
-                RUN(attend_back_kv, N * HEADS / 8, 256)(w.dk, w.dv, S, y.P, dO, y.q, first);
+                RUN(attend_back_kv, N * KVH / 8, 256)(w.dk, w.dv, S, y.P, dO, y.q, first);
                 zero(dn, wideN); back(dn, dq, y.n1, *w.Q[i]);
-                if (i == 0 && block != 4) { back(dnotes, w.dk, x.in[0].n1, *w.K); back(dnotes, w.dv, x.in[0].n1, *w.X); if (l == 0) ALL(add, wideN)(dn, dnotes, wideN); }
+                if (i == 0 && block != 4) {
+                    if (latent && !(shared && l < layers - 1)) zero(w.dc, size_t(N) * latent);
+                    float *to = latent ? w.dc : dnotes;
+                    const float *from = latent ? w.c : x.in[0].n1;
+                    back(to, w.dk, from, *w.K); back(to, w.dv, from, *w.X);
+                    if (latent && !(shared && l)) back(dnotes, w.dc, x.in[0].n1, *w.R);
+                    if (l == 0) ALL(add, wideN)(dn, dnotes, wideN);
+                }
                 if (i == 0 && block == 4) { back(dnotes, w.dk, plain, *w.K); back(dnotes, w.dv, plain, *w.X); }
                 ROWS(norm_back)(dz, dn, y.n1, y.s1);
         };
@@ -915,7 +950,7 @@ int main(int argc, char **argv) {
             run(b, true, nullptr, 7);
             check(cudaMemcpy(g.data(), w.g, g.size() * 4, cudaMemcpyDeviceToHost)); check(cudaMemcpy(x.data(), w.x, x.size() * 4, cudaMemcpyDeviceToHost));
             double gg = 0; for (float a : g) gg += double(a) * a;
-            const double eps = 0.02 / sqrt(gg + 1e-30); double ls[2];
+            const double eps = number("--nudge", 0.02) / sqrt(gg + 1e-30); double ls[2];
             for (int side = 0; side < 2; side++) {
                 y = x; for (size_t i = 0; i < y.size(); i++) y[i] += float((side ? eps : -eps) * g[i]);
                 check(cudaMemcpy(w.x, y.data(), y.size() * 4, cudaMemcpyHostToDevice)); now++;

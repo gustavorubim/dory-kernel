@@ -1,0 +1,36 @@
+[
+ {
+  "name": "size_1x",
+  "about": "31 M numbers: 512 wide, 2 layers",
+  "options": {
+   "layers": 2
+  }
+ },
+ {
+  "name": "size_2x",
+  "about": "72 M numbers: 1,024 wide, 2 layers",
+  "dim": 1024,
+  "init": "all1024",
+  "options": {
+   "layers": 2
+  }
+ },
+ {
+  "name": "size_5x",
+  "about": "154 M numbers: 1,536 wide, 3 layers",
+  "dim": 1536,
+  "init": "all1536",
+  "options": {
+   "layers": 3
+  }
+ },
+ {
+  "name": "size_3x",
+  "about": "97 M numbers: 1,024 wide, 4 layers",
+  "dim": 1024,
+  "init": "all1024",
+  "options": {
+   "layers": 4
+  }
+ }
+]
