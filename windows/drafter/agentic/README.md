@@ -2,6 +2,19 @@
 
 1 January 2027. Windows training research only, based on 48d810f. The official engines and judges stay on main. No engine promotion follows from training scores. An engine candidate requires its own numbered experiment and a merge verdict.
 
+## Running the optional D4 drafter
+
+The trial uses the locally exported `build/agent-draft-20270101/runs/D4.bin` and checks its [recorded SHA-256](D4.md). The ordinary and assembly engines in main retain their original drafters. The study requires the local Dory model, the existing Windows toolchain and the local model checks. Use the same folder layout as this study, with this branch at `worktrees/win-drafter-agentic` and the optional [cache branch](https://github.com/gustavorubim/dory-kernel/tree/win/agentic-prefix/windows/agentic-prefix) at `worktrees/win-agentic-prefix`. D029 requires the accepted local export in the main checkout.
+
+From this folder, use the following with the local Python environment. The first command stages an independent lab copy and exits. The second launches the token-based chat protocol from Windows 061 with two loops and context 4,096. Use `--engine asm` instead to run the D029 variant. Omit `--prefix-cache` from both commands to use the unchanged executable. Use `--check` to verify without starting inference.
+
+```powershell
+python -B trial.py --engine cuda --prefix-cache --prepare
+python -B trial.py --engine cuda --prefix-cache
+```
+
+When using the cache, send `{"op":"cache_reset"}` before an independent conversation. Do not share a process between users. No generated answer is served from cache. The optional study build is separate from either official judge. The full-precision training checkpoints, teacher rows, logs and original model stay local under the repository's generated-data rules.
+
 ## Development hill climb
 
 [D4 is the frozen candidate for confirmation](D4.md). It kept 94% of the full-dose agent speed gain with under 0.5% change on both ordinary controls. The independent tests will not be used to change this choice.
