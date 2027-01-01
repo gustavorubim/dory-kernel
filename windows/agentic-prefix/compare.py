@@ -96,6 +96,10 @@ def duel(name, source, weights, mode, limit, live, target):
     records = list(load(source))
     if limit:
         records = records[:limit]
+    if live:
+        from play import DATA
+        cfg = json.loads((DATA / f"{source}.config.json").read_text())
+        assert cfg["kind"] == "agent" and cfg["split"] in ("dev", "confirm") and not cfg["source"]
     is_cache = mode == "on"
     engine = target if mode == "control" else variant(target)
     words = chat.Words() if live else None
@@ -110,7 +114,7 @@ def duel(name, source, weights, mode, limit, live, target):
             if is_cache:
                 reset(e)
             if live:
-                current = interact(World("dev", i), e, words, 448)
+                current = interact(World(cfg["split"], cfg["start"] + i), e, words, cfg["limit"])
                 actual = current["requests"]
             else:
                 actual = [e.ask(r["prompt"], r["n"]) for r in task["requests"]]
