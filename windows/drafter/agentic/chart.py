@@ -156,6 +156,7 @@ def hill():
                 value = f"{gain:+.1f}%" if abs(gain) >= .05 else "Flat"
                 b.annotate(value,xy=(i-.25,max(0,gain)),xytext=(0,5),textcoords="offset points",ha="center",color=colors[j],fontsize=9,weight="bold")
     b.set_xticks(np.arange(len(names)-1),names[1:])
+    b.set_xlim(-.56,len(names)-1-.44)
     b.set_ylim(-6,max(33,100*(y.max()/y[0]-1)+12))
     b.yaxis.set_major_formatter(StrMethodFormatter("{x:.0f}%"))
     b.legend(loc="upper center",bbox_to_anchor=(.5,1.04),frameon=False,ncol=3,fontsize=8,handlelength=1.0,columnspacing=1)
