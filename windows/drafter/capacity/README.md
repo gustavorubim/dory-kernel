@@ -113,6 +113,23 @@ Averaging helped when it joined six networks that had gone different ways. These
 
 I had predicted +1.5% words. Twice the depth gave 0.4%, and the layers cost 1.3% of the engine's speed. A network that starts from a finished smaller one may also need more than 10,000 steps to use its new layers.
 
+## Two to five times as many numbers
+
+The owner asked for this ladder: 4,000 steps from nothing, three guesses, the same texts, words and seed. Training was tuned on the smallest one and is the same for all.
+
+![Training curves of four sizes, and what each must gain](plots/size.png)
+
+| Numbers in the network | Shape | Words per pass | Loss | Share of a pass | Minutes of training |
+|---|---|---:|---:|---:|---:|
+| 31 million, today's | 512 wide, 2 layers | 2.051 | 2.025 | 3.1% | 5.3 |
+| 72 million, 2.3× | 1,024 wide, 2 layers | 2.037 | 1.985 | 8.3% | 12.3 |
+| 97 million, 3.1× | 1,024 wide, 4 layers | 2.038 | 1.986 | 14.0% | 20.6 |
+| 154 million, 5× | 1,536 wide, 3 layers | 1.789 | 2.556 | 21.4% | 19.3 |
+
+The table counts words on the texts that were only used for reporting. On the texts of the training curve, two and three times as large guess 0.3 and 0.4% more words. Either way they are far from the 5.3 and 10.8% that would pay for their time. I had predicted +1.5, +2.5 and +3% words.
+
+**What this doesn't show.** The larger networks were still behind at 2,000 steps and level at 3,000, so they learn more slowly and might win with much longer training. The largest one got worse in its first 1,000 steps: the learning rate that suits 512 numbers is probably too high for 1,536. Four times as large was not run. What speaks against hoping for more: `deep4` had 10,000 steps, seven guesses and a finished start, and still gained only 0.4% words.
+
 ## The rule for guessing further
 
 With a better drafter the engine might want to guess further more often. It doesn't: any limit from 0.45 to 0.55 gives 269.5 or 269.6 tokens per second (`limit.py`), and today's prices for wider passes are at their best (`prices.py`).
