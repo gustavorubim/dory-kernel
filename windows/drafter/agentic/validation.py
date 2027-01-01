@@ -71,15 +71,24 @@ def clean():
              f"{number[0]} CUDA and {number[1]} ASM paired runs    •    No prefix cache",color=grey, size=10.5)
     labels=["CUDA 061", "ASM D029"]
     ax, bx = axes
-    ax.set_title("Median decode tokens per second",loc="left",pad=13,weight="bold",size=11)
     data=np.asarray([r["median_tps"] for r in rows])
-    for i, label in enumerate(["Frozen R","D4"]):
-        bars=ax.bar(np.arange(2)+(i-.5)*.34,data[:,i],width=.31,label=label,color=colors[i])
-        ax.bar_label(bars,fmt="%.1f",padding=4,weight="bold",color=colors[i])
+    series=[("R median", colors[0]), ("D4 median", colors[1])]
+    original=HERE / "pairs/originals.json"
+    if original.exists():
+        deployed=json.loads(original.read_text())
+        native=[deployed[e]["single_run"] for e in ("cuda","asm")]
+        assert all(m["matched"] and m["tasks"] == 40 and m["decode"] == rows[0]["decoded"] for m in native)
+        data=np.column_stack(([m["decode_tps"] for m in native],data))
+        series.insert(0,("Original, 1 run","#71808e"))
+    ax.set_title("Decode tokens per second",loc="left",pad=13,weight="bold",size=11)
+    step=.73/len(series)
+    for i,(label,color) in enumerate(series):
+        bars=ax.bar(np.arange(2)+(i-(len(series)-1)/2)*step,data[:,i],width=step*.92,label=label,color=color)
+        ax.bar_label(bars,fmt="%.1f",padding=4,weight="bold",color=color,fontsize=9.5)
     ax.set_xticks([0,1],labels)
     ax.set_ylim(0,1.32*data.max())
-    ax.legend(ncol=2,frameon=False,loc="upper center",fontsize=9)
-    bx.set_title("Gain in each matched run",loc="left",pad=13,weight="bold",size=11)
+    ax.legend(ncol=len(series),frameon=False,loc="upper center",fontsize=9,handlelength=1.15,columnspacing=1.3)
+    bx.set_title("D4 gain over R in each matched run",loc="left",pad=13,weight="bold",size=11)
     for i, (label, row) in enumerate(zip(labels,rows)):
         a,b=np.array(row["runs"])
         gain=100*(b/a-1)
@@ -94,7 +103,7 @@ def clean():
     for p in axes:
         p.grid(axis="y",color="#dce4eb")
         p.tick_params(length=0,pad=6)
-    fig.text(.036,.056,"R and D4 ran in separate processes on the same RTX 4070. All generated tokens and stops matched the single-step reference.",
+    fig.text(.036,.056,"All runs used separate processes on one RTX 4070. Generated tokens and stops matched the single-step reference.",
              color=grey, size=9.3)
     fig.savefig(HERE / "confirmation.png")
 
