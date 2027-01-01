@@ -17,7 +17,7 @@ When using the cache, send `{"op":"cache_reset"}` before an independent conversa
 
 ## Development hill climb
 
-[D4 is the frozen candidate for confirmation](D4.md). It kept 94% of the full-dose agent speed gain with under 0.5% change on both ordinary controls. The independent tests will not be used to change this choice.
+[D4 is the frozen candidate for confirmation](D4.md). It kept 94% of the full-dose agent speed gain with under 0.5% change on both ordinary controls. D5 repeated the recipe with a second seed and gained 22.50% on the same development set. The independent tests will not be used to change this choice.
 
 ![Agent decode rates and ordinary-text comparisons](hill.png)
 
