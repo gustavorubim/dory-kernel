@@ -35,3 +35,27 @@ I had expected 9% for up to 64 tokens. It is 3 to 7%. For 65 to 96 tokens the sa
 | **Assembly with 063's kernels and drafter** | **262.7 (+1.8%)** | **274.7 (+2.4%)** |
 
 **Prediction** against 061: prefill ×1.02, memory ×1, decode ×1.02 on varied questions, which on the judge's four can be anything from about −2 to +6%. Score **+2.5%**, just below the bar of +3.16%, so more likely a reject than a merge. I haven't looked at the judge's own questions with this drafter.
+
+## Result
+
+**Reject** at cc193ed: score +2.3%, 5 of 5 rounds, needed +3.2%.
+
+| Median | 061 | 063 |
+|---|---:|---:|
+| Decode tokens/s | 311.0 | **316.8 (+1.8%)** |
+| Prefill tokens/s | 2,391 | **2,450 (+2.5%)** |
+| Memory GB | 2.868 | 2.868 |
+| Score | | **7.217** |
+
+Mean KL 8.0e-8, top-1 100%, token gap 0. These are the highest decode, prefill and score measured so far.
+
+**Was the prediction right?** Nearly: +2.5% expected, +2.3% measured. This time the judge's four questions did show the better drafter: +1.8%, about what the 48 questions show (+1.7 to +2.4%). With 060 and 062 they showed nothing. That is luck, not a better test.
+
+## What I learned
+
+- **Count the busy warps before counting bytes.** I started from the input reads, but the larger cost was the rounding: 5 strips for 16 warps. A job size that always fills a core, and a second dimension to cut by, solve both.
+- **Cutting by columns isn't free.** The pieces must be added up, and that costs one more meeting of all cores. From 65 tokens on, whole rows are good enough and the extra step doesn't pay.
+- **Compare scores, not only texts.** Ten texts hid a bug that changed every score for brief prompts.
+- **More text still helps:** 8% more brought another +0.9% in simulation, more than the 9% before it (+0.6%). The drafter hasn't had enough yet.
+
+**What to do with it:** everything since 061 is in this branch. Another 1% on top of it would clear the bar.
