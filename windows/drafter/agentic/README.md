@@ -67,7 +67,7 @@ A4 is the ordinary continuation with seed 4. The chart at left replays actual de
 
 ![Independent clean comparisons, counts shown in plot](confirmation.png)
 
-The first [ASM comparison](pairs/confirm-asm.json) matched every greedy token. Its reference slowed late in the run, and D4 slowed early. Retain that pair in the plot and check the repeated measurements before interpreting the aggregate speed. [Complete and capped tasks](pairs/sensitivity-asm.json) are broken out separately. These are research comparisons outside the official judges.
+The first three [ASM comparisons](pairs/confirm-asm.json) matched every greedy token and stop. Whole-run decode gains were +29.55%, +22.16% and +23.86%. R slowed from about 242 to 208 tokens/s halfway through the first run. In the next two runs, R averaged 242.59 and 242.93 tokens/s. The range divided by the median was 7.70% for R and 3.50% for D4. Keep the first pair visible. [Complete and capped tasks](pairs/sensitivity-asm.json) use mean task durations and are more sensitive to the slow first run. These are research comparisons outside the official judges.
 
 The reserved 40-task set produced 171 requests with 141,143 input and 32,470 output tokens. The 32,299 decoded tokens exclude each request's first choice. Thirteen conversations reached the fixed 448-token reply cap. The primary returned action occurred for 34 tasks. That check does not grade the model's answers. Report both the full set and the 27 uncapped tasks in [the separate sensitivity analysis](pairs/sensitivity-cuda.json). All timed replays compare every generated ID and stop against the greedy reference with speculation disabled. Prefix-cache timing is separate.
 
