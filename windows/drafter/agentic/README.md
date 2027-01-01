@@ -28,6 +28,8 @@ The [separate cache experiment](https://github.com/gustavorubim/dory-kernel/tree
 
 ## Method and exposure
 
+The [completed training shard](shard.md) contains 529,537 usable first proposal positions from 3,307 assistant replies.
+
 Run `checks.py` with the existing local Python environment. It checks split isolation and the proposed attention indexes. The new training path keeps 508 positions, including the current note. It uses a negative encoded sequence start for the new conversations only. Both backward passes address the same positions as forward attention. Existing short examples keep the old indexing. The full teacher reads every prompt and verifies every emitted token on the original 061 path.
 
 Each assistant reply stores the most recent 509 prompt rows, including the last row which predicts the first emitted token. The first output token comes from the teacher. A training sample with an output of length L therefore has L − 1 possible first proposals. Only current assistant targets count, including stop decisions. The collector checks all retained input token IDs after speculative rollback. Incomplete replies and turns shorter than nine tokens are excluded from the training shard. The tensors of the previous turns supply context only.
