@@ -190,6 +190,9 @@ def fresh(split, kind, start, count, engine, words, limit):
             res = engine.ask(prompt, limit)
             yield dict(id=f"{split}-general-{i}", family=("chat", "code", "math", "document")[i // 12],
                        requests=[dict(prompt=prompt, n=limit, turn=0, step=0, **res)])
+        elif kind == "transfer":
+            from transfer import Transfer
+            yield interact(Transfer(i), engine, words, limit)
         elif kind == "edge":
             # Independent lengths that straddle chunk, recall and end-of-context boundaries.
             length = [1, 7, 8, 9, 249, 256, 257, 507, 508, 514, 1029, 2043, 3065, 3841, 4079, 4088, 4095][i]
@@ -293,7 +296,7 @@ if __name__ == "__main__":
     p.add_argument("--engine", choices=["trace", "cuda", "asm"], default="trace")
     p.add_argument("--weights", default="R")
     p.add_argument("--split", choices=["train", "dev", "confirm"], default="train")
-    p.add_argument("--kind", choices=["agent", "general", "edge"], default="agent")
+    p.add_argument("--kind", choices=["agent", "general", "edge", "transfer"], default="agent")
     p.add_argument("--start", type=int, default=0)
     p.add_argument("--count", type=int, default=0)
     p.add_argument("--limit", type=int, default=448)

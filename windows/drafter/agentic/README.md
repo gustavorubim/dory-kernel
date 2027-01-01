@@ -10,6 +10,8 @@ The frozen R control processed 193 requests across 40 tasks. It emitted 32,950 t
 
 The study uses 24 training tool families and 10 unseen development families. All use a two-stage directory pattern, so gains here could reflect the template. Before treating them as transferable, separately test different multi-argument workflows. Keep these transfer probes out of training. The primary confirmation split is still reserved.
 
+The [20 transfer scenarios](transfer.py) reserve calendars, in-memory configuration edits, inventory allocation and hourly power readings for a different workflow. They require two or three arguments, comparisons, state changes and undo operations. Check generation and exact tool state with `play.py --kind transfer`. This remains a synthetic probe.
+
 ## Training progress
 
 [A4 control result](A4.md) · [Development replay](ordinary.json) · [Collector and tool pilot](pilot.md)
