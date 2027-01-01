@@ -1,0 +1,1 @@
+[{"name": "size_1x", "about": "31 M numbers: 512 wide, 2 layers", "options": {"layers": 2}}, {"name": "size_2x", "about": "72 M numbers: 1,024 wide, 2 layers", "dim": 1024, "init": "all1024", "options": {"layers": 2}}]
