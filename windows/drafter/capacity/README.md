@@ -81,6 +81,27 @@ I had predicted +3 to +4%, and most of it on real people's questions. The first 
 
 So it passes the owner's rule: both engines are faster with it. The Windows judge saw nothing of that, because its four questions take exactly 123 passes with both drafters ([060](../../experiments/060-more-text.md)). It reached `main` with [061](../../experiments/061-last-round.md).
 
+## Once more, with 9% more text
+
+Dory answered another 2,806 questions by real people, and `more_text` went through all texts once more: 10,000 steps with the learning rate starting high again ([warm restarts](https://arxiv.org/abs/1608.03983)). Same shape and same work in the engine.
+
+| Tokens per second, estimated | All | Dory's old questions | Invented | Real people |
+|---|---:|---:|---:|---:|
+| `more_text` | 269.5 (+3.7%) | 284.5 | 280.2 | 243.8 |
+| **`again`** | **271.1 (+4.3%)** | 284.7 | 282.7 | 246.0 |
+| Average of the two | 271.1 (+4.3%) | 285.2 | 282.4 | 245.7 |
+
+In the engines, 48 questions of 128 words, two rounds, all texts the same:
+
+| Tokens per second | Invented questions | Real people's questions |
+|---|---:|---:|
+| C++ 061, `more_text` | 257.8 | 267.8 |
+| **C++ 062, `again`** | **260.9 (+1.2%)** | **272.2 (+1.6%)** |
+| Assembly with 062's prompt kernels, `more_text` | 257.9 | 268.1 |
+| **Assembly with 062's prompt kernels, `again`** | **261.1 (+1.2%)** | **272.6 (+1.7%)** |
+
+Averaging helped when it joined six networks that had gone different ways. These two are one training run after another, and their average is no better than the later one. The judge rejected [062](../../experiments/062-whole-lines.md) at +0.5%, because its four questions took the same time again.
+
 ## More layers
 
 `deep4` had the same start, the same texts and as many steps, with four layers instead of two.
