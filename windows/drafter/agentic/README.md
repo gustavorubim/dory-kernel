@@ -4,7 +4,7 @@
 
 ## Training progress
 
-[A4 control result](A4.md) · [Development replay](ordinary.json)
+[A4 control result](A4.md) · [Development replay](ordinary.json) · [Collector and tool pilot](pilot.md)
 
 ![Ordinary-text policy replay and training progress](training.png)
 

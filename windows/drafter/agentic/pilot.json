@@ -294,5 +294,45 @@
       }
     },
     "tpp": 2.390191239975324
+  },
+  "pilot-clean": {
+    "engine": "cuda",
+    "weights": "R",
+    "tasks": 12,
+    "requests": 51,
+    "prompts": 42899,
+    "decoded": 7749,
+    "decode_s": 32.285745200068334,
+    "seconds": 49.15885040006833,
+    "prefill_s": 16.873105199999998,
+    "mean_ttft": 0.33139504902019146,
+    "clipped": 0,
+    "ended": 51,
+    "primary_ok": 12,
+    "decode_tps": 240.01304451797503,
+    "prefill_tps": 2542.448440373619,
+    "passes": 0,
+    "paired": {
+      "reference": "pilot",
+      "mismatches": 0,
+      "decode": {
+        "gain": 0.03607712916582928,
+        "interval": [
+          0.03372700321109841,
+          0.038774761651882594
+        ],
+        "wins": 12,
+        "losses": 0
+      },
+      "total": {
+        "gain": 0.02479869016213243,
+        "interval": [
+          0.022849956625565528,
+          0.02677839593081477
+        ],
+        "wins": 12,
+        "losses": 0
+      }
+    }
   }
 }
