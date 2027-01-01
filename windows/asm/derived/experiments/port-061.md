@@ -6,7 +6,7 @@
 
 The C++ climb's [061](../../../experiments/061-last-round.md) lets several warps share the last matrix jobs of a prompt by cutting their columns. A second step, not judged in C++ yet, asks for whole 128-byte lines of weights ahead, because by row a step reads only 32 or 64 bytes of each row and memory is faster with whole lines.
 
-- The four `tile_*` functions are compiled from that C++ source (`port-061.py` does it). They replace the four of D029, including its own improvements to them (D019 to D025). Those had already gone into the C++ version with 059 and 061.
+- The four `tile_*` functions are compiled from that C++ source (`port-061.py` does it). They replace the four of D029. The C++ source already has D010, D023, D024 and D025. It lacks D014 and D021, which shortened the FP8 tiles and brought +0.2% prefill each, below noise. They could go back in on top.
 - `body_prompt` calls the new names. Nothing else in it changed.
 - The new functions add up in the prompt kernel's shared memory, so its declaration moved from `body_prompt` to `header`.
 
