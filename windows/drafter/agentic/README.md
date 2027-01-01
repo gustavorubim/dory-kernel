@@ -29,9 +29,19 @@ The [matched comparison](matched.json) verifies all output tokens and stops agai
 
 The frozen R control processed 193 requests across 40 tasks. It emitted 32,950 tokens after the initial prompt choices in 12,919 passes. Two replies reached the 448-token limit. Preserve those exact requests, including the capped outputs, in all comparisons. The opening category is the first request of each conversation. Tool and answer bars group passes by where the pass began. See [measurements](measurements.json).
 
-The study uses 24 training tool families and 10 unseen development families. All use a two-stage directory pattern, so gains here could reflect the template. Before treating them as transferable, separately test different multi-argument workflows. Keep these transfer probes out of training. The primary confirmation split is still reserved.
+The study uses 24 training tool families and 10 unseen development families. All use a two-stage directory pattern, so gains here could reflect the template. The separate transfer test below changes the workflow as well as the tools. D4 was [fixed before confirmation](https://github.com/gustavorubim/dory-kernel/commit/92b706b).
 
-The [20 transfer scenarios](transfer.py) reserve calendars, in-memory configuration edits, inventory allocation and hourly power readings for a different workflow. They require two or three arguments, comparisons, state changes and undo operations. Check generation and exact tool state with `play.py --kind transfer`. This remains a synthetic probe.
+## Different tool workflows
+
+![Transfer across four workflow families](transfer.png)
+
+The [20 transfer scenarios](transfer.py) cover calendars, in-memory configuration edits, inventory allocation and hourly power readings. They require two or three arguments, comparisons, state changes and undo operations. Both runs regenerated the conversations with simulated tools and a limit of 640 tokens per response. This is a one-pair, synthetic test on CUDA 061.
+
+D4 decoded 253.30 tokens/s against 235.39 for R. The 7.61% gain was smaller than on two-stage directory tasks. Request time fell from 117.02 to 111.53 seconds for 116 requests, including reading 95,678 prompt tokens. The two runs agreed on all 18,765 generated tokens, stops, prompts, tool calls and final states. Here R was the speculative reference. The separate 40-task test uses a single-token greedy reference.
+
+D4 was faster on 17 of 20 tasks. The 95% interval for decode gain was +3.33% to +11.71% when resampling complete conversations. Six conversations hit a limit and remain in the main result. In the 14 uncapped conversations the gain was 10.95%. With only five examples per family, most individual intervals cross zero. These results measure throughput on identical outputs. They cannot establish task quality or expected speed on real projects.
+
+[Aggregate data](transfer.json) · [Analysis](transfer_report.py). Use `python -B transfer_report.py --collect` to verify the two local runs, or omit `--collect` to draw the chart from the committed aggregates.
 
 ## Training progress
 

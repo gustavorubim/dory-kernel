@@ -63,5 +63,69 @@
         "losses": 12
       }
     }
+  },
+  "transfer-R": {
+    "engine": "cuda",
+    "weights": "R",
+    "single_step": false,
+    "tasks": 20,
+    "clipped": 6,
+    "requests": 116,
+    "prompt": 95678,
+    "tokens": 18765,
+    "decode": 18649,
+    "decode_tps": 235.39372203951118,
+    "seconds": 117.02065980015323,
+    "prefill": 37.7959471,
+    "ttft_ms": 326.79137844815125,
+    "passes": 0,
+    "matched": false
+  },
+  "transfer-D4": {
+    "engine": "cuda",
+    "weights": "D4",
+    "single_step": false,
+    "tasks": 20,
+    "clipped": 6,
+    "requests": 116,
+    "prompt": 95678,
+    "tokens": 18765,
+    "decode": 18649,
+    "decode_tps": 253.3046937988507,
+    "seconds": 111.533889999846,
+    "prefill": 37.91109320000001,
+    "ttft_ms": 327.76944655102096,
+    "passes": 0,
+    "matched": true,
+    "reference": "transfer-R",
+    "paired": {
+      "decode": {
+        "gain": 0.0760894199053157,
+        "interval": [
+          0.03331897703978644,
+          0.11708903876514176
+        ],
+        "wins": 17,
+        "losses": 3
+      },
+      "elapsed": {
+        "gain": 0.049193745509233056,
+        "interval": [
+          0.019797006594645464,
+          0.07590386604956016
+        ],
+        "wins": 17,
+        "losses": 3
+      },
+      "prefill": {
+        "gain": -0.003037266675285366,
+        "interval": [
+          -0.007387723868461721,
+          0.0010992035293095003
+        ],
+        "wins": 8,
+        "losses": 12
+      }
+    }
   }
 }
