@@ -102,6 +102,25 @@ In the engines, 48 questions of 128 words, two rounds, all texts the same:
 
 Averaging helped when it joined six networks that had gone different ways. These two are one training run after another, and their average is no better than the later one. The judge rejected [062](../../experiments/062-whole-lines.md) at +0.5%, because its four questions took the same time again.
 
+## And again, with 8% more text
+
+`again2` starts from `again`, with 808,000 more tokens of answers to questions by real people, and trained another 10,000 steps.
+
+| Tokens per second, estimated | All | Dory's old questions | Invented | Real people |
+|---|---:|---:|---:|---:|
+| `again` | 271.1 (+4.3%) | 284.7 | 282.7 | 246.0 |
+| **`again2`** | **273.5 (+5.2%)** | 286.9 | 285.9 | 247.6 |
+
+In the engines, 48 questions of 128 words, two rounds, all texts the same:
+
+| Tokens per second | Invented questions | Real people's questions |
+|---|---:|---:|
+| C++ 061, `more_text` | 258.2 | 268.2 |
+| **C++ 063, `again2`** | **262.5 (+1.7%)** | **274.6 (+2.4%)** |
+| **Assembly with 063's prompt kernels, `again2`** | **262.7 (+1.8%)** | **274.7 (+2.4%)** |
+
+The judge measured 316.8 tokens per second with it, 1.8% more than `main`, and rejected [063](../../experiments/063-column-ranges.md) at +2.3% in all. This step gained more (+0.9%) than the one before (+0.6%), with less new text, so the drafter hasn't had enough yet.
+
 ## More layers
 
 `deep4` had the same start, the same texts and as many steps, with four layers instead of two.
@@ -140,4 +159,4 @@ With a better drafter the engine might want to guess further more often. It does
 
 What helped the drafter, in order: more text by real people, averaging networks that had gone different ways, training on. What didn't pay: a cheaper attention, more layers, more numbers, another rule for guessing further.
 
-**Next:** part 5 of the new questions (`build/real/real5.bin`) is being answered as this is written. Train once more with it from `again`, then let the larger networks learn from a finished smaller one instead of from nothing.
+**Next:** more questions by real people, answered by Dory, and train on from `again2`. Each round of 2,800 questions takes 15 minutes to answer and 22 to train on, and brought +0.6 and +0.9%.

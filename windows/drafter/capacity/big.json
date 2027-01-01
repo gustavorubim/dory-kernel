@@ -52,5 +52,19 @@
    "drop_in": 0,
    "seed": 2
   }
+ },
+ {
+  "name": "again2",
+  "about": "again trained once more from its own weights, with 808,000 more tokens of answers to real people's questions",
+  "from": "again",
+  "sets": "old,big0,big1,real0,real1,real2,real3,real4,real5",
+  "options": {
+   "layers": 2,
+   "steps": 10000,
+   "rate": 0.0005,
+   "tv": 0.8,
+   "drop_in": 0,
+   "seed": 3
+  }
  }
 ]
