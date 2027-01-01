@@ -1,0 +1,177 @@
+{
+  "dev-R": {
+    "tasks": 40,
+    "vocab": 18072,
+    "counts": {
+      "total": 12919,
+      "emitted": 32950,
+      "accepted": 20166,
+      "correct_first": 7727,
+      "full_seven": 638,
+      "no_proposal": 2,
+      "neural_ready": 12917,
+      "copy_chosen": 3376
+    },
+    "first": {
+      "accepted_neural": 5286,
+      "neither_known": 4065,
+      "accepted_copy": 2441,
+      "skipped_neural": 268,
+      "neither_unlisted": 643,
+      "skipped_copy": 106,
+      "another_match": 108,
+      "no_room": 2
+    },
+    "eligible_misses": 5190
+  },
+  "dev-D4": {
+    "tasks": 40,
+    "vocab": 18076,
+    "counts": {
+      "total": 9956,
+      "emitted": 32950,
+      "accepted": 23157,
+      "correct_first": 7082,
+      "full_seven": 1355,
+      "no_proposal": 1,
+      "neural_ready": 9955,
+      "copy_chosen": 1901
+    },
+    "first": {
+      "accepted_neural": 5669,
+      "accepted_copy": 1413,
+      "skipped_neural": 179,
+      "neither_known": 2139,
+      "neither_unlisted": 444,
+      "another_match": 33,
+      "skipped_copy": 78,
+      "no_room": 1
+    },
+    "eligible_misses": 2873
+  },
+  "dev-D5": {
+    "tasks": 40,
+    "vocab": 18076,
+    "counts": {
+      "total": 9979,
+      "emitted": 32950,
+      "accepted": 23137,
+      "correct_first": 7104,
+      "full_seven": 1342,
+      "no_proposal": 1,
+      "neural_ready": 9978,
+      "copy_chosen": 1907
+    },
+    "first": {
+      "accepted_neural": 5688,
+      "accepted_copy": 1416,
+      "skipped_neural": 174,
+      "neither_known": 2122,
+      "neither_unlisted": 457,
+      "another_match": 28,
+      "skipped_copy": 93,
+      "no_room": 1
+    },
+    "eligible_misses": 2874
+  },
+  "general-R": {
+    "tasks": 48,
+    "vocab": 18072,
+    "counts": {
+      "total": 3012,
+      "emitted": 7632,
+      "accepted": 4620,
+      "correct_first": 1827,
+      "full_seven": 159,
+      "no_proposal": 15,
+      "neural_ready": 2997,
+      "copy_chosen": 255
+    },
+    "first": {
+      "accepted_neural": 1650,
+      "accepted_copy": 177,
+      "neither_known": 1047,
+      "neither_unlisted": 98,
+      "no_room": 15,
+      "another_match": 2,
+      "skipped_neural": 18,
+      "skipped_copy": 5
+    },
+    "eligible_misses": 1170
+  },
+  "general-D4": {
+    "tasks": 48,
+    "vocab": 18076,
+    "counts": {
+      "total": 2993,
+      "emitted": 7632,
+      "accepted": 4639,
+      "correct_first": 1825,
+      "full_seven": 162,
+      "no_proposal": 15,
+      "neural_ready": 2978,
+      "copy_chosen": 251
+    },
+    "first": {
+      "accepted_neural": 1650,
+      "accepted_copy": 175,
+      "neither_known": 1028,
+      "neither_unlisted": 99,
+      "skipped_neural": 19,
+      "no_room": 15,
+      "another_match": 2,
+      "skipped_copy": 5
+    },
+    "eligible_misses": 1153
+  },
+  "direct-R": {
+    "tasks": 48,
+    "vocab": 18072,
+    "counts": {
+      "total": 3199,
+      "emitted": 6461,
+      "accepted": 3267,
+      "correct_first": 1620,
+      "full_seven": 46,
+      "no_proposal": 16,
+      "neural_ready": 3183,
+      "copy_chosen": 207
+    },
+    "first": {
+      "neither_known": 1372,
+      "accepted_neural": 1502,
+      "skipped_neural": 21,
+      "accepted_copy": 118,
+      "neither_unlisted": 163,
+      "another_match": 4,
+      "no_room": 16,
+      "skipped_copy": 3
+    },
+    "eligible_misses": 1563
+  },
+  "direct-D4": {
+    "tasks": 48,
+    "vocab": 18076,
+    "counts": {
+      "total": 3213,
+      "emitted": 6461,
+      "accepted": 3253,
+      "correct_first": 1608,
+      "full_seven": 47,
+      "no_proposal": 13,
+      "neural_ready": 3200,
+      "copy_chosen": 202
+    },
+    "first": {
+      "neither_known": 1395,
+      "accepted_neural": 1495,
+      "skipped_neural": 24,
+      "neither_unlisted": 162,
+      "accepted_copy": 113,
+      "another_match": 4,
+      "no_room": 13,
+      "skipped_copy": 7
+    },
+    "eligible_misses": 1592
+  }
+}

@@ -31,6 +31,18 @@ The frozen R control processed 193 requests across 40 tasks. It emitted 32,950 t
 
 The study uses 24 training tool families and 10 unseen development families. All use a two-stage directory pattern, so gains here could reflect the template. The separate transfer test below changes the workflow as well as the tools. D4 was [fixed before confirmation](https://github.com/gustavorubim/dory-kernel/commit/92b706b).
 
+### Why it ran faster
+
+![D4 first proposal audit](misses.png)
+
+In the [development traces](misses.json), R accepted 20,166 guesses in 12,919 passes. D4 accepted 23,157 in 9,956 passes. The average rose from 1.561 to 2.326 accepted guesses per pass. A pass also emits the verifier's next token unless the reply already stopped. That gives 2.551 and 3.310 emitted tokens per pass. All seven guesses were accepted in 638 passes with R and 1,355 with D4. Total pass count fell 22.94%, while mean time per pass rose from 10.07 to 10.62 ms. The speedup came from doing less verification work overall.
+
+The [audit](misses.py) reconstructs the latest matching three-token history, falling back to two, and checks each logged copy against that history. It reads only development runs. D4 had 2,873 passes with space to propose and no correct first guess. In 179 the network had the right first token and lost to a copy, in 78 the usual copy would have worked, and in 33 another matching history contained the right token. The remaining 2,583 first misses included 2,139 tokens already in the shortlist. The corresponding count for D5 was 2,122. Changing the choice between existing proposals can address only a fraction of these misses. The counts use observed pass starts. They cannot predict the gain of changing a decision and moving the following pass.
+
+For a next training study, vary the tool protocols, argument structures and follow-up patterns in new training families. Compare an equal-dose control for the same number of updates. Count first misses and accepted runs on fresh tasks alongside ordinary reasoning and answers. Freeze the selection before collecting a new reporting set. Keep this study's reserved tests out of training, calibration and selection.
+
+Run `python -B misses.py --collect` for the local pass audit. Use `python -B misses.py` to render the plot from committed counts.
+
 ## Different tool workflows
 
 ![Transfer across four workflow families](transfer.png)
