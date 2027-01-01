@@ -4,6 +4,10 @@
 
 This opt-in study adds process-local state reuse for consecutive chat requests on CUDA 061 and ASM D029. It saves the state after complete prompt chunks. No answers are stored. The Windows judge measures independent prompts, so timings here are separate. The [launcher](../drafter/agentic/README.md) supports the bundled drafters and local D4. No changes to the original engine launchers, model, judge or greedy verification are required.
 
+## Checks with bundled drafters
+
+On 1 January 2027 the integrated launcher passed [56 requests per engine](bundled-checks.json) with the original 061 and D029 weights. Each cached run reproduced all 664 output tokens from its cold control and reused 48,896 input tokens. The test includes reset, shorter and longer prompts, changed suffixes, ordinary generation between chats and boundaries through the 4,096-token limit. Maximum allocated cache storage was 832,634,880 bytes (794 MiB). The cache sits in one process. Send `{"op":"cache_reset"}` between unrelated conversations.
+
 ## Frozen D4 on reserved conversations
 
 ![Prompt time and time to first token for both engine builds](combined.png)

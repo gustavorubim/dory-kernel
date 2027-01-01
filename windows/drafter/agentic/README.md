@@ -93,6 +93,8 @@ For a direct diagnostic after selection, [port063.py](port063.py) verifies the l
 
 The subsequent controls use `python -B repeat.py control 1`. This runs ten copies of R on the archived 063 port, checks every output and measures five A/A paired scores. Require both a maximum absolute A/A score deviation of 5% or less and a full R decode range divided by its median of 5% or less. Record every review under its own label. Only after a stable control, `repeat.py repeat 1` may repeat the frozen comparison. The same 5% range limit applies to its reference. Use the same label with `repeat.py ordinary 1` to extend both ordinary forms to five alternating pairs including the first pair. All numbers are research measurements. The official ledger and noise file are untouched.
 
+To verify the recorded totals and paired medians, run `python -B windows/reports/check_agentic.py` from the repository root. Add `--local` with the original local study recordings to verify the episode hashes, output IDs, stops, tool calls and task states again. This does no GPU work. The 40 complete runs contain 790,740 output IDs including repeated prompts and both controls.
+
 ## Repeat measurements after the timing review
 
 ![D4 versus again2 on tool and ordinary tests](outcomes.png)

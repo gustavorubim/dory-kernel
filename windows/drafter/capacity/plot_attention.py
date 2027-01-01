@@ -28,6 +28,6 @@ for i,(n,l,c,s,r) in enumerate(done): v=100*(r["score"]/base-1); d.barh(i,v if n
 d.axvline(0,color=SOFT,lw=1); d.set_yticks(range(len(done)),[r[1] for r in done]); d.invert_yaxis(); d.set_xticks([]); lo=min(100*(r[4]["score"]/base-1) for r in done); hi=max(100*(r[4]["score"]/base-1) for r in done); d.set_xlim(min(lo*1.1,-.2),max(hi,0)+.6); d.tick_params(length=0,labelcolor=INK)
 [q.set_visible(False) for q in d.spines.values()]; d.set_title("Score: words per pass, minus the time and memory of the drafter",loc="left",fontsize=15,color=INK)
 f.text(.03,.975,"Which attention suits the drafter?",fontsize=21,fontweight="bold"); f.text(.03,.955,"Each run: 6,000 steps, same texts, same seed. Differences under 0.5% can be luck.",color=SOFT,fontsize=13)
-f.subplots_adjust(left=.27,right=.96,top=.915,bottom=.03); 
+f.subplots_adjust(left=.27,right=.96,top=.915,bottom=.03)
 for x in (a,b): p=x.get_position(); x.set_position([.08,p.y0,.88,p.height])
 f.savefig(sys.argv[1],dpi=110); print([ (r[0],r[4] and round(r[4]["score"],4)) for r in runs])

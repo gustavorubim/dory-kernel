@@ -1,4 +1,8 @@
-# Windows Drafter · Three Proposals
+# Windows drafter studies
+
+The [capacity study](capacity/README.md) compares more data, wider networks, grouped-query attention and multi-head latent attention. The [agentic study](agentic/README.md) measures how many tokens survive verification on multi-turn tasks and includes the [optional cache launcher](agentic/trial.py). Use the bundled drafters or local study exports. The official engines keep their own defaults.
+
+## Three proposals
 
 For a worked example and the full pipeline, see [How Dory learns to draft tokens](../../docs/TRAINER.md).
 
