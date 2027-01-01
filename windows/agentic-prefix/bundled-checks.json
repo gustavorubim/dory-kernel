@@ -1,0 +1,22 @@
+{
+  "cuda": {
+    "requests": 56,
+    "tokens": 664,
+    "reused": 48896,
+    "peak_bytes": 832634880,
+    "ending_gpu": "62.86, 33, 7171",
+    "weights": "M",
+    "target": "cuda",
+    "mismatches": 0
+  },
+  "asm": {
+    "requests": 56,
+    "tokens": 664,
+    "reused": 48896,
+    "peak_bytes": 832634880,
+    "ending_gpu": "67.25, 27, 7171",
+    "weights": "S",
+    "target": "asm",
+    "mismatches": 0
+  }
+}

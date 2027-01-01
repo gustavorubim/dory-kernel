@@ -1,0 +1,48 @@
+Help me explain to a curious child why a shadow gets longer near sunset.
+Write a brief note to my pottery group about moving Saturday's session indoors because of rain.
+How should I teach a first-time cyclist to choose a sensible gear on a hill?
+Explain the difference between proofreading and editing with an example about a bus stop.
+Give me three ways to store a collection of old family postcards without losing their order.
+Suggest a four-day practice routine to learn a short speech by heart.
+Compare keeping a paper diary with recording short voice memos.
+Describe a busy market from the point of view of a misplaced umbrella in about 80 words.
+How does a mechanical pencil advance the lead when I press the button?
+I keep losing track of houseplant watering. Design a simple weekly routine.
+Outline a beginner workshop on taking better photographs in cloudy weather.
+Draft a two-sentence thank you for a neighbor who cared for my cat.
+Write a Python generator that groups adjacent equal items in a sequence. Include one test.
+Explain the bug in this JavaScript and fix it. const xs = [10, 8, 32]; xs.sort();
+Implement a C++ function to merge two sorted vectors while removing duplicates. Discuss its time cost.
+Given a table events(device, ts, state), write SQL to count events by device for each month.
+What happens when a Python function uses an empty list as a default parameter? Illustrate the fix.
+Show how to turn pairs of keys and values into a TypeScript Map while keeping the first value for each key.
+Write a unit test for a function that formats minutes as hours and minutes, including a zero case.
+Explain the difference between a shallow and a deep copy of a nested Python dictionary.
+Give a Rust example of returning a slice of the first word of a string.
+How do I express a binary search for the leftmost occurrence of an integer? Use pseudocode.
+My CSS grid has one column overflowing because of a very long name. Suggest two fixes.
+Create a small JSON example of a restaurant menu and a Python expression to get the cheapest item.
+A loom makes 63 cm of fabric in 18 minutes. How many centimeters can it make in 46 minutes?
+Tickets cost 14 for adults and 9 for children. A group of 11 paid 129. How many children came?
+Find every two-digit multiple of 13 whose digits differ by three.
+Explain why the sum of any three consecutive integers is divisible by three.
+A rectangle has area 96 and perimeter 40. Find its longer side.
+Estimate the square root of 82 to two decimal places and show your method.
+A box has 6 amber, 4 white and 5 blue beads. What is the probability of drawing two white beads without replacement?
+A machine loses 12 percent of its value each year. What fraction remains after three years?
+Find the slope of the line through the points (4, -7) and (-2, 11).
+A café sold 110 drinks on Monday and 143 on Tuesday. Find the percent increase.
+What is the median of the integers from 18 to 45 inclusive after removing 28 and 42?
+A boat travels 27 km downstream in 90 minutes and back in 135 minutes. Estimate the speed of the current.
+Turn these notes into minutes with owners and due dates. Mira checks sensors by Monday. Lee tests the display on Friday. Budget approval is still pending.
+Summarize in 20 words. The library will close its main reading room for repairs next month while continuing pickups and children's activities in the annex.
+Rewrite this for clarity. Completion of registration must be undertaken by all attendees prior to commencement of the walk.
+Convert the following schedule into CSV with columns event, day, hour. Maps on Tuesday at 3. Design on Thursday at 9. Cleanup on Friday at 11.
+Extract the item counts as JSON. Four drawers held 19 brushes, a box held 8 sponges and a shelf held 13 towels.
+Identify the ambiguity and resolve it two ways. After Rina spoke to Aki, she left the building.
+Prepare a short decision note comparing a 90-minute weekday meeting with a two-hour session on Saturday.
+Turn this policy into a checklist. Every visitor must sign in, collect a badge, meet a guide and return the badge before leaving.
+Rewrite as a polite reminder. You still haven't sent the floor plan and the builders arrive tomorrow.
+Group the following into actions and facts. The front gate sticks. Order a new latch. The roofing is intact. Photograph the hinges.
+Translate this status update into clear Spanish. We finished the first assembly but are waiting for two more connectors.
+Propose three section titles for a guide that covers choosing, repairing and storing hiking shoes.

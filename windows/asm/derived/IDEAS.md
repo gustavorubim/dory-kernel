@@ -75,3 +75,5 @@ D000's 256+128 development request exercised 10 two-row, 12 three-row, 46 four-r
 - [D030](experiments/D030-vector-replay.md) reject · -0.096%, 2/5. Reducing the number of copy jobs did not save measurable time across the whole pass. The 34 retention operations share their intervals with gating, and both versions move the same bytes. Keep the simpler original scalar copies.
 
 - [D031](experiments/D031-packed-scales.md) reject · 0.084%, 4/5. The 3.90% NVFP4 microbenchmark gain did not transfer to the whole engine. Permuting bytes reduced the prompt loss from 1.93% to 1.07%, but the combined gain stayed below D000 noise. At 589 extra PTX lines there is no simplification case. Keep D029 and preserve both attempts for review.
+
+- [D032](experiments/D032-prompt-rounds.md) stopped before timing. The prompt work split changed 34,413,988 of 44,040,192 raw vocabulary scores. All 336 top choices agreed, but the release check requires the raw scores to match. Keep the same reduction order in further prompt experiments.

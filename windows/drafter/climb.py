@@ -18,8 +18,11 @@ ENGINE=2.836e9; NOW=28.7e6              # the engine's memory, and the part of i
 def size(c,words):
     """Bytes in memory, bytes read in a pass that makes all guesses (a byte per weight, and the notes as floats), and the time for them in passes."""
     d,W=c.get("dim",512),c.get("ahead",3); o=c.get("options",{}); L,own,block=o.get("layers",1),o.get("untied",0),o.get("block",0); ff=c.get("ffx",4)*d
-    among=block and o.get("among",0); each=L*(2*ff*d+2*d*d+(4*d*d if among else 0)); notes=L*2*d*508*4; tables=2*words*d*(2 if block==3 else 1); aux=ff*d if o.get("aux") else 0
-    memory=9216*d+tables+(W if own else 1)*(each+d*d+aux)+L*2*d*d+notes
+    among=block and o.get("among",0); heads=c.get("heads",8); each=L*(2*ff*d+2*d*heads*d//8+(4*d*d if among else 0)); note=d*c.get("kvh",heads)//8; r=o.get("latent",0); shared=r and o.get("shared",0)
+    # With a latent only r numbers of a word are kept (once if the layers share them): the engine turns the question into the latent's space instead.
+    if r: each+=2*L*note*r
+    notes=(1 if shared else L)*r*508*4 if r else L*2*note*508*4; tables=2*words*d*(2 if block==3 else 1); aux=ff*d if o.get("aux") else 0
+    memory=9216*d+tables+(W if own else 1)*(each+d*d+aux)+((1 if shared else L)*r*d if r else L*2*note*d)+notes
     if block==4: memory+=(1 if among else 2*(W-1))*d*d
     looks=o.get("looks",3) if block==4 else 1
     read=9216*d+looks*W*(words*d*(2 if block==3 else 1)+each+d*d+aux+notes)

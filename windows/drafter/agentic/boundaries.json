@@ -1,0 +1,69 @@
+{
+  "dev-R": {
+    "positions": 230,
+    "open": 115,
+    "rejected_at_marker": 40,
+    "close": 115,
+    "accepted": 190,
+    "close_accepted": 115,
+    "copy": 190,
+    "open_accepted": 75,
+    "continued": 139
+  },
+  "dev-A4": {
+    "positions": 230,
+    "open": 115,
+    "rejected_at_marker": 40,
+    "close": 115,
+    "accepted": 190,
+    "close_accepted": 115,
+    "copy": 190,
+    "open_accepted": 75,
+    "continued": 140
+  },
+  "dev-B4": {
+    "positions": 230,
+    "open": 115,
+    "rejected_at_marker": 206,
+    "close": 115,
+    "accepted": 5,
+    "open_accepted": 2,
+    "copy": 5,
+    "continued": 4,
+    "outside_proposal": 19,
+    "close_accepted": 3
+  },
+  "dev-C4": {
+    "positions": 230,
+    "open": 115,
+    "accepted": 216,
+    "open_accepted": 109,
+    "neural": 216,
+    "continued": 201,
+    "close": 115,
+    "close_accepted": 107,
+    "outside_proposal": 14
+  },
+  "dev-D4": {
+    "positions": 230,
+    "open": 115,
+    "accepted": 212,
+    "open_accepted": 108,
+    "neural": 212,
+    "continued": 197,
+    "close": 115,
+    "close_accepted": 104,
+    "outside_proposal": 18
+  },
+  "dev-D5": {
+    "positions": 230,
+    "open": 115,
+    "accepted": 214,
+    "open_accepted": 109,
+    "neural": 214,
+    "continued": 199,
+    "close": 115,
+    "close_accepted": 105,
+    "outside_proposal": 16
+  }
+}

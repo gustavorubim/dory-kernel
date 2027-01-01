@@ -1,0 +1,29 @@
+[
+ {
+  "name": "mla_shared",
+  "about": "MLA: one latent of 128 numbers per word for both layers (arXiv 2405.04434, sharing as in 2405.12981). Smaller",
+  "options": {
+   "layers": 2,
+   "latent": 128,
+   "shared": 1
+  }
+ },
+ {
+  "name": "mla_16heads",
+  "about": "the owner's idea: spend what MLA saves on a larger attention, 16 heads and a latent of 256",
+  "heads": 16,
+  "options": {
+   "layers": 2,
+   "latent": 256,
+   "shared": 1
+  }
+ },
+ {
+  "name": "gqa2_3layers",
+  "about": "the owner's idea with GQA: what two keys per eight heads save pays for a third layer (GQA, arXiv 2305.13245)",
+  "kvh": 2,
+  "options": {
+   "layers": 3
+  }
+ }
+]
