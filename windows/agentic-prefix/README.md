@@ -4,6 +4,18 @@
 
 This is a separate agent workload study on 061. The Windows judge sends independent prompts and cannot score this effect. No change to the judge, accepted executable, model, drafter, greedy verification or main. Compare the same weights in both arms. Keep the cache opt-in, process-local and valid only for consecutive chat requests. Cache model state only. Never cache answers.
 
+## Frozen D4 on reserved conversations
+
+![Prompt time and time to first token for both engine builds](combined.png)
+
+The [drafter study](https://github.com/gustavorubim/dory-kernel/tree/win/drafter-agentic/windows/drafter/agentic) chose D4 before this test. Both engines reused 62,464 of 141,143 input tokens (44.3%). Each of 40 conversations started cold. All 131 follow-up requests reused a prefix. In this workload the largest allocated cache was 444,071,936 bytes (424 MiB). Full-context capacity is higher.
+
+CUDA 061 served the 171 cached D4 requests in 140.68 seconds and ASM D029 in 141.36 seconds. Mean time to first token was 189 and 194 ms respectively. Including local tool handling and resets, live elapsed time was 141.02 and 141.75 seconds. All 32,470 output tokens, stops, regenerated tool calls, observations and final states matched the same single-step greedy reference.
+
+The plot compares request times inside the client, excluding external tool handling and cache resets. A cold replay resends the original prompt tokens, while the live cached path rebuilds and checks the same prompts after each tool result. Prompt processing uses the engine timer. The remainder includes generation, the final response and pipe overhead. The uncached data currently cover one run per drafter and engine. The first ASM pair had timing drift. The cached measurements are single runs. Treat differences as preliminary.
+
+[Aggregate data](combined.json) · [Chart and verification](combined.py). Run `python -B combined.py --collect` after the lab comparisons to check the local recordings against the frozen reference and collect the measurements. Use `python -B combined.py` to plot the saved aggregates. Each cached comparison ran `compare.py confirm-cache-ENGINE on --target ENGINE --weights D4 --source confirm-greedy --live` with ENGINE set to `cuda` or `asm`.
+
 ## First paired result
 
 ![Cold and cached agent task timings](first-pair.png)
