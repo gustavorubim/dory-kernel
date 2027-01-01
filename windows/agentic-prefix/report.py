@@ -42,6 +42,7 @@ def aggregate(names):
         for k in ["source","weights","tasks","requests","prompt","decoded","live"]:
             assert cold[k] == hot[k], k
         assert cold["mode"] in ("off","control") and hot["mode"] == "on"
+        assert cold.get("target","cuda") == hot.get("target","cuda")
         assert [r["id"] for r in before] == [r["id"] for r in after]
         for records, array in [(before, a), (after, b)]:
             array.append([r["elapsed"] for r in records])
@@ -66,7 +67,8 @@ def chart(report, dest):
     fig.text(.032,.892,"Dory V2   /   Multi-turn prefix cache",weight="bold",fontsize=17)
     typ = "live tool tasks" if meta["live"] else "replayed tasks"
     count = len(report["pairs"])
-    fig.text(.033,.816,f'CUDA 061    •    {meta["weights"]} weights    •    {meta["tasks"]} {typ}    •    '
+    engine = "D029 GPU" if meta.get("target") == "asm" else "CUDA 061"
+    fig.text(.033,.816,f'{engine}    •    {meta["weights"]} weights    •    {meta["tasks"]} {typ}    •    '
              f'{meta["requests"]} requests    •    {count} paired run{"s" if count > 1 else ""}',color=DIM,fontsize=10.5)
     ax.set_title("Seconds for all tasks",loc="left",pad=12,size=11,weight="bold")
     ax.set_yticks([1,0], ["Cold", "Cached"])

@@ -66,10 +66,19 @@ def exercise(e, cache):
             yield r
 
 
-def test(weights, name):
-    with Engine("cuda", weights) as e:
+def variant(target):
+    if target == "asm":
+        from build import DEVICE, ASMCOPY, check_asm, sha
+        check_asm()
+        assert sha(ASMCOPY / "build/linked/dory.2.sm_89.cubin") == DEVICE
+        return "prefixasm"
+    return "prefix"
+
+
+def test(weights, name, target):
+    with Engine(target, weights) as e:
         expected = list(exercise(e, False))
-    with Engine("prefix", weights, options=["--prefix_cache", "1"]) as e:
+    with Engine(variant(target), weights, options=["--prefix_cache", "1"]) as e:
         seen = list(exercise(e, True))
         info = gpu()
     assert len(seen) == len(expected)
@@ -77,18 +86,18 @@ def test(weights, name):
         compare(a, b, "edge", i)
     result = dict(requests=len(seen), tokens=sum(len(x["out"]) for x in seen),
                   reused=sum(x.get("reused", 0) for x in seen), peak_bytes=max(x.get("cache_bytes", 0) for x in seen),
-                  ending_gpu=info, weights=weights, mismatches=0)
+                  ending_gpu=info, weights=weights, target=target, mismatches=0)
     print(json.dumps(result), flush=True)
     with (RESULTS / f"{name}.json").open("x") as f:
         json.dump(result, f, indent=2)
 
 
-def duel(name, source, weights, mode, limit, live):
+def duel(name, source, weights, mode, limit, live, target):
     records = list(load(source))
     if limit:
         records = records[:limit]
     is_cache = mode == "on"
-    engine = "cuda" if mode == "control" else "prefix"
+    engine = target if mode == "control" else variant(target)
     words = chat.Words() if live else None
     with (RESULTS / f"{name}.jsonl").open("x") as f, Engine(
             engine, weights, options=["--prefix_cache", "1" if is_cache else "0"]) as e:
@@ -130,7 +139,7 @@ def duel(name, source, weights, mode, limit, live):
             if (i+1) % 10 == 0:
                 print(name, tasks, round(total, 2), "s", hits, "/", nt, flush=True)
         print("ending GPU", gpu())
-    result = dict(mode=mode, weights=weights, tasks=tasks, source=source, live=live, total=total, prefill=pre,
+    result = dict(mode=mode, weights=weights, tasks=tasks, source=source, live=live, target=target, total=total, prefill=pre,
                   prompt=nt, reused=hits, decoded=generated, decode_tps=generated/(service-pre), service=service)
     (RESULTS / f"{name}.json").write_text(json.dumps(result, indent=2))
     print(json.dumps(result), flush=True)
@@ -141,12 +150,13 @@ if __name__ == "__main__":
     p.add_argument("name")
     p.add_argument("mode", choices=["test", "on", "off", "control"])
     p.add_argument("--weights", default="R")
+    p.add_argument("--target", default="cuda", choices=["cuda","asm"])
     p.add_argument("--source", default="dev-R")
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--live", action="store_true")
     args = p.parse_args()
     RESULTS.mkdir(exist_ok=True, parents=True)
     if args.mode == "test":
-        test(args.weights, args.name)
+        test(args.weights, args.name, args.target)
     else:
-        duel(args.name, args.source, args.weights, args.mode, args.limit, args.live)
+        duel(args.name, args.source, args.weights, args.mode, args.limit, args.live, args.target)

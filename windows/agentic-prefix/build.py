@@ -1,6 +1,8 @@
 """Reconstruct an opt-in 061 prototype and an unchanged control using only pinned local files."""
 import argparse
 import hashlib
+import os
+import sys
 import json
 from pathlib import Path
 import shutil
@@ -62,16 +64,57 @@ def build():
     sp.run(["cmd.exe", "/d", "/c", "build.cmd"], cwd=dest, check=True, timeout=180)
 
 
-def stage(weights):
-    folder = LAB / f"engines/prefix-{weights}"
-    for sub, old in (("build/dory.exe", LAB / "engines/prefix/build/dory.exe"),
-                     ("src/guesser.bin", LAB / f"engines/cuda-{weights}/src/guesser.bin")):
+D029 = ROOT / "windows/asm/derived"
+DEVICE = "b995eaecc0e7b7b96a55bcec08d7a6dff0923b3e88c4e39d5489d129a5945a7c"
+ASMCOPY = LAB / "asm-cache/windows/asm/derived"
+
+
+def check_asm():
+    sp.run([sys.executable, "-B", "-c",
+            "from launch import check_model, MODEL, accepted; check_model(MODEL); print(accepted())"],
+           cwd=D029, check=True)
+    meta = json.loads((D029 / "build/accepted/D029/identity.json").read_text())
+    assert meta["build"]["cubin"] == DEVICE
+
+
+def build_asm():
+    check_asm()
+    windows = ASMCOPY.parents[1]
+    src = windows / "src"
+    src.mkdir(parents=True, exist_ok=True)
+    for name in ("dory.cpp", "json.h", "shared.h", "kernels.cu"):
+        data = sp.check_output(["git", "show", f"1022f21:windows/src/{name}"], cwd=ROOT)
+        (src / name).write_bytes(data)
+    cpp = src / "dory.cpp"
+    cpp.write_text(instrument(cpp.read_text(encoding="utf8")), encoding="utf8")
+    shutil.copyfile(HERE / "prefix.h", src / "prefix.h")
+    paths = ["build.cmd", "recover.py"] + [f"src/gpu/{p.name}" for p in sorted((D029 / "src/gpu").glob("*.ptx"))]
+    assert len(paths) == 19
+    for rel in paths:
+        data = sp.check_output(["git","show",f"8d0bd67:windows/asm/derived/{rel}"], cwd=ROOT)
+        (ASMCOPY / rel).parent.mkdir(exist_ok=True, parents=True)
+        (ASMCOPY / rel).write_bytes(data)
+    env = dict(os.environ, ASM_PYTHON=sys.executable)
+    sp.run(["cmd.exe","/d","/c","build.cmd"], cwd=ASMCOPY, env=env, check=True, timeout=240)
+    assert sha(ASMCOPY / "build/assembled.cubin") == DEVICE
+    assert sha(ASMCOPY / "build/linked/dory.2.sm_89.cubin") == DEVICE
+
+
+def stage(weights, target):
+    kind = "prefixasm" if target == "asm" else "prefix"
+    folder = LAB / f"engines/{kind}-{weights}"
+    if target == "asm":
+        check_asm()
+        assert sha(ASMCOPY / "build/assembled.cubin") == sha(ASMCOPY / "build/linked/dory.2.sm_89.cubin") == DEVICE
+    built = ASMCOPY if target == "asm" else LAB / "engines/prefix"
+    for sub, old in (("build/dory.exe", built / "build/dory.exe"),
+                     ("src/guesser.bin", LAB / f"engines/{target}-{weights}/src/guesser.bin")):
         new = folder / sub
         new.parent.mkdir(parents=True, exist_ok=True)
         if not new.exists():
             shutil.copyfile(old, new)
         assert sha(new) == sha(old)
-    meta = dict(engine="prefix", weights=weights, exe=sha(folder / "build/dory.exe"), net=sha(folder / "src/guesser.bin"))
+    meta = dict(engine=kind, weights=weights, exe=sha(folder / "build/dory.exe"), net=sha(folder / "src/guesser.bin"))
     print(json.dumps(meta))
     (folder / "identity.json").write_text(json.dumps(meta, indent=2))
 
@@ -79,9 +122,10 @@ def stage(weights):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--build", action="store_true")
+    p.add_argument("--target",default="cuda",choices=["cuda","asm"])
     p.add_argument("weights", nargs="+")
     args = p.parse_args()
     if args.build:
-        build()
+        build_asm() if args.target == "asm" else build()
     for name in args.weights:
-        stage(name)
+        stage(name, args.target)
