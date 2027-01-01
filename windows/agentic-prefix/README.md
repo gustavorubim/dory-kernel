@@ -30,6 +30,16 @@ Reading prompts took only 32.3% of the initial time here. Reusing 46.2% of input
 
 The [D029 cache prototype](ASM.md) also passed the boundary tests with an unchanged GPU image.
 
+## Reuse by turn
+
+![Wait for a first token after a tool response and a new question](turns.png)
+
+The first live development pair has 115 requests immediately following a tool result and 38 starting a later user question. During a tool loop, a larger fraction of the previous prompt usually survives. Here 58% was reusable after a tool response, compared with 30% after a new question. On a new question the [renderer](https://github.com/gustavorubim/dory-kernel/blob/ab745d2/windows/agentic/chat.py) drops reasoning from earlier turns. Keep this behavior intact. A mismatch in earlier context invalidates any later states even when the same words occur again.
+
+Of 157,876 prompt tokens, 95,324 matched the previous prompt exactly from its start. The cache reused 72,960. The remaining 22,364 matched tokens include partial blocks and boundary guards. Including the previous generated reply in a hypothetical prefix comparison adds a further 17,010 token matches, all within tool loops. These numbers bound text overlap. They do not establish that states produced during speculative generation are safe to reuse in cold prefill. Any follow-up implementation would need proof of identical state, rollback, stop and next-token behavior before speed testing.
+
+[Turn counts](turns.json) · [Replay analysis](turns.py). The first 40 requests have no earlier prompt in the same conversation. Run `python -B turns.py --collect` with the development recordings or `python -B turns.py` to draw the chart from the aggregates.
+
 ## Correctness
 
 The first boundary test compared the original CUDA 061 executable built from 725ac13 with the experimental cache, both using frozen again2. All 664 output tokens across 56 requests matched. Predicted and observed reuse agreed for each request, totaling 48,896 prefix tokens. Fifteen pages occupied 832,634,880 bytes (794 MiB) at full context. The final GPU sample had 7,518 MiB free.
