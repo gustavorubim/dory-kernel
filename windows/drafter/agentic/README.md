@@ -2,6 +2,12 @@
 
 1 January 2027. Windows training research only, based on 48d810f. The official engines and judges stay on main. No engine promotion follows from training scores. An engine candidate requires its own numbered experiment and a merge verdict.
 
+## Development hill climb
+
+![Agent decode rates and ordinary-text comparisons](hill.png)
+
+The [matched comparison](matched.json) verifies all output tokens and stops against the same R reference. With 10,000 steps, A4 delivered 253.28 tokens/s and B4 delivered 309.66 tokens/s. The gain was 22.26%, with paired task-resampling bounds of +20.40% to +24.25%. A4 and R had effectively identical decode speed. The ordinary bars appear only where measurements exist. [D4's prediction](D4.md) was recorded before the change in dose.
+
 ## Agent development
 
 ![Actual pass counts on independent agent-development tasks](acceptance.png)

@@ -87,6 +87,7 @@ def acceptance():
              if tag.startswith("dev-") and "groups" in row and row["tasks"] == 40 and row["engine"] == "trace"]
     if not paths:
         return
+    paths.sort(key=lambda kv: (kv[0] != "R", kv[0]))
     fig, (a,b) = frame("Dory V2   /   Agent tasks",
         f'40 development tasks   •   {paths[0][1]["requests"]} requests   •   {paths[0][1]["decoded"]:,} decoded tokens   •   Direct pass counts',
         "R is the frozen again2 drafter. Passes are grouped by the first proposed position. Two replies reached the 448-token cap.")
@@ -123,6 +124,45 @@ def acceptance():
     plt.close(fig)
 
 
+def hill():
+    all_runs = read(HERE / "measurements.json")
+    agent = {k[4:]:v for k,v in all_runs.items()
+             if k.startswith("dev-") and v["engine"] == "trace" and v["tasks"] == 40}
+    names = ["R"] + sorted(n for n in agent if n != "R")
+    if len(names) < 2:
+        return
+    fig,(a,b) = frame("Dory V2   /   Drafter hill climb",
+        "RTX 4070   •   Same instrumented CUDA 061 engine   •   40 agent development tasks   •   Exact token checks",
+        "R is frozen again2. A4 continues ordinary training. B4 uses 20% agent data. C4 adds tool markers. D4 reduces the agent share to 5.92%.")
+    a.set_title("Agent decode tokens per second", loc="left", size=11, weight="bold", pad=14)
+    y = np.array([agent[n]["decode_tps"] for n in names])
+    a.plot(names, y, lw=2.4, color=colors[0], marker="o", ms=7)
+    a.set_xlim(-.35, len(names)-.65)
+    diff = max(20,y.max()-y.min())
+    a.set_ylim(y.min()-.20*diff, y.max()+.28*diff)
+    for i,v in enumerate(y):
+        a.annotate(f"{v:.1f}", xy=(i,v), xytext=(0,11), textcoords="offset points", ha="center", weight="bold",color=colors[0], bbox=dict(facecolor="white",edgecolor="none",alpha=.92,pad=.5))
+    b.set_title("Decode speed change versus R", loc="left",size=11,weight="bold",pad=14)
+    b.axhline(0, color=DIM, lw=1)
+    for j,(series,label) in enumerate([("dev","Agent tasks"),("general","Ordinary reasoning"),("direct","Direct answers")]):
+        for i,name in enumerate(names[1:]):
+            key = f"{series}-{name}"
+            if key not in all_runs:
+                continue
+            gain = 100*(all_runs[key]["decode_tps"]/all_runs[f"{series}-R"]["decode_tps"]-1)
+            bars = b.bar(i+(j-1)*.25, gain, width=.22,color=colors[j],
+                         label=label if (i == 1 or len(names) == 2) else None)
+            if series=="dev":
+                value = f"{gain:+.1f}%" if abs(gain) >= .05 else "Flat"
+                b.annotate(value,xy=(i-.25,max(0,gain)),xytext=(0,5),textcoords="offset points",ha="center",color=colors[j],fontsize=9,weight="bold")
+    b.set_xticks(np.arange(len(names)-1),names[1:])
+    b.set_ylim(-6,max(33,100*(y.max()/y[0]-1)+12))
+    b.yaxis.set_major_formatter(StrMethodFormatter("{x:.0f}%"))
+    b.legend(loc="upper center",bbox_to_anchor=(.5,1.04),frameon=False,ncol=3,fontsize=8,handlelength=1.0,columnspacing=1)
+    fig.savefig(HERE / "hill.png")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--refresh", nargs="*")
@@ -132,3 +172,4 @@ if __name__ == "__main__":
     training()
     if (HERE / "measurements.json").exists():
         acceptance()
+        hill()

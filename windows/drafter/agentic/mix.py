@@ -60,19 +60,24 @@ def sliding(src):
     return src
 
 
-def run(stage, seed, data, smoke):
+def run(stage, seed, data, smoke, vocabulary):
     if stage == "build":
         trainer("turn-trainer", sliding)
         return
     meta = json.loads((LAB / f"{data}.json").read_text())
     shard = LAB / data
     assert shard.with_suffix(".states4").stat().st_size == meta["rows"] * 4608
-    copies = 1 if smoke else meta["copies"]
+    copies = 1 if smoke or stage == "D" else meta["copies"]
     if not smoke:
         assert 1 <= copies <= 4
         assert .185 <= meta["share"] <= .215
+        share = meta["targets"] * copies / (meta["original"] + meta["targets"] * copies)
+        if stage == "D":
+            assert .058 <= share <= .06 and vocabulary in ("B", "C")
+        print("Agent share before masking", share, flush=True)
     options = ["--turns_only", "1"] if smoke else []
-    base, init = (EXTENDED, EXTENDED.with_suffix(".init")) if stage == "C" else (BASE, INIT)
+    markers = stage == "C" or (stage == "D" and vocabulary == "C")
+    base, init = (EXTENDED, EXTENDED.with_suffix(".init")) if markers else (BASE, INIT)
     from play import cool
     cool()
     train(("check" if smoke else "") + stage, seed, [shard] * copies, base, init,
@@ -81,7 +86,8 @@ def run(stage, seed, data, smoke):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("stage", choices=["build", "B", "C"])
+    parser.add_argument("stage", choices=["build", "B", "C", "D"])
+    parser.add_argument("--vocabulary", choices=["B", "C"])
     parser.add_argument("--seed", type=int, default=4)
     parser.add_argument("--data", default="turns")
     parser.add_argument("--smoke", action="store_true")
