@@ -93,6 +93,16 @@ For a direct diagnostic after selection, [port063.py](port063.py) verifies the l
 
 The subsequent controls use `python -B repeat.py control 1`. This runs ten copies of R on the archived 063 port, checks every output and measures five A/A paired scores. Require both a maximum absolute A/A score deviation of 5% or less and a full R decode range divided by its median of 5% or less. Record every review under its own label. Only after a stable control, `repeat.py repeat 1` may repeat the frozen comparison. The same 5% range limit applies to its reference. Use the same label with `repeat.py ordinary 1` to extend both ordinary forms to five alternating pairs including the first pair. All numbers are research measurements. The official ledger and noise file are untouched.
 
+## Repeat measurements after the timing review
+
+![D4 versus again2 on tool and ordinary tests](outcomes.png)
+
+Ten [identical R controls](pairs/control1.json) on the archived 063 port had a 0.92% decode range divided by the median. The largest paired score deviation was 0.88%. Both clear the 5% noise limit. Only this fresh control reopened timing. The subsequent [five alternating R and D4 pairs](pairs/repeat1.json) on the original four prompts measured 314.71 and 314.66 tokens/s. The median paired change was +0.13%. Every 384-token sequence matched. The original 317.7 measurement remains a historical result from a different session. This test gives no evidence of a new record.
+
+On the two forms of 48 ordinary questions we kept the first pair below and ran four more, alternating order. Whole-run medians for R and D4 were [255.55 and 255.46](pairs/ordinary-general.json) with reasoning and [210.56 and 210.51](pairs/ordinary-direct.json) for direct answers. The median paired changes were −0.10% and −0.04%. On per-task median times the changes were −0.10% (95% interval −1.08 to +0.90%) and −0.05% (−0.95 to +0.85%). The point estimates meet the 1% ordinary loss target. The interval for reasoning still permits slightly more than 1% loss. All output IDs and stops matched. No reporting examples were used to adjust the drafter.
+
+The [figure](outcomes.py) uses the task-level estimates. Rates are separate medians of full runs, so their ratio can differ from the median paired change and from the ratio of accumulated median task times. The 95% intervals come from 10,000 whole-task bootstrap draws. They describe task variation on these workloads. The five ASM pairs include the slow first control. See the [four-pair sensitivity check](pairs/sensitivity-asm.json).
+
 ## Ordinary text
 
 All 48 general development prompts use 160-token continuations. The first run with thinking enabled spent the entire budget reasoning. A second view uses the same prompts and the template's thinking-disabled suffix to measure answers, including code and math.
