@@ -1,0 +1,110 @@
+{
+  "general": {
+    "reference": {
+      "engine": "cuda",
+      "weights": "R",
+      "single_step": false,
+      "tasks": 48,
+      "requests": 48,
+      "prompt": 1485,
+      "tokens": 7680,
+      "decode": 7632,
+      "decode_tps": 251.70782705083894,
+      "seconds": 31.684274000232108,
+      "prefill": 1.3634052000000003,
+      "ttft_ms": 29.13932083538384,
+      "passes": 0,
+      "matched": false,
+      "hit_limit": 48
+    },
+    "d4": {
+      "engine": "cuda",
+      "weights": "D4",
+      "single_step": false,
+      "tasks": 48,
+      "requests": 48,
+      "prompt": 1485,
+      "tokens": 7680,
+      "decode": 7632,
+      "decode_tps": 245.4673072280477,
+      "seconds": 32.46547430002829,
+      "prefill": 1.3737574999999997,
+      "ttft_ms": 29.566795829547726,
+      "passes": 0,
+      "matched": true,
+      "hit_limit": 48
+    },
+    "paired_decode": {
+      "gain": -0.024792712629991387,
+      "interval": [
+        -0.04236201080412887,
+        -0.005751640050737177
+      ],
+      "wins": 17,
+      "losses": 31
+    },
+    "paired_service": {
+      "gain": -0.02406249459277121,
+      "interval": [
+        -0.04101488963761902,
+        -0.005718590341584121
+      ],
+      "wins": 17,
+      "losses": 31
+    }
+  },
+  "direct": {
+    "reference": {
+      "engine": "cuda",
+      "weights": "R",
+      "single_step": false,
+      "tasks": 48,
+      "requests": 48,
+      "prompt": 1485,
+      "tokens": 6454,
+      "decode": 6406,
+      "decode_tps": 207.7793065388116,
+      "seconds": 32.19480279990239,
+      "prefill": 1.3640135999999998,
+      "ttft_ms": 28.94361666646243,
+      "passes": 0,
+      "matched": false,
+      "hit_limit": 35
+    },
+    "d4": {
+      "engine": "cuda",
+      "weights": "D4",
+      "single_step": false,
+      "tasks": 48,
+      "requests": 48,
+      "prompt": 1485,
+      "tokens": 6454,
+      "decode": 6406,
+      "decode_tps": 200.16195683302257,
+      "seconds": 33.395371899881866,
+      "prefill": 1.3912883,
+      "ttft_ms": 29.816070828625623,
+      "passes": 0,
+      "matched": true,
+      "hit_limit": 35
+    },
+    "paired_decode": {
+      "gain": -0.036660771626774835,
+      "interval": [
+        -0.04948945408595108,
+        -0.02370156657707437
+      ],
+      "wins": 9,
+      "losses": 39
+    },
+    "paired_service": {
+      "gain": -0.03595016409994589,
+      "interval": [
+        -0.04840477692597245,
+        -0.023430762303756843
+      ],
+      "wins": 9,
+      "losses": 39
+    }
+  }
+}

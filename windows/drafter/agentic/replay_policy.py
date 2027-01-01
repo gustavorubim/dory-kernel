@@ -8,7 +8,8 @@ def run(name):
     old=name in ('more_text','again','again2')
     f=(ARENA if old else RUNS)/(name+'.bin')
     meta=np.fromfile(f,'<i4',5)
-    assert list(meta)==[512,meta[1],2048,2,0]
+    # The per-distance layout only changes matrices after the identical calibration and token tables.
+    assert list(meta[:4])==[512,meta[1],2048,2] and meta[4] in (0,1)
     bins=np.fromfile(f,'<f4',7*23,offset=20)
     edges=bins[:77].reshape(7,11); conf=bins[77:].reshape(7,12)
     known=set(np.fromfile(f,'<i4',meta[1],offset=20+4*7*23).tolist())
