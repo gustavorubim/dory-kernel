@@ -45,6 +45,7 @@ def ordinary(words,split,index,direct=False):
 def audit():
     from lab import SOURCES
     from workflows import Workflow
+    from scenarios import FAMILIES, World
     words=chat.Words()
     texts=questions()
     schema=set()
@@ -62,6 +63,9 @@ def audit():
             others.update(t["function"]["name"] for t in o.tools)
             assert not set(o.questions).intersection(texts)
     assert schema.isdisjoint(others)
+    train_names={tool["function"]["name"] for i in range(len(FAMILIES["train"]))
+                 for tool in World("train",i).tools}
+    assert len(train_names)==48 and schema.isdisjoint(train_names)
     sequences = {tuple(words.ids(t)) for t in texts}
     spans = {s[i:i+12] for s in sequences for i in range(len(s)-11)}
     counts={}
@@ -82,9 +86,13 @@ def audit():
     info=dict(queries=len(sequences),tool_names=len(schema),spans=len(spans),checks=counts,
               ordinary_sha=digest(HERE/"ordinary-review.txt"),overlap=0)
     print(info,flush=True)
-    with (HERE/"review-audit.json").open("x") as f:
-        json.dump(info,f,indent=2)
-        f.write("\n")
+    dest=HERE/"review-audit.json"
+    if dest.exists():
+        assert json.loads(dest.read_text())==json.loads(json.dumps(info))
+    else:
+        with dest.open("x") as f:
+            json.dump(info,f,indent=2)
+            f.write("\n")
 
 
 def reference(kind):
