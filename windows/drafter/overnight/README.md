@@ -21,3 +21,13 @@ The development audit found that most passes missing the first guess already hav
 For each new checkpoint, collect development-only estimates and actual passes before selecting a candidate. Distinguish accepted guesses per pass from emitted tokens. Preserve stops, rollback and replay. Freeze a candidate before any new independent reporting. Keep the same score and gates for default Windows promotion. A proposal, fast development run or old rejected branch cannot replace a merge verdict.
 
 Use the machine serially, with a clean preflight, cool starts and dedicated VRAM headroom. Stop launching work in time to finish integration, validation, plots, the owner report and GitHub checks before 08:00 Eastern on 2 January 2027. No base model, raw data or training checkpoints belong in these records.
+
+## Testing the original speed workload
+
+The archived 063 assembly port used `again2` and once reached 317.7 decode tokens/s. The [fresh five-pair check](../agentic/pairs/repeat1.json) put that control at 314.71. Reaching 318 from this control requires 1.05% more live decode throughput. Report a single-run peak separately from the median of at least five complete runs per arm. Compare on the same executable, same control, four fixed prompts, 96 greedy outputs each and exact ID checks. Warm up and alternate process order. Keep control range, paired gains and all attempts. Select by development evidence before comparing with these four prompts. No silent changes to the Windows judge, ASM evaluator, official ledgers or original defaults.
+
+A new architecture should beat the corresponding equal-data shared model in live decode, after accounting for any extra time and memory per pass. On ordinary tasks the first choice will use the geometric mean of the 458-window policy estimate and development decode in reasoning and direct modes, with equal weights. Require a positive direction on at least two of the three measures. On tool tasks, first require a gain over R, then compare D4 with a mixed-data candidate using emitted tokens per pass, matched development decode and ordinary retention. Use paired clean-engine comparisons for any promotion decision. A single noisy gain or an instrumented diagnostic alone is insufficient.
+
+## Profiling the current 063 kernels
+
+The [context measurement](context_cost.py) isolates operation costs on the frozen 063 trial at 48, 512, 2,048 and 3,880 input tokens. The local development fixture has SHA-256 `3b0e6d736e31802f757fe4180a274f4e52524210e9716332c34741fd90aff450`. Time only one process. Raw checks use 40 context lengths plus greedy continuations, preserving the original 063 reduction order. Unjudged configuration comparisons remain distinct from the two official Windows climbs.
