@@ -56,7 +56,7 @@ def smoke():
 
 def finish(name):
     rec=curve(name,10000)
-    if name.startswith("U"):
+    if name.startswith(("U","J")):
         export_different(name)
         for engine in ("trace","cuda","asm"):
             stage(engine,name)
