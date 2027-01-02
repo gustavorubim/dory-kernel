@@ -1,5 +1,6 @@
 """Measure attention costs by context and compare raw scores on development tokens only."""
 import argparse
+from collections import defaultdict
 import json
 import os
 import re
@@ -27,10 +28,34 @@ def inputs():
     return words
 
 
-def profile(tree, label):
+def aggregate(log):
+    groups = defaultdict(list)
+    for line in log.splitlines():
+        m = re.match(r"(\d+) passes of (\d+) kcycles for (\d+) tokens",line)
+        if m:
+            n,total,t = map(int,m.groups())
+            row = dict(count=n, kcycles=total, attention=0)
+            groups[t].append(row)
+            continue
+        m = re.match(r"\s*[\d.]+%\s+(\d+) kcycles\s+\d+ x\s+\d+ cycles\s+(.*)",line)
+        if m and "attention" in m[2]:
+            row["attention"] += int(m[1])
+    batch={}
+    for size,rows in groups.items():
+        count=sum(r["count"] for r in rows)
+        batch[size]=dict(count=count,rows=rows,**{k:sum(r[k]*r["count"] for r in rows)/count for k in ("kcycles","attention")})
+    assert len(batch[4]["rows"])==3 and batch[4]["attention"]>0
+    return batch
+
+
+def profile(tree, label, reuse=False):
     words = inputs()
     report = dict(binary=digest(tree/EXE), fixture=FRESH, samples={})
     for size in (48,512,2048,3880):
+        logs = NIGHT/f"{label}-{size}.log"
+        if reuse:
+            report["samples"][size] = aggregate(logs.read_text())
+            continue
         if remaining()<3900:
             raise TimeoutError("leave room to finish")
         cool()
@@ -38,19 +63,9 @@ def profile(tree, label):
         outcome = sp.run([str(tree/EXE),"--model",str(MODEL),"--loops","2","--ctx","4096"],
             input="".join(json.dumps(q)+"\n" for q in reqs), env={**os.environ,"DORY_PROFILE":"1"},
             cwd=ROOT,capture_output=True,text=True,check=True,timeout=180)
-        logs = NIGHT/f"{label}-{size}.log"
-        logs.write_text(outcome.stderr)
-        batch = {}
-        for line in outcome.stderr.splitlines():
-            m = re.match(r"(\d+) passes of (\d+) kcycles for (\d+) tokens",line)
-            if m:
-                n,total,t = map(int,m.groups())
-                row = batch[t] = dict(count=n,kcycles=total,attention=0)
-                continue
-            m = re.match(r"\s*[\d.]+%\s+(\d+) kcycles\s+\d+ x\s+\d+ cycles\s+(.*)",line)
-            if m and "attention" in m[2]:
-                row["attention"] += int(m[1])
-        assert 4 in batch and batch[4]["attention"]>0,logs
+        with logs.open("x") as f:
+            f.write(outcome.stderr)
+        batch = aggregate(outcome.stderr)
         report["samples"][size] = batch
         print(label,size,batch[4],round(100*batch[4]["attention"]/batch[4]["kcycles"],2),flush=True)
     return report
@@ -100,18 +115,18 @@ def raw(tree):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["profile","raw"])
+    parser.add_argument("action",choices=["profile","raw","aggregate"])
     parser.add_argument("label")
     parser.add_argument("--tree")
     a=parser.parse_args()
     assert a.label.isalnum()
     tree=(ROOT/"worktrees"/a.tree).resolve() if a.tree else BASE
     assert tree.parent == (ROOT/"worktrees").resolve()
-    assert a.action=="profile" or tree!=BASE
+    assert a.action!="raw" or tree!=BASE
     out=HERE/f"{a.action}-{a.label}.json"
     if out.exists():
         raise FileExistsError(out)
-    report=profile(tree,a.label) if a.action=="profile" else raw(tree)
+    report=raw(tree) if a.action=="raw" else profile(tree,a.label,a.action=="aggregate")
     with out.open("x") as f:
         json.dump(report,f,indent=2)
         f.write("\n")

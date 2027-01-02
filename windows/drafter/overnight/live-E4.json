@@ -1,0 +1,185 @@
+{
+  "weights": "ea625a9667ef5baa59d6580b2491a844787eab6693a825d2952427c0efb408a1",
+  "workloads": {
+    "dev": {
+      "reference": {
+        "tasks": 40,
+        "requests": 193,
+        "tokens": 33143,
+        "decoded": 32950,
+        "passes": 12919,
+        "accepted": 1.5609567303970895,
+        "emitted": 2.55050700518616,
+        "zero": 0.4018886910751606,
+        "extension": 0.1675826302345383,
+        "mean_replay": 1.5239569626132055,
+        "draft_us": 221.38777769177182,
+        "verify_ms": 9.823909265423021,
+        "decode_tps": 253.30150685609618,
+        "service_s": 192.20127090002643
+      },
+      "candidate": {
+        "tasks": 40,
+        "requests": 193,
+        "tokens": 33143,
+        "decoded": 32950,
+        "passes": 12829,
+        "accepted": 1.5805596694987918,
+        "emitted": 2.568399719385767,
+        "zero": 0.39730298542364956,
+        "extension": 0.16626393327617117,
+        "mean_replay": 1.5406500896406579,
+        "draft_us": 235.94137500974355,
+        "verify_ms": 9.848080692181776,
+        "decode_tps": 253.57674110584907,
+        "service_s": 192.1195649000001
+      },
+      "different_tokens": 0,
+      "first": {
+        "comparable": 11754,
+        "reference_correct": 6369,
+        "trial_correct": 6445,
+        "fixed": 329,
+        "lost": 253
+      },
+      "change_emitted": {
+        "gain": 0.0070153558344376865,
+        "interval": [
+          0.0021176371811775286,
+          0.01180757799754309
+        ],
+        "wins": 27,
+        "losses": 11
+      },
+      "change_decode": {
+        "gain": 0.0010865874947565413,
+        "interval": [
+          -0.0035931810473544545,
+          0.005636517728931246
+        ],
+        "wins": 24,
+        "losses": 16
+      }
+    },
+    "general": {
+      "reference": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 7680,
+        "decoded": 7632,
+        "passes": 3012,
+        "accepted": 1.5338645418326693,
+        "emitted": 2.5338645418326693,
+        "zero": 0.3934262948207171,
+        "extension": 0.19057104913678619,
+        "mean_replay": 1.5132802124833997,
+        "draft_us": 205.36185258964144,
+        "verify_ms": 9.355469488711819,
+        "decode_tps": 263.6444318732298,
+        "service_s": 30.307687200140208
+      },
+      "candidate": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 7680,
+        "decoded": 7632,
+        "passes": 2995,
+        "accepted": 1.548247078464107,
+        "emitted": 2.5482470784641067,
+        "zero": 0.393322203672788,
+        "extension": 0.205008347245409,
+        "mean_replay": 1.5298831385642737,
+        "draft_us": 220.47308848080135,
+        "verify_ms": 9.397461168614358,
+        "decode_tps": 262.8376193921321,
+        "service_s": 30.40938419982558
+      },
+      "different_tokens": 0,
+      "first": {
+        "comparable": 2704,
+        "reference_correct": 1624,
+        "trial_correct": 1616,
+        "fixed": 70,
+        "lost": 78
+      },
+      "change_emitted": {
+        "gain": 0.005676126878130239,
+        "interval": [
+          -0.002904186068893702,
+          0.014114371322696195
+        ],
+        "wins": 22,
+        "losses": 15
+      },
+      "change_decode": {
+        "gain": -0.0030602295499478904,
+        "interval": [
+          -0.010827862727520418,
+          0.004537215372432894
+        ],
+        "wins": 21,
+        "losses": 27
+      }
+    },
+    "direct": {
+      "reference": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 6509,
+        "decoded": 6461,
+        "passes": 3199,
+        "accepted": 1.021256642700844,
+        "emitted": 2.0196936542669586,
+        "zero": 0.4935917474210691,
+        "extension": 0.12128790246952173,
+        "mean_replay": 1.0037511722413255,
+        "draft_us": 209.13141606752112,
+        "verify_ms": 9.060651703657394,
+        "decode_tps": 215.46336519147877,
+        "service_s": 31.358786199591123
+      },
+      "candidate": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 6509,
+        "decoded": 6461,
+        "passes": 3201,
+        "accepted": 1.0203061543267729,
+        "emitted": 2.018431740081225,
+        "zero": 0.49234614183067793,
+        "extension": 0.12152452358637926,
+        "mean_replay": 1.0,
+        "draft_us": 204.01405810684162,
+        "verify_ms": 9.057931833801938,
+        "decode_tps": 215.40235955713493,
+        "service_s": 31.366281299793627
+      },
+      "different_tokens": 0,
+      "first": {
+        "comparable": 2920,
+        "reference_correct": 1456,
+        "trial_correct": 1451,
+        "fixed": 79,
+        "lost": 84
+      },
+      "change_emitted": {
+        "gain": -0.0006248047485161168,
+        "interval": [
+          -0.012408922187049379,
+          0.010795679804511998
+        ],
+        "wins": 21,
+        "losses": 18
+      },
+      "change_decode": {
+        "gain": -0.00028313692348413966,
+        "interval": [
+          -0.012348137208828604,
+          0.011371524446573548
+        ],
+        "wins": 26,
+        "losses": 22
+      }
+    }
+  }
+}

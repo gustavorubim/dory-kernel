@@ -1,0 +1,570 @@
+{
+  "binary": "cba2912d5db292084853d37074daa2ee335480f6cafefb0a0a289682bacdf8ff",
+  "fixture": "3b0e6d736e31802f757fe4180a274f4e52524210e9716332c34741fd90aff450",
+  "samples": {
+    "48": {
+      "2": {
+        "count": 12,
+        "rows": [
+          {
+            "count": 3,
+            "kcycles": 22449,
+            "attention": 118
+          },
+          {
+            "count": 9,
+            "kcycles": 23377,
+            "attention": 138
+          }
+        ],
+        "kcycles": 23145.0,
+        "attention": 133.0
+      },
+      "3": {
+        "count": 18,
+        "rows": [
+          {
+            "count": 4,
+            "kcycles": 23698,
+            "attention": 205
+          },
+          {
+            "count": 9,
+            "kcycles": 23965,
+            "attention": 220
+          },
+          {
+            "count": 5,
+            "kcycles": 23693,
+            "attention": 228
+          }
+        ],
+        "kcycles": 23830.11111111111,
+        "attention": 218.88888888888889
+      },
+      "4": {
+        "count": 86,
+        "rows": [
+          {
+            "count": 19,
+            "kcycles": 23696,
+            "attention": 202
+          },
+          {
+            "count": 42,
+            "kcycles": 24187,
+            "attention": 225
+          },
+          {
+            "count": 25,
+            "kcycles": 24043,
+            "attention": 209
+          }
+        ],
+        "kcycles": 24036.662790697676,
+        "attention": 215.2674418604651
+      },
+      "7": {
+        "count": 1,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 32110,
+            "attention": 442
+          }
+        ],
+        "kcycles": 32110.0,
+        "attention": 442.0
+      },
+      "8": {
+        "count": 37,
+        "rows": [
+          {
+            "count": 15,
+            "kcycles": 31834,
+            "attention": 401
+          },
+          {
+            "count": 8,
+            "kcycles": 31265,
+            "attention": 381
+          },
+          {
+            "count": 14,
+            "kcycles": 31466,
+            "attention": 399
+          }
+        ],
+        "kcycles": 31571.72972972973,
+        "attention": 395.9189189189189
+      },
+      "48": {
+        "count": 3,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 79888,
+            "attention": 792
+          },
+          {
+            "count": 1,
+            "kcycles": 80596,
+            "attention": 802
+          },
+          {
+            "count": 1,
+            "kcycles": 80794,
+            "attention": 804
+          }
+        ],
+        "kcycles": 80426.0,
+        "attention": 799.3333333333334
+      },
+      "1": {
+        "count": 2,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 22598,
+            "attention": 143
+          },
+          {
+            "count": 1,
+            "kcycles": 22557,
+            "attention": 144
+          }
+        ],
+        "kcycles": 22577.5,
+        "attention": 143.5
+      }
+    },
+    "512": {
+      "2": {
+        "count": 22,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 23769,
+            "attention": 337
+          },
+          {
+            "count": 10,
+            "kcycles": 23428,
+            "attention": 320
+          },
+          {
+            "count": 11,
+            "kcycles": 23556,
+            "attention": 322
+          }
+        ],
+        "kcycles": 23507.5,
+        "attention": 321.77272727272725
+      },
+      "3": {
+        "count": 33,
+        "rows": [
+          {
+            "count": 4,
+            "kcycles": 24192,
+            "attention": 567
+          },
+          {
+            "count": 7,
+            "kcycles": 24112,
+            "attention": 531
+          },
+          {
+            "count": 22,
+            "kcycles": 24161,
+            "attention": 558
+          }
+        ],
+        "kcycles": 24154.363636363636,
+        "attention": 553.3636363636364
+      },
+      "4": {
+        "count": 111,
+        "rows": [
+          {
+            "count": 36,
+            "kcycles": 24575,
+            "attention": 566
+          },
+          {
+            "count": 35,
+            "kcycles": 24722,
+            "attention": 562
+          },
+          {
+            "count": 40,
+            "kcycles": 24614,
+            "attention": 569
+          }
+        ],
+        "kcycles": 24635.405405405407,
+        "attention": 565.8198198198198
+      },
+      "6": {
+        "count": 1,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 31101,
+            "attention": 802
+          }
+        ],
+        "kcycles": 31101.0,
+        "attention": 802.0
+      },
+      "7": {
+        "count": 3,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 32160,
+            "attention": 1046
+          },
+          {
+            "count": 2,
+            "kcycles": 31783,
+            "attention": 972
+          }
+        ],
+        "kcycles": 31908.666666666668,
+        "attention": 996.6666666666666
+      },
+      "8": {
+        "count": 29,
+        "rows": [
+          {
+            "count": 10,
+            "kcycles": 32252,
+            "attention": 1056
+          },
+          {
+            "count": 15,
+            "kcycles": 31892,
+            "attention": 1049
+          },
+          {
+            "count": 4,
+            "kcycles": 32121,
+            "attention": 1010
+          }
+        ],
+        "kcycles": 32047.724137931036,
+        "attention": 1046.0344827586207
+      },
+      "256": {
+        "count": 6,
+        "rows": [
+          {
+            "count": 2,
+            "kcycles": 240738,
+            "attention": 5072
+          },
+          {
+            "count": 2,
+            "kcycles": 241329,
+            "attention": 5075
+          },
+          {
+            "count": 2,
+            "kcycles": 241019,
+            "attention": 5084
+          }
+        ],
+        "kcycles": 241028.66666666666,
+        "attention": 5077.0
+      }
+    },
+    "2048": {
+      "1": {
+        "count": 2,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 22984,
+            "attention": 666
+          },
+          {
+            "count": 1,
+            "kcycles": 22929,
+            "attention": 668
+          }
+        ],
+        "kcycles": 22956.5,
+        "attention": 667.0
+      },
+      "2": {
+        "count": 16,
+        "rows": [
+          {
+            "count": 5,
+            "kcycles": 24021,
+            "attention": 914
+          },
+          {
+            "count": 5,
+            "kcycles": 24112,
+            "attention": 923
+          },
+          {
+            "count": 6,
+            "kcycles": 24137,
+            "attention": 939
+          }
+        ],
+        "kcycles": 24092.9375,
+        "attention": 926.1875
+      },
+      "3": {
+        "count": 29,
+        "rows": [
+          {
+            "count": 9,
+            "kcycles": 25122,
+            "attention": 1622
+          },
+          {
+            "count": 5,
+            "kcycles": 25594,
+            "attention": 1659
+          },
+          {
+            "count": 15,
+            "kcycles": 25297,
+            "attention": 1667
+          }
+        ],
+        "kcycles": 25293.896551724138,
+        "attention": 1651.655172413793
+      },
+      "4": {
+        "count": 105,
+        "rows": [
+          {
+            "count": 33,
+            "kcycles": 25615,
+            "attention": 1675
+          },
+          {
+            "count": 29,
+            "kcycles": 25780,
+            "attention": 1668
+          },
+          {
+            "count": 43,
+            "kcycles": 25696,
+            "attention": 1666
+          }
+        ],
+        "kcycles": 25693.742857142857,
+        "attention": 1669.3809523809523
+      },
+      "8": {
+        "count": 30,
+        "rows": [
+          {
+            "count": 13,
+            "kcycles": 34204,
+            "attention": 3189
+          },
+          {
+            "count": 13,
+            "kcycles": 34236,
+            "attention": 3167
+          },
+          {
+            "count": 4,
+            "kcycles": 34659,
+            "attention": 3179
+          }
+        ],
+        "kcycles": 34278.53333333333,
+        "attention": 3178.133333333333
+      },
+      "256": {
+        "count": 24,
+        "rows": [
+          {
+            "count": 8,
+            "kcycles": 248772,
+            "attention": 13044
+          },
+          {
+            "count": 8,
+            "kcycles": 248869,
+            "attention": 13044
+          },
+          {
+            "count": 8,
+            "kcycles": 248811,
+            "attention": 13041
+          }
+        ],
+        "kcycles": 248817.33333333334,
+        "attention": 13043.0
+      }
+    },
+    "3880": {
+      "2": {
+        "count": 34,
+        "rows": [
+          {
+            "count": 21,
+            "kcycles": 24849,
+            "attention": 1653
+          },
+          {
+            "count": 10,
+            "kcycles": 24595,
+            "attention": 1636
+          },
+          {
+            "count": 3,
+            "kcycles": 24149,
+            "attention": 1602
+          }
+        ],
+        "kcycles": 24712.529411764706,
+        "attention": 1643.5
+      },
+      "3": {
+        "count": 41,
+        "rows": [
+          {
+            "count": 24,
+            "kcycles": 26585,
+            "attention": 2989
+          },
+          {
+            "count": 10,
+            "kcycles": 26411,
+            "attention": 2957
+          },
+          {
+            "count": 7,
+            "kcycles": 26237,
+            "attention": 2933
+          }
+        ],
+        "kcycles": 26483.146341463416,
+        "attention": 2971.6341463414633
+      },
+      "4": {
+        "count": 94,
+        "rows": [
+          {
+            "count": 36,
+            "kcycles": 26885,
+            "attention": 2991
+          },
+          {
+            "count": 31,
+            "kcycles": 26788,
+            "attention": 2988
+          },
+          {
+            "count": 27,
+            "kcycles": 26915,
+            "attention": 2979
+          }
+        ],
+        "kcycles": 26861.627659574468,
+        "attention": 2986.563829787234
+      },
+      "7": {
+        "count": 1,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 36591,
+            "attention": 5745
+          }
+        ],
+        "kcycles": 36591.0,
+        "attention": 5745.0
+      },
+      "8": {
+        "count": 30,
+        "rows": [
+          {
+            "count": 3,
+            "kcycles": 36994,
+            "attention": 5669
+          },
+          {
+            "count": 14,
+            "kcycles": 36755,
+            "attention": 5754
+          },
+          {
+            "count": 13,
+            "kcycles": 36923,
+            "attention": 5774
+          }
+        ],
+        "kcycles": 36851.7,
+        "attention": 5754.166666666667
+      },
+      "40": {
+        "count": 3,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 84807,
+            "attention": 7805
+          },
+          {
+            "count": 1,
+            "kcycles": 84509,
+            "attention": 7812
+          },
+          {
+            "count": 1,
+            "kcycles": 84493,
+            "attention": 7793
+          }
+        ],
+        "kcycles": 84603.0,
+        "attention": 7803.333333333333
+      },
+      "256": {
+        "count": 45,
+        "rows": [
+          {
+            "count": 15,
+            "kcycles": 257761,
+            "attention": 22275
+          },
+          {
+            "count": 15,
+            "kcycles": 257707,
+            "attention": 22271
+          },
+          {
+            "count": 15,
+            "kcycles": 257698,
+            "attention": 22270
+          }
+        ],
+        "kcycles": 257722.0,
+        "attention": 22272.0
+      },
+      "6": {
+        "count": 1,
+        "rows": [
+          {
+            "count": 1,
+            "kcycles": 33818,
+            "attention": 4024
+          }
+        ],
+        "kcycles": 33818.0,
+        "attention": 4024.0
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "selection": {
+    "E4": {
+      "calibration": 1.0038484835877164,
+      "reasoning": 0.9969397704500522,
+      "direct": 0.999716863076516,
+      "positive": 1,
+      "geometric": 1.0001643463294165,
+      "net": "ea625a9667ef5baa59d6580b2491a844787eab6693a825d2952427c0efb408a1"
+    },
+    "U4": {
+      "calibration": 1.011813457598789,
+      "reasoning": 1.0001657379512017,
+      "direct": 1.0111379271638892,
+      "positive": 3,
+      "geometric": 1.0076915306360807,
+      "net": "bd1ac67a728d54fcc351b781ac078b1dc6ad6acdee08f2b4866d4cddb9fadb3f"
+    }
+  },
+  "selected": "U4"
+}
