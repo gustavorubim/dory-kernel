@@ -261,6 +261,25 @@ struct Engine {
         record();
         on_gpu = (Op *)gpu.take(ops.size() * sizeof(Op));
         check(cudaMemcpy(on_gpu, ops.data(), ops.size() * sizeof(Op), cudaMemcpyHostToDevice));
+        // The same for brief prompts, which cut the large matrices into pieces and then add those up, see tiles(). The pieces
+        // lie in the second half of the split inputs, which only longer prompts need.
+        for (int n = 0; n < body; n++) {
+            brief.push_back(ops[n]);
+            if (ops[n].kind != MAT || !ops[n].halves || ops[n].rows < WIDTH || ops[n].cols < WIDTH || !ops[n].wait || !ops[n - 1].wait) continue;
+            brief.back().kept = (char *)halves + size_t(CHUNK) * FFN * 2;
+            brief.push_back(brief.back());
+            brief.back().in = nullptr;
+        }
+        brief_on_gpu = (Op *)gpu.take(brief.size() * sizeof(Op));
+        check(cudaMemcpy(brief_on_gpu, brief.data(), brief.size() * sizeof(Op), cudaMemcpyHostToDevice));
+    }
+    static constexpr int BRIEF = 64;    // from here on, whole rows come out even enough
+    static_assert(BRIEF <= CHUNK / 2);
+    std::vector<Op> brief;
+    Op *brief_on_gpu;
+    void launch_body(const Pass &p, bool finish) {      // the profile only knows the normal list
+        if (p.tokens > FEW && p.tokens <= BRIEF && !profile) launch(brief_on_gpu, brief.data(), 0, int(brief.size()), p, finish);
+        else launch(on_gpu, ops.data(), 0, body, p, finish);
     }
 
     static constexpr int BINS = 12;
@@ -676,7 +695,7 @@ struct Engine {
         words_to_print.clear();
     }
     void pass(const Pass &p, bool choose) {
-        launch(on_gpu, ops.data(), 0, body, p, !choose);
+        launch_body(p, !choose);
         print_words();
         if (choose) {
             previous = p;
@@ -891,7 +910,7 @@ struct Engine {
         for (int at = 0, T; at < int(prompt.size()); at += T) {
             T = std::min<int>(CHUNK, int(prompt.size()) - at);
             Pass p = prepare(&prompt[at], T);
-            launch(on_gpu, ops.data(), 0, body, p, true);
+            launch_body(p, true);
             for (; next < want.size() && want[next] < at + T; next++) {
                 p.score_from = want[next] - at;
                 p.scored = 1;
