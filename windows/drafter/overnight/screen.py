@@ -11,7 +11,7 @@ SOURCES = ("dev", "general", "direct")
 
 
 def observe(name, kind, count=0):
-    assert kind in SOURCES and name.isalnum()
+    assert kind in (*SOURCES,"multi") and name.isalnum()
     src = kind + "-R"
     label = kind + "-" + name
     expected = dict(engine="trace", weights=name, source=src, warm=True, count=count)

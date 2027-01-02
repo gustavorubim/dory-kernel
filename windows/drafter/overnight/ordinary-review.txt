@@ -1,0 +1,48 @@
+Suggest a ten-minute routine for cleaning a workshop desk, using only a brush and a cloth.
+How would you explain a dotted line on a map to a child drawing a treasure hunt?
+Write a brief invitation for neighbors to exchange duplicate seedlings on a Sunday morning.
+Compare baking a loaf in a metal pan and directly on a stone for someone new to bread.
+A library wants quiet group study without a new room. Give three ways to divide a floor.
+Prepare two short questions for interviewing someone who records local bird calls.
+My paper labels wrinkle in humid weather. Suggest practical changes to the label design.
+Explain how a shadow puppet can appear larger without cutting a new figure.
+Write a friendly reply to someone confused by two editions of the same travel guide.
+Give a plain-language analogy for a museum catalog with separate entries for each print.
+Why does an audience hear an echo at the back of an empty concert hall?
+Suggest a simple experiment to compare the absorbency of three kinds of paper towel.
+In Python, combine adjacent runs of equal strings into pairs of the string and its count.
+Show a JavaScript function that interleaves two lists and keeps the tail of the longer one.
+Write a small SQL query to list gardens that have no inspections using a left join.
+Explain the bug in a loop that removes elements from a Python list as it visits them.
+Create a Rust function that counts blank lines in a borrowed string, including spaces-only lines.
+Give two tests for a function that adds a leading zero to a single-digit positive integer.
+Explain why my CSS grid overflows when one item contains an unbroken paragraph of letters.
+In C++ show how to count the distinct words in a vector without sorting the original.
+Define a TypeScript type for a drawing made of either a circle or a list of line segments.
+In plain Python, move every zero to the end of a list without reordering the other integers.
+Write a short comment explaining why a batch processor saves its last partial batch.
+Explain how to read a tab-delimited file with quoted tabs using the Python standard library.
+A florist has 29 red tulips and 17 white tulips. How many matching bundles of 3 red and 2 white can be made?
+Seven containers start with 45 beads each. After removing six beads from each, how many beads remain altogether?
+A canoe covers 4.8 km in 36 minutes at a steady pace. How long would an 11 km route take?
+A printer made 870 labels in 15 minutes, then ran at half speed for 12 minutes. Find the total.
+A team assigns the same number of 252 files to each of nine people. Three people finish first. What remains?
+A circle with radius 7 cm is cut in half. Find the perimeter of a half including the straight side.
+At a fundraiser 23 adult tickets cost 12 each and 14 child tickets cost 5 each. The hall costs 85. Find the net proceeds.
+Find the smallest multiple of 7 greater than 120 that has an even digit sum.
+A recipe calls for 750 grams of apples for five servings. How many kilograms for 18 servings?
+A 90 minute rehearsal starts at 16:35 with a five minute pause halfway through in addition to playing time. When does it end?
+A rack is 145 cm wide. Seven folders fill equal widths with six 2 cm spaces between them. How wide is each folder?
+Four numbers have an average of 19. The first three are 11, 14 and 27. Find the last one.
+Condense this notice into one sentence. The blue elevator is under repair Monday and Tuesday. The west stairs and the green elevator stay open.
+Convert this delivery update into two bullet points. Paper arrived on time. Two cartons of envelopes are missing. A replacement is due on Friday.
+Rewrite for a nontechnical reader. The import process discarded records with a blank country field, then recalculated totals on the remaining rows.
+Summarize this lab notebook entry. The untreated sample faded after eight hours. The coated sample showed no change until hour eighteen and remained readable for two days.
+Create a two-column table from this note. Room Cedar holds twelve. Room Alder holds eight. Room Birch holds four and has a whiteboard.
+Pull the dates into chronological order. We opened the new studio on May 4, started framing on April 14 and got the permit on March 31.
+Turn this message into a checklist. Before leaving the campsite, bag all wrappers, check the map pocket for keys and hang the wet tent to dry at home.
+Write a concise subject line for this email. The Friday workshop will begin at noon because the instructor is arriving by train.
+Identify the unanswered question in this exchange. Eva asked when the repairs would finish and whether the gate would open. Roy confirmed access through the north gate.
+Restate as a polite request. These chairs are needed in the east room before the volunteers begin their training at eleven.
+Give three headings for this field report. The crew marked the boundary. Heavy rain delayed the count. Two new nests appeared beside the creek.
+Summarize the disagreement. A designer favors a larger map to help walkers find the bridge. The editor wants more room for opening times and fees.
