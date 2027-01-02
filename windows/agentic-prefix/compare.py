@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-from build import HERE, LAB, ROOT
+from build import HERE, LAB, ROOT, BUNDLED, PREFIX
 sys.path.insert(0, str(HERE.parent / "drafter/agentic"))
 from play import Engine, compare, compare_task, gpu, interact, load
 from scenarios import chat, World
@@ -71,8 +71,7 @@ def variant(target):
         from build import DEVICE, ASMCOPY, check_asm, sha
         check_asm()
         assert sha(ASMCOPY / "build/linked/dory.2.sm_89.cubin") == DEVICE
-        return "prefixasm"
-    return "prefix"
+    return PREFIX[target]
 
 
 def test(weights, name, target):
@@ -154,7 +153,7 @@ if __name__ == "__main__":
     p.add_argument("name")
     p.add_argument("mode", choices=["test", "on", "off", "control"])
     p.add_argument("--weights", default="R")
-    p.add_argument("--target", default="cuda", choices=["cuda","asm"])
+    p.add_argument("--target", default="cuda", choices=list(BUNDLED))
     p.add_argument("--source", default="dev-R")
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--live", action="store_true")
