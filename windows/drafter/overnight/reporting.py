@@ -152,7 +152,7 @@ def repeat(engine,kind,keys,count=5):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("action",choices=["audit","reference","repeat"])
-    parser.add_argument("--engine",choices=["cuda","asm"],default="cuda")
+    parser.add_argument("--engine",choices=["cuda","asm","cuda064"],default="cuda")
     parser.add_argument("--kind",choices=FORMS,default="agent")
     args=parser.parse_args()
     winner=frozen()
@@ -161,4 +161,10 @@ if __name__=="__main__":
     elif args.action=="reference":
         reference(args.kind)
     else:
-        repeat(args.engine,args.kind,list(dict.fromkeys(["R","D4",winner])))
+        keys=list(dict.fromkeys(["R","D4",winner]))
+        if args.engine=="cuda064":
+            from current import BINARY, validate
+            for name in keys:
+                validate(name,check_only=True)
+                assert digest(path(args.engine,name))==BINARY
+        repeat(args.engine,args.kind,keys)

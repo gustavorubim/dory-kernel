@@ -47,3 +47,7 @@ The first [profile export](profile-C063.json) retained only the last request at 
 ### Short verification in Windows 064
 
 The [064 raw comparison](raw-C064.json) with 063 covers 51,118,080 scores and 865 generated IDs, all exact. In [the 064 profile](profile-C064.json), skipping unused work in two- and three-token passes helped those passes by 1.0–1.8%. The effect across all widths was at most 0.43%. The [official 064 result](https://github.com/gustavorubim/dory-kernel/blob/eceb059/windows/experiments/064-short-verify.md) includes the earlier changes since 061, including the move to `again2`. The verification comparison used a development build. The [additional measurements](SELECTION.md) will use the separately rebuilt 064 from the judge.
+
+### Diagnostics on the official binary
+
+Use `python -B current.py validate reference` on the local PC, then `validate text` after ordinary selection and `review` after agent selection. The latter checks D4 and the leader on the same executable. `current.py measure text` and `current.py measure agent` use the [same paired loop](speed.py) as the archived 063 diagnostic. All three copies must come from the verified local run. The executable digest includes build metadata, so a new build of the same sources would require a separate record. `reporting.py repeat --engine cuda064 --kind agent` is a separate, longer comparison on simulated engineering tasks.

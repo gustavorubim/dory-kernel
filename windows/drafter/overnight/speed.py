@@ -1,4 +1,4 @@
-"""Frozen diagnostic on the existing 063 assembly port. Run once per declared comparison."""
+"""Frozen paired diagnostic on one pinned binary. Run once per declared comparison."""
 import argparse
 import json
 import math
@@ -38,17 +38,11 @@ def freeze(label,arms):
 
 
 def experiment(label,control):
-    ok=json.loads((AGENT/f"pairs/control{control}.json").read_text())
-    assert ok["identical"] and ok["stable_control"] and ok["control_range_over_median"]<=.05
     spec=json.loads((HERE/f"selection-{label}.json").read_text())
     assert spec==select(spec["selection"])
     name=spec["selected"]
     if name is None:
         raise ValueError("No eligible candidate")
-    log=NIGHT/f"speed-{label}.jsonl"
-    dest=HERE/f"speed-{label}.json"
-    if dest.exists() or log.exists():
-        raise FileExistsError("Keep original trials")
     prepare()
     for src,rel,expected in ((ARCHIVE/"build/dory.exe","build/dory.exe",EXE),
                              (RUNS/(name+".bin"),"src/guesser.bin",spec["selection"][name]["net"])):
@@ -58,6 +52,20 @@ def experiment(label,control):
             dst.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(src,dst)
         assert digest(dst)==expected
+    measure(label,control,name,spec["selection"][name]["net"],WORK,EXE)
+
+
+def measure(label,control,name,net,work,binary):
+    ok=json.loads((AGENT/f"pairs/control{control}.json").read_text())
+    assert ok["identical"] and ok["stable_control"] and ok["control_range_over_median"]<=.05
+    log=NIGHT/f"speed-{label}.jsonl"
+    dest=HERE/f"speed-{label}.json"
+    if dest.exists() or log.exists():
+        raise FileExistsError("Keep original trials")
+    for key,sha in (("R",WEIGHTS["R"][1]),(name,net)):
+        assert digest(work/key/"windows/build/dory.exe")==binary
+        assert digest(work/key/"windows/src/guesser.bin")==sha
+    assert bench.CFG["ctx"]==4096 and bench.CFG["loops"]==2 and bench.CFG["generate_tokens"]==96
     bench.cool_down()
     preflight(1100)
     bench.preflight()
@@ -70,7 +78,7 @@ def experiment(label,control):
                 bench.cool_down()
                 preflight(120)
                 out=[]
-                result=bench.speed_run(lambda t:Observed(t,out),WORK/key,"speed")
+                result=bench.speed_run(lambda t:Observed(t,out),work/key,"speed")
                 assert len(out)==4 and all(len(v)==96 for v in out)
                 if expected is None:
                     expected=out
@@ -89,7 +97,7 @@ def experiment(label,control):
     ratios=[y["decode"]/x["decode"] for x,y in zip(ref,trial)]
     scores=[bench.score(y,x) for x,y in zip(ref,trial)]
     clean=a["spread"]<=.05
-    result=dict(name=name,fixture="speed",exe=EXE,net=spec["selection"][name]["net"],
+    result=dict(name=name,fixture="speed",exe=binary,net=net,
                 stable_control=clean,control=a,trial=b,exact_outputs=384,decoded=380,
                 median_paired=st.median(ratios)-1,wins=sum(x>1 for x in ratios),score_ratios=scores,
                 control_review=control,observations=observations)
