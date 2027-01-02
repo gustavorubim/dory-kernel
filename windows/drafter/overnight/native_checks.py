@@ -34,9 +34,11 @@ def differences(ref, trial):
     return delta
 
 
-def fresh(weights,engine,kinds,single):
+def fresh(weights,engine,kinds,single,read_only):
     label=weights if single else "asm-"+weights
     missing=[k for k in kinds if not (OUTPUT/f"{label}-{k}.json").exists()]
+    if missing and read_only:
+        raise FileNotFoundError(f"Missing native traces for {label} {missing}")
     if missing:
         with Engine(engine,weights,single=single) as e:
             for k in missing:
@@ -73,14 +75,15 @@ def same_engine(truth,engine,key,special):
     return result
 
 
-def measure():
+def measure(read_only=False):
     assert frozen()=="I4"
     original()
     assert "DORY_SCORE_TRACE" not in os.environ
-    OUTPUT.mkdir(exist_ok=True,parents=True)
+    if not read_only:
+        OUTPUT.mkdir(exist_ok=True,parents=True)
     reference={k:answers(teacher(k)) for k in KINDS}
-    native={name:fresh(name,"trace",KINDS,True) for name in ("D029","C055","C064")}
-    extra={key:fresh(key,"asm",["general"],False) for key in ("R","D4","I4")}
+    native={name:fresh(name,"trace",KINDS,True,read_only) for name in ("D029","C055","C064")}
+    extra={key:fresh(key,"asm",["general"],False,read_only) for key in ("R","D4","I4")}
     result=dict(positions_are_zero_based=True,tokens={k:sum(len(q["out"]) for q in r)
                 for k,r in reference.items()},greedy={},within_engine={},hidden={})
     for name,rows in native.items():
@@ -96,7 +99,7 @@ def measure():
                                      a["hidden"].tobytes()==b["hidden"].tobytes())
     print(json.dumps(result,indent=2))
     dest=HERE/"native-checks.json"
-    if dest.exists():
+    if read_only or dest.exists():
         assert json.loads(dest.read_text())==result
     else:
         with dest.open("x") as f:

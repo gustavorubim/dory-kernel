@@ -4,9 +4,9 @@ The aim is to reduce verification passes without changing a single output token.
 
 ## Four original prompts with the selected drafter
 
-![Five original speed pairs on 064 using I4](speed-064.png)
+![All 15 four-prompt pairs with I4](speed-confirmation.png)
 
-[Windows 064 with I4](I4.md) reached a median of 319.07 decode tokens/s. The same executable with the bundled `again2` drafter reached 314.74 in this comparison. Both generated identical tokens. The [official result](../../experiments/064-short-verify.md) remains 317.02 tokens/s with the bundled drafter in a separate session.
+The [I4 drafter](I4.md) reached a median of 319.02 decode tokens/s in ten runs on CUDA 064 and 319.17 in five on ASM D029. Both comparisons used `again2` as the control. The [first CUDA block](speed-064agent.json) reached 319.07. The [opposite-order block](speed-064reverse.json) reached 318.59. The [ASM block](speed-D029agent.json) reached 319.17. I4 won all 15 pairs and exceeded 318 on 12 runs. The [single-step check](greedy-speed.json) confirmed identical output IDs for all four configurations. The [official 064 result](../../experiments/064-short-verify.md) remains 317.02 tokens/s with the bundled drafter in a separate session. ASM still ships with `seven_all`.
 
 ## Development comparisons
 
@@ -74,11 +74,13 @@ This chart gives each conversation equal weight. Decode pools the generated toke
 
 Use [reporting.py](reporting.py) for the non-speculative reference and the five paired runs per engine. For [cache measurements](cache_review.py), compare the unchanged control with prefix reuse using identical, frozen weights. Start a fresh process for each run and reset cache state between independent conversations. Reconstruct expected reuse at each boundary and compare every returned token and stop. Measure elapsed time including resets and separately report model service time, prefill and time to first token on all requests and follow-ups. A speed ratio and a fraction of time saved have different denominators.
 
-### First cache comparison
+### Cache comparison
 
 [Windows 064](review-cache-cuda064.json) reused 96,000 of 168,292 prompt tokens on 141 follow-up requests. Median elapsed time for 40 conversations fell from 196.99 to 160.73 seconds. The median paired time saving was 18.41%. Mean follow-up time to first token across requests dropped from 400 to 142 milliseconds at the median of five runs. Peak allocated cache storage on these tasks was 277,544,960 bytes. Longer boundary tests allocated 832,634,880 bytes. The cost saved came from prefill.
 
 After all ten measurements, the first summary writer stopped on a NumPy integer. The local incomplete summary was archived. The corrected writer converts the count to a Python integer and serializes the full report before opening a file. It validated all ten saved runs again without invoking the GPU.
+
+[ASM D029](review-cache-asm.json) reduced median elapsed time from 199.01 to 161.97 seconds (18.63% paired saving). [CUDA 061](review-cache-cuda.json) measured 197.55 to 161.18 seconds (18.40%). All 15 cache pairs had identical outputs and saved time. The 56 boundary checks per build matched all 664 IDs per build.
 
 ### Independent tasks by conversation
 
@@ -92,7 +94,7 @@ The first [D029 comparison](ordinary-divergence.json) with the CUDA 061 greedy r
 
 The same one-token difference reproduced twice each with the original `seven_all`, `again2`, D4 and I4 on D029. Both CUDA builds and the 061 single-step reference chose 27597. The [untimed host trace](score-check.json) compared the two close scores on positions with identical input tokens. With speculation disabled, 055 and D029 chose 11092 by 0.002420, while 061 chose 27597 by 0.000408. The D029 linked GPU module retained SHA-256 `b995eaecc0e7b7b96a55bcec08d7a6dff0923b3e88c4e39d5489d129a5945a7c`. The hidden vectors differed between the two CUDA generations starting at the initial prompt. This distinguishes a difference in the base engines from a change of drafter. The specific kernel responsible is unresolved.
 
-The [additional check](native_checks.py) compares each engine to its own single-step outputs on the same fixed inputs. This can identify a speculative error within an engine. It cannot turn the original failed cross-engine comparison into a pass.
+The [additional check](native-checks.json) compares each engine to its own single-step outputs. All three drafters matched all 48,334 output IDs per engine. The 055 and D029 hidden vectors matched bit for bit for all 160 positions in the affected response, both with and without speculation. The [060 trace](transition.json) also matched 055. The first tested build selecting the other token was 061, which [split prompt projections](../../experiments/061-last-round.md) across warps. Summing partial results in a different order can shift a close decision. This isolates the change between the tested builds without attributing it to one instruction. The original cross-engine failure remains recorded.
 
 ## Checking the records
 

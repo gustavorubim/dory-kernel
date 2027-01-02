@@ -124,7 +124,30 @@ def incidents(local):
     if local:
         from investigate import original
         original()
+    n=read("native-checks")
+    assert sum(n["tokens"].values())==48334
+    assert all(v["same_bits"] for v in n["hidden"].values())
+    assert not any(n["d029_vs_055"].values())
+    for key in ("C055","D029","C064"):
+        row=n["greedy"][key]["versus_061"]
+        assert row==dict(general=[] if key=="C064" else [[39,156]],agent=[],direct=[])
+    for engine in ENGINES:
+        for arm in ARMS:
+            for kind,r in n["within_engine"][engine][arm].items():
+                assert r["runs"]==(1 if (engine,kind)==("asm","general") else 5)
+                assert not r["disagreements"]
+    for mode,configs in read("transition").items():
+        for key,result in configs.items():
+            assert result["token"]==(11092 if key in ("C055","C060","D029") else 27597)
+            if key in ("D029","C060"):
+                assert result["same_as_055"]
+    if local:
+        from native_checks import measure
+        import contextlib,io
+        with contextlib.redirect_stdout(io.StringIO()):
+            measure(read_only=True)
     print("The ASM cross-engine reasoning test remains failed, with no speed result.")
+    print("All three drafters agree with each engine's single-step outputs on 48,334 IDs.")
 
 
 def cache(engine,local):
@@ -175,8 +198,26 @@ if __name__=="__main__":
     selection()
     incidents(args.local)
     review(args.local)
-    for k in ("initial","second","064text","064agent"):
+    for k in ("initial","second","064text"):
         speed(k)
+    greedy=read("greedy-speed")
+    assert greedy["outputs"]==384 and len(set(greedy["hashes"].values()))==1
+    assert not any(greedy["differences"].values())
+    for k in ("064reverse","D029agent"):
+        record=read("speed-"+k)
+        assert record["reference_sha256"]==greedy["hashes"]["C064"]
+        assert record["reverse"]==(k=="064reverse")
+        assert record["exe"]==greedy["asm" if k=="D029agent" else "cuda"]
+    for family,blocks in (("064",["064agent","064reverse"]),("D029",["D029agent"])):
+        control,trial=[],[]
+        for block in blocks:
+            rec=read("speed-"+block)
+            assert rec["net"]==read("I4")["exported"]
+            a,b=speed(block)
+            control.extend(a)
+            trial.extend(b)
+        gain=median(y/x-1 for x,y in zip(control,trial,strict=True))
+        print(family,len(trial),"pairs",round(median(control),2),round(median(trial),2),
+              f"{gain:+.2%}",sum(y>318 for y in trial),"above 318")
     for engine in ENGINES:
-        if (HERE/f"review-cache-{engine}.json").exists():
-            cache(engine,args.local)
+        cache(engine,args.local)
