@@ -8,14 +8,14 @@ This experimental repository uses hill climbing to make [Dory V2](https://huggin
 
 ## Inference results
 
-Windows CUDA ledger through [#063](windows/experiments/063-column-ranges.md) · Mac #027 · ASM D029
+Windows CUDA through [#064](windows/experiments/064-short-verify.md) · Mac #027 · ASM D029
 
 Each row compares the latest accepted build with the pinned llama.cpp baseline on the same machine and four fixed speed prompts. The Windows rows come from separate sessions. Use the paired reports below for direct comparisons.
 
 | Engine | Decode (tok/s) | Prefill (tok/s) | Measured memory (GB) | Composite score | Merged / attempts |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | [M4 MacBook Air · Metal #027](mac/experiments/chart.html) | 15.33 → **55.21** (3.60×) | 191.38 → **219.30** (1.15×) | 5.40 → **2.71** | **5.27×** | 17 / 27 |
-| [RTX 4070 · CUDA #061](windows/experiments/chart.html) | 64.15 → **310.99** (4.85×) | 1,717.59 → **2,386.75** (1.39×) | 5.13 → **2.87** | **7.04×** | 34 / 63 |
+| [RTX 4070 · CUDA #064](windows/experiments/chart.html) | 64.15 → **317.02** (4.94×) | 1,717.59 → **2,455.58** (1.43×) | 5.13 → **2.87** | **7.23×** | 35 / 64 |
 | [RTX 4070 · Assembly D029](docs/figures/hill-climb-assembly.html) | 64.15 → **311.91** (4.86×) | 1,717.59 → **2,289.46** (1.33×) | 5.13 → **2.87** | **6.99×** | 18 / 39 |
 
 Decode measures generation speed. The [composite score](docs/METHODOLOGY.md) also rewards faster prompt processing and lower measured memory. The two platforms measure memory differently. Multipliers use unrounded measurements.
@@ -53,9 +53,9 @@ The [three Windows runs](windows/experiments/holdout-20261231.json) ranged from 
 
 [Windows #057](windows/experiments/057-stream-weights.md) brought two ideas from the assembly experiments into the standard C++/CUDA build. Streaming weights bypass L1 allocation, leaving room for reused inputs. Aligning the prompt inputs lets the GPU read 16 bytes at once. It won **5/5** pairs against [#055](windows/experiments/055-matrix-barriers.md), with a **4.07%** median score gain.
 
-[Windows #061](windows/experiments/061-last-round.md) shared the last round of prompt work across warps and included a drafter trained on more text. It gained 4.20% in paired score. [#063](windows/experiments/063-column-ranges.md) measured 316.8 decode tokens/s but fell short of the promotion threshold. The separate ASM port's 317.7 result is [an archived trial](https://github.com/gustavorubim/dory-kernel/blob/6a5d181/windows/asm/derived/experiments/port-063.md).
+[Windows #064](windows/experiments/064-short-verify.md) skips unused matrix work when checking two or three tokens. It includes the earlier [#063](windows/experiments/063-column-ranges.md) prompt changes and `again2` drafter. It won all five pairs against [#061](windows/experiments/061-last-round.md), raising the composite score 3.168%. The 317.7 tok/s result on the [archived ASM port](https://github.com/gustavorubim/dory-kernel/blob/6a5d181/windows/asm/derived/experiments/port-063.md) is a separate experiment.
 
-[![Windows inference hill climb through 063. The accepted engine reached 4.85 times baseline decode speed.](windows/reports/hill-climb-windows.svg)](windows/experiments/chart.html)
+[![Windows inference hill climb through 064. The accepted engine reached 4.94 times baseline decode speed.](windows/reports/hill-climb-windows.svg)](windows/experiments/chart.html)
 
 ## Windows Inference · Assembly
 
@@ -71,7 +71,7 @@ The [D030 review](windows/asm/derived/experiments/review-D030.md) compared D029 
 
 ## Charts and records
 
-The [Windows preview](windows/reports/windows_preview.py) uses the CUDA ledger at 48d810f. The Mac and assembly previews use 59d1493. The assembly table includes every judged D-series attempt through D031. Open the HTML files locally or [prepare all three pages](REPRODUCING.md#view-the-interactive-charts). The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
+The [Windows preview](windows/reports/windows_preview.py) uses the CUDA ledger at 380cab1. The Mac and assembly previews use 59d1493. The assembly table includes every judged D-series attempt through D031. Open the HTML files locally or [prepare all three pages](REPRODUCING.md#view-the-interactive-charts). The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
 
 - [Read the experiment history](docs/EXPERIMENTS.md) or [check the recorded results without a GPU](REPRODUCING.md#verify-the-record-without-a-gpu).
 - [Understand the model](docs/MODEL.md) and [trace the weights and data sources](docs/PROVENANCE.md).
