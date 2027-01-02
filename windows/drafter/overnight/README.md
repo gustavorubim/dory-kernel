@@ -2,6 +2,14 @@
 
 The aim is to reduce verification passes without changing a single output token. Compare general and tool workloads separately. Keep the original Windows and ASM judges, defaults, records and official controls intact. The earlier [D4 study](../agentic/README.md) stopped selecting networks before confirmation. Its reserved tasks, transfer tasks and ordinary confirmation remain closed to selection here.
 
+## Four original prompts with the selected drafter
+
+![Five original speed pairs on 064 using I4](speed-064.png)
+
+[Windows 064 with I4](I4.md) reached a median of 319.07 decode tokens/s. The same executable with the bundled `again2` drafter reached 314.74 in this comparison. Both generated identical tokens. The [official result](../../experiments/064-short-verify.md) remains 317.02 tokens/s with the bundled drafter in a separate session.
+
+## Development comparisons
+
 ![Live development decode](live.png)
 
 ![Drafter calibration progress and estimated gains](training.png)

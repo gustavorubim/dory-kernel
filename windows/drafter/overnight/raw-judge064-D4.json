@@ -1,0 +1,15 @@
+{
+  "control": "cba2912d5db292084853d37074daa2ee335480f6cafefb0a0a289682bacdf8ff",
+  "candidate": "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d",
+  "fixture": "3b0e6d736e31802f757fe4180a274f4e52524210e9716332c34741fd90aff450",
+  "requests": 40,
+  "positions": 390,
+  "values": 51118080,
+  "different_bits": 0,
+  "top1_mismatch": 0,
+  "max_abs": 0.0,
+  "greedy": 865,
+  "revision": "d43c6dd7246d21b4860075538f87e18aabba7db7",
+  "weights": "D4",
+  "net": "1861f74a66463734a5e36da139567423e43c8b84a7adfbfe549f79b3deadcad7"
+}

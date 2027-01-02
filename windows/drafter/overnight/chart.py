@@ -12,7 +12,8 @@ COLORS = {"E":E,"U":U,"F":F,"G":G,"J":J,"I":"#0f889e","H":"#8a703d"}
 NAMES = {"E4":"E4 · Shared weights","U4":"U4 · By position","F4":"F4 · Tools + text",
          "G4":"G4 · First guess","J4":"J4 · Tools by position",
          "I4":"I4 · Varied tools","E5":"E5 · Second seed","U5":"U5 · Second seed",
-         "H4":"H4 · Tool average","H5":"H5 · Text average"}
+         "H4":"H4 · Tool average","H5":"H5 · Text average",
+         "F5":"F5 · Tools, seed 5","I5":"I5 · Varied, seed 5"}
 
 
 def data(p):
@@ -29,14 +30,14 @@ def style(ax, axis="y"):
 def training():
     arms = {k:data(HERE/f"{k}.json") for k in NAMES if (HERE/f"{k}.json").exists()}
     ref = data(AGENT/"ordinary.json")["again2"]
-    fig = plt.figure(figsize=(11,5.25))
+    fig = plt.figure(figsize=(11,6.0))
     fig.text(.036,.915,"Seven-guess drafter training",fontsize=19,weight="bold",color=NAVY)
     fig.text(.036,.848,"Same 458 calibration windows. Only completed networks are included.",fontsize=11,color=DIM)
     ax = fig.add_axes([.065,.235,.36,.475])
     bx = fig.add_axes([.67,.235,.245,.475])
     for a in (ax,bx):
         style(a,"y" if a is ax else "x")
-    fig.text(.036,.762,"Emitted tokens per pass during training",fontsize=11,weight="bold",color=NAVY)
+    fig.text(.036,.762,"Emitted tokens per pass at seed 4",fontsize=11,weight="bold",color=NAVY)
     fig.text(.508,.762,"Predicted decode change from again2",fontsize=11,weight="bold",color=NAVY)
     low,high=-.6,.7
     for i,(k,d) in enumerate(arms.items()):
