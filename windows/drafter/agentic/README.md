@@ -4,13 +4,19 @@
 
 ## Running the optional D4 drafter
 
-Use the scripts in this checkout with the local Dory model and Windows toolchain. The D4 option requires the local inference export `build/agent-draft-20270101/runs/D4.bin` and checks its [recorded SHA-256](D4.md). This file is separate from the source and plots. To use [prefix reuse](../../agentic-prefix/README.md) with the original drafters, add `--weights bundled` to both commands below. The CUDA path uses 061 and the ASM path requires the accepted [D029 export](../../asm/derived/README.md). Both run from independent lab copies. The original engine launchers keep their defaults.
+Use a checkout with local Git history, the local Dory model and the Windows toolchain. The D4 option requires the local inference export `build/agent-draft-20270101/runs/D4.bin` and checks its [recorded SHA-256](D4.md). That export is separate from the source and plots. Use `--weights bundled` for the corresponding original drafter, or `--weights R` to run `again2` on any of the three versions. CUDA 061 and 064 are reconstructed from Git commits `725ac13` and `d43c6dd`. ASM uses the accepted [D029 export](../../asm/derived/README.md). These commands stage copies in the local lab and leave the official programs unchanged.
 
-From this folder, use the following with the local Python environment. The first command stages an independent lab copy and exits. The second launches the token-based chat protocol from Windows 061 with two loops and context 4,096. Use `--engine asm` instead to run the D029 variant. Omit `--prefix-cache` from both commands to use the unchanged executable. Use `--check` to verify without starting inference.
+From this folder, run the first command with the local Python environment to stage the lab copy and exit. The second starts the token-based chat protocol with two loops and context 4,096. Pick one engine and use the same flags for both commands. Replace `bundled` with `D4` in both commands for the original tool study. Omit `--prefix-cache` for an unchanged executable. Use `--check` to verify the staged files without starting inference.
+
+| Engine flag | Source | Bundled weights |
+|---|---|---|
+| `--engine cuda064` | Windows 064 | `again2` |
+| `--engine cuda` | Windows 061 | `more_text` |
+| `--engine asm` | ASM D029 | `seven_all` |
 
 ```powershell
-python -B trial.py --engine cuda --prefix-cache --prepare
-python -B trial.py --engine cuda --prefix-cache
+python -B trial.py --engine cuda064 --prefix-cache --weights bundled --prepare
+python -B trial.py --engine cuda064 --prefix-cache --weights bundled
 ```
 
 When using the cache, send `{"op":"cache_reset"}` before an independent conversation. Do not share a process between users. No generated answer is served from cache. The optional study build is separate from either official judge. The full-precision training checkpoints, teacher rows, logs and original model stay local under the repository's generated-data rules.
@@ -67,7 +73,7 @@ A4 is the ordinary continuation with seed 4. The chart at left replays actual de
 
 ![Independent clean comparisons, counts shown in plot](confirmation.png)
 
-The [original deployments](pairs/originals.json) use the weights bundled with each engine. In a single uncached run, CUDA 061 with `more_text` (M) decoded 238.47 tokens/s, while ASM D029 with `seven_all` (S) decoded 232.92. Each matched all 32,470 greedy outputs and stops. The [identity check](deployed.py) verified the same executable bytes for original, R and D4 on each platform. R is the later `again2` research drafter and the starting point for training. Use the alternating R versus D4 runs for a repeated comparison. The two original runs provide context for what is in main.
+The [original deployments](pairs/originals.json) used the weights bundled with each engine at the start of the study. In a single uncached run, CUDA 061 with `more_text` (M) decoded 238.47 tokens/s, while ASM D029 with `seven_all` (S) decoded 232.92. Each matched all 32,470 greedy outputs and stops. The [identity check](deployed.py) verified the same executable bytes for original, R and D4 on each platform. R is the later `again2` drafter and the starting point for training. Windows 064 now bundles R. Use the alternating R versus D4 runs for a repeated comparison.
 
 D4 won all five [ASM comparisons](pairs/confirm-asm.json). Whole-run medians were 242.59 tokens/s for R and 297.42 for D4. The median gain within pairs was +23.86%. D4 exceeded 300 in two runs. In the first pair R dropped from about 242 to 208 tokens/s midway through the run. Across the last four runs R measured 241.66 to 242.93. With the first pair retained, the range divided by the median was 7.70% for R and 3.48% for D4. The study does not establish the cause of the slowdown.
 

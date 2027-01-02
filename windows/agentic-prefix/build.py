@@ -1,4 +1,4 @@
-"""Reconstruct an opt-in 061 prototype and an unchanged control using only pinned local files."""
+"""Reconstruct opt-in prefix caches from pinned local files."""
 import argparse
 import hashlib
 import os
@@ -13,6 +13,8 @@ WT = HERE.parents[1]
 ROOT = WT.parents[1] if WT.parent.name == "worktrees" else WT
 LAB = ROOT / "build/agent-draft-20270101"
 SRC = WT / "windows"
+sys.path.insert(0, str(HERE.parent / "drafter/agentic"))
+from stage import BUNDLED, PREFIX, REVISIONS
 
 
 def replace(src, anchor, sub):
@@ -50,12 +52,13 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build():
-    dest = LAB / "engines/prefix"
+def build(target="cuda"):
+    dest = LAB / "engines" / PREFIX[target]
+    rev = REVISIONS[target]
     src = dest / "src"
     src.mkdir(parents=True, exist_ok=True)
     for rel in ("src/dory.cpp", "src/json.h", "src/shared.h", "src/kernels.cu", "build.cmd"):
-        original = sp.check_output(["git", "show", f"725ac13:windows/{rel}"], cwd=ROOT)
+        original = sp.check_output(["git", "show", f"{rev}:windows/{rel}"], cwd=ROOT)
         (dest / rel).write_bytes(original)
     shutil.copyfile(HERE / "prefix.h", src / "prefix.h")
     cpp = src / "dory.cpp"
@@ -98,12 +101,12 @@ def build_asm():
 
 
 def stage(weights, target):
-    kind = "prefixasm" if target == "asm" else "prefix"
+    kind = PREFIX[target]
     folder = LAB / f"engines/{kind}-{weights}"
     if target == "asm":
         check_asm()
         assert sha(ASMCOPY / "build/assembled.cubin") == sha(ASMCOPY / "build/linked/dory.2.sm_89.cubin") == DEVICE
-    built = ASMCOPY if target == "asm" else LAB / "engines/prefix"
+    built = ASMCOPY if target == "asm" else LAB / "engines" / kind
     for sub, old in (("build/dory.exe", built / "build/dory.exe"),
                      ("src/guesser.bin", LAB / f"engines/{target}-{weights}/src/guesser.bin")):
         new = folder / sub
@@ -119,10 +122,10 @@ def stage(weights, target):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--build", action="store_true")
-    p.add_argument("--target",default="cuda",choices=["cuda","asm"])
+    p.add_argument("--target",default="cuda",choices=list(BUNDLED))
     p.add_argument("weights", nargs="+")
     args = p.parse_args()
     if args.build:
-        build_asm() if args.target == "asm" else build()
+        build_asm() if args.target == "asm" else build(args.target)
     for name in args.weights:
         stage(name, args.target)

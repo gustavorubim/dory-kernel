@@ -3,8 +3,9 @@ import argparse
 import json
 import subprocess as sp
 import sys
-from lab import RUNS, ROOT, WT, LAB, digest
-from stage import ASM, BINS, MODEL, WEIGHTS, build, check_asm, path, stage
+from lab import RUNS, ROOT, WT, digest
+from stage import (ASM, BINS, BUNDLED, MODEL, PREFIX, WEIGHTS, build,
+                   check_asm, path, resolve_weights, stage)
 
 D4 = "1861f74a66463734a5e36da139567423e43c8b84a7adfbfe549f79b3deadcad7"
 CACHE = WT / "windows/agentic-prefix"
@@ -14,7 +15,7 @@ WEIGHTS["D4"] = (RUNS / "D4.bin", D4)
 def select_weights(target, requested):
     if requested != "bundled":
         return requested
-    return "M" if target == "cuda" else "S"
+    return BUNDLED[target]
 
 
 def verify_model():
@@ -23,31 +24,18 @@ def verify_model():
 
 
 def prepare(target, prefix, name):
-    if name == "M" and digest(WEIGHTS[name][0]) != WEIGHTS[name][1]:
-        # Recover the original bundled 061 weights if main has since advanced.
-        net = LAB / "061/guesser.bin"
-        net.parent.mkdir(exist_ok=True, parents=True)
-        if not net.exists():
-            data = sp.check_output(["git","show","725ac13:windows/src/guesser.bin"],cwd=ROOT)
-            with net.open("xb") as f:
-                f.write(data)
-        WEIGHTS[name] = (net, WEIGHTS[name][1])
-    weights, expected = WEIGHTS[name]
-    if not weights.is_file():
-        raise FileNotFoundError(f"Missing {name} at {weights}. See README.md for prerequisites.")
-    if digest(weights) != expected:
-        raise ValueError(f"Unverified {name} export")
-    if target == "cuda":
-        old = BINS / "cuda/build/dory.exe"
+    resolve_weights(name)
+    if target != "asm":
+        old = BINS / target / "build/dory.exe"
         if not old.exists():
-            old = build("cuda")
+            old = build(target)
     else:
         old = check_asm()
     stage(target, name, old)
     if prefix:
         cmd = [sys.executable, "-B", str(CACHE / "build.py"), "--target", target]
-        if target == "cuda":
-            built = BINS / "prefix/build/dory.exe"
+        if target != "asm":
+            built = BINS / PREFIX[target] / "build/dory.exe"
         else:
             built = BINS.parent / "asm-cache/windows/asm/derived/build/dory.exe"
         if not built.exists():
@@ -56,7 +44,7 @@ def prepare(target, prefix, name):
 
 
 def verify(target, prefix, name):
-    variant = ("prefixasm" if target == "asm" else "prefix") if prefix else target
+    variant = PREFIX[target] if prefix else target
     exe = path(variant, name)
     net = exe.parents[1] / "src/guesser.bin"
     meta = json.loads((exe.parents[1] / "identity.json").read_text())
@@ -76,7 +64,7 @@ def verify(target, prefix, name):
                 raise ValueError("Changed D029 cache host")
     else:
         verify_model()
-        built = BINS / ("prefix" if prefix else "cuda") / "build/dory.exe"
+        built = BINS / variant / "build/dory.exe"
         if digest(exe) != digest(built):
             raise ValueError("Changed CUDA executable")
     return exe
@@ -84,10 +72,10 @@ def verify(target, prefix, name):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(allow_abbrev=False)
-    p.add_argument("--engine", required=True, choices=["cuda", "asm"])
+    p.add_argument("--engine", required=True, choices=list(BUNDLED))
     p.add_argument("--prefix-cache", action="store_true")
     p.add_argument("--weights", choices=("bundled", "D4", "R"), default="D4",
-                   help="bundled uses the original 061 or D029 drafter. D4 and R require local exports.")
+                   help="bundled uses the original 061, 064 or D029 drafter. Only D4 requires a local export.")
     p.add_argument("--prepare", action="store_true", help="stage into the lab and exit without starting inference")
     p.add_argument("--check", action="store_true", help="verify staged files only")
     a = p.parse_args()

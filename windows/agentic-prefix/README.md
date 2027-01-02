@@ -2,7 +2,7 @@
 
 ## C16 feasibility experiment, 1 January 2027
 
-This opt-in study adds process-local state reuse for consecutive chat requests on CUDA 061 and ASM D029. It saves the state after complete prompt chunks. No answers are stored. The Windows judge measures independent prompts, so timings here are separate. The [launcher](../drafter/agentic/README.md) supports the bundled drafters and local D4. No changes to the original engine launchers, model, judge or greedy verification are required.
+This opt-in study reuses process-local state for consecutive chat requests on CUDA 061, CUDA 064 and ASM D029. It saves the state after complete prompt chunks. No answers are stored. The Windows judge measures independent prompts, so timings here are separate. The [launcher](../drafter/agentic/README.md) supports the bundled drafters and local D4. The official builds, model, judge and greedy verification are unchanged.
 
 ## Checks with bundled drafters
 
@@ -76,3 +76,7 @@ Compare clean outputs, exact stop positions and tool calls for multi-turn, same-
 The independent lab already has 061 and D029. Add an opt-in 064 build using the same boundary rule and state storage. Keep both earlier builds available. In [the first D4 comparison](../drafter/agentic/README.md), 62,464 of 141,143 prompt tokens were reusable and CUDA service time went from about 164 seconds to 140. A similar mix on 064 would save about 15% of service time. If prompt processing falls to one quarter of service time and 40% of that work is reusable, the saving before overhead is 10%. Predict 8–16% less total time, little change to decode rate and at most 795 MiB of additional device storage. Check exact resets, branches, stops and short prompt tails through the full 4,096 context before timing. Keep each conversation private to one process and reset between independent tasks.
 
 Compare the selected drafter to itself on fresh engineering conversations with cache on and off, in alternating order. A control uses the unchanged executable. Report task-level intervals, prompt reuse, time to first token and complete service time. No deployment or official score follows from this study.
+
+### 064 boundary results
+
+[Both checks](064-checks.json) passed. The original 064 drafter and D4 each matched 664 output IDs over 56 requests with 48,896 reused prompt tokens. The largest cache allocation was 794 MiB. Use `python -B check_064.py` here to check the pinned sources, original weight hashes and recorded results. Add `--local` on the study machine to verify the recorded files and exercise weight recovery without local training exports. This checks saved evidence. To run the boundary cases again after preparing both launcher variants, use a new output name with `python -B compare.py my-064-edges test --target cuda064 --weights R`.
