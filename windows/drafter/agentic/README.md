@@ -2,11 +2,20 @@
 
 1 January 2027. Windows training research only, based on 48d810f. The official engines and judges stay on main. No engine promotion follows from training scores. An engine candidate requires its own numbered experiment and a merge verdict.
 
-## Running the optional D4 drafter
+<a id="running-the-optional-d4-drafter"></a>
 
-Use a checkout with local Git history, the local Dory model and the Windows toolchain. The D4 option requires the local inference export `build/agent-draft-20270101/runs/D4.bin` and checks its [recorded SHA-256](D4.md). That export is separate from the source and plots. Use `--weights bundled` for the corresponding original drafter, or `--weights R` to run `again2` on any of the three versions. CUDA 061 and 064 are reconstructed from Git commits `725ac13` and `d43c6dd`. ASM uses the accepted [D029 export](../../asm/derived/README.md). These commands stage copies in the local lab and leave the official programs unchanged.
+## Running the optional tool drafters
 
-From this folder, run the first command with the local Python environment to stage the lab copy and exit. The second starts the token-based chat protocol with two loops and context 4,096. Pick one engine and use the same flags for both commands. Replace `bundled` with `D4` in both commands for the original tool study. Omit `--prefix-cache` for an unchanged executable. Use `--check` to verify the staged files without starting inference.
+Use a checkout with local Git history, the local Dory model and the Windows toolchain. `--weights bundled` loads each engine's original drafter. `--weights R` runs `again2` on any of the three versions. CUDA 061 and 064 are reconstructed from commits `725ac13` and `d43c6dd`. ASM uses the accepted [D029 export](../../asm/derived/README.md). These commands stage copies in the local lab and leave the official programs unchanged.
+
+The two tool-trained drafters require local inference files. The launcher checks each SHA-256 before use. The network files are separate from the source and plots.
+
+| Option | Local file under `build/agent-draft-20270101/runs/` | Training study |
+|---|---|---|
+| `--weights D4` | `D4.bin` | [Complete conversations](D4.md) |
+| `--weights I4` | `I4.bin` | [Mixed tool workflows](https://github.com/gustavorubim/dory-kernel/blob/78d7a2c/windows/drafter/overnight/I4.md) |
+
+From this folder, run the first command with the local Python environment to stage the lab copy and exit. The second starts the token-based chat protocol with two loops and context 4,096. Use the same flags for both commands. Replace `bundled` with `D4` or `I4` to try a local tool drafter. Omit `--prefix-cache` for an unchanged executable. Use `--check` to verify the staged files without starting inference.
 
 | Engine flag | Source | Bundled weights |
 |---|---|---|

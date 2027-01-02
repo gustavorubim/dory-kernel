@@ -2,7 +2,11 @@
 
 ## C16 feasibility experiment, 1 January 2027
 
-This opt-in study reuses process-local state for consecutive chat requests on CUDA 061, CUDA 064 and ASM D029. It saves the state after complete prompt chunks. No answers are stored. The Windows judge measures independent prompts, so timings here are separate. The [launcher](../drafter/agentic/README.md) supports the bundled drafters and local D4. The official builds, model, judge and greedy verification are unchanged.
+This opt-in study reuses process-local state for consecutive chat requests on CUDA 061, CUDA 064 and ASM D029. It saves the state after complete prompt chunks. No answers are stored. The Windows judge measures independent prompts, so timings here are separate. The [launcher](../drafter/agentic/README.md) supports the bundled drafters and the local D4 and I4 files. The official builds, model, judge and greedy verification are unchanged.
+
+## I4 on independent engineering conversations
+
+Across 40 simulated conversations on each engine, all 141 follow-up requests reused a prefix. In five paired runs per engine, CUDA 064 took 18.41% less total time with the cache, CUDA 061 took 18.40% less and D029 took 18.63% less. Each reused 96,000 of 168,292 total prompt tokens. [The new measurements](https://github.com/gustavorubim/dory-kernel/tree/4abc2fb/windows/drafter/overnight) include all pairs and the exact checks. These measure inference time on a fixed request history. A real agent also waits for external tools.
 
 ## Checks with bundled drafters
 
