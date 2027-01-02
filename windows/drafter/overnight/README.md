@@ -6,7 +6,7 @@ The aim is to reduce verification passes without changing a single output token.
 
 ![Drafter calibration progress and estimated gains](training.png)
 
-[Shared predictions with new data](E4.json) · [Separate predictions](U4.md) · [Tool and ordinary data](F4.md) · [First-choice loss](G4.md) · [Averaging](H.md) · [Varied tools](I4.md) · [Separate predictors with tool data](J4.md)
+[Ordinary data](E4.json) · [Separate predictors](U4.md) · [Tool and ordinary data](F4.md) · [First-choice loss](G4.md) · [Averaging](H.md) · [Varied tools](I4.md) · [Separate predictors with tool data](J4.md) · [Selection rules](SELECTION.md)
 
 ## E · Additional ordinary training data
 

@@ -1,0 +1,185 @@
+{
+  "weights": "ed01f7827cbe5d6de1cd22cf9b63fb81f2fa083bb49a275b9caf31d48050d4b3",
+  "workloads": {
+    "dev": {
+      "reference": {
+        "tasks": 40,
+        "requests": 193,
+        "tokens": 33143,
+        "decoded": 32950,
+        "passes": 12919,
+        "accepted": 1.5609567303970895,
+        "emitted": 2.55050700518616,
+        "zero": 0.4018886910751606,
+        "extension": 0.1675826302345383,
+        "mean_replay": 1.5239569626132055,
+        "draft_us": 221.38777769177182,
+        "verify_ms": 9.823909265423021,
+        "decode_tps": 253.30150685609618,
+        "service_s": 192.20127090002643
+      },
+      "candidate": {
+        "tasks": 40,
+        "requests": 193,
+        "tokens": 33143,
+        "decoded": 32950,
+        "passes": 9928,
+        "accepted": 2.335616438356164,
+        "emitted": 3.3188960515713135,
+        "zero": 0.28646253021756646,
+        "extension": 0.3331990330378727,
+        "mean_replay": 2.251913779210314,
+        "draft_us": 278.07207896857375,
+        "verify_ms": 10.298953696615634,
+        "decode_tps": 312.18245265071283,
+        "service_s": 167.9120394003112
+      },
+      "different_tokens": 0,
+      "first": {
+        "comparable": 7862,
+        "reference_correct": 4326,
+        "trial_correct": 5300,
+        "fixed": 1219,
+        "lost": 245
+      },
+      "change_emitted": {
+        "gain": 0.30126913779210307,
+        "interval": [
+          0.2772275756258872,
+          0.3275019725153448
+        ],
+        "wins": 40,
+        "losses": 0
+      },
+      "change_decode": {
+        "gain": 0.23245398941928763,
+        "interval": [
+          0.21273903510627235,
+          0.25351548449127304
+        ],
+        "wins": 40,
+        "losses": 0
+      }
+    },
+    "general": {
+      "reference": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 7680,
+        "decoded": 7632,
+        "passes": 3012,
+        "accepted": 1.5338645418326693,
+        "emitted": 2.5338645418326693,
+        "zero": 0.3934262948207171,
+        "extension": 0.19057104913678619,
+        "mean_replay": 1.5132802124833997,
+        "draft_us": 205.36185258964144,
+        "verify_ms": 9.355469488711819,
+        "decode_tps": 263.6444318732298,
+        "service_s": 30.307687200140208
+      },
+      "candidate": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 7680,
+        "decoded": 7632,
+        "passes": 2998,
+        "accepted": 1.5456971314209473,
+        "emitted": 2.545697131420947,
+        "zero": 0.39693128752501666,
+        "extension": 0.1954636424282855,
+        "mean_replay": 1.528685790527018,
+        "draft_us": 225.65326884589726,
+        "verify_ms": 9.366182388258839,
+        "decode_tps": 263.14009655841147,
+        "service_s": 30.378046200145036
+      },
+      "different_tokens": 0,
+      "first": {
+        "comparable": 2673,
+        "reference_correct": 1595,
+        "trial_correct": 1586,
+        "fixed": 72,
+        "lost": 81
+      },
+      "change_emitted": {
+        "gain": 0.004669779853235578,
+        "interval": [
+          -0.0068921381121057525,
+          0.016352487135505994
+        ],
+        "wins": 22,
+        "losses": 18
+      },
+      "change_decode": {
+        "gain": -0.001912937478842025,
+        "interval": [
+          -0.012284482066492273,
+          0.008545804979422065
+        ],
+        "wins": 25,
+        "losses": 23
+      }
+    },
+    "direct": {
+      "reference": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 6509,
+        "decoded": 6461,
+        "passes": 3199,
+        "accepted": 1.021256642700844,
+        "emitted": 2.0196936542669586,
+        "zero": 0.4935917474210691,
+        "extension": 0.12128790246952173,
+        "mean_replay": 1.0037511722413255,
+        "draft_us": 209.13141606752112,
+        "verify_ms": 9.060651703657394,
+        "decode_tps": 215.46336519147877,
+        "service_s": 31.358786199591123
+      },
+      "candidate": {
+        "tasks": 48,
+        "requests": 48,
+        "tokens": 6509,
+        "decoded": 6461,
+        "passes": 3212,
+        "accepted": 1.0127646326276463,
+        "emitted": 2.011519302615193,
+        "zero": 0.4937733499377335,
+        "extension": 0.12173100871731009,
+        "mean_replay": 0.9959526774595268,
+        "draft_us": 214.26055417185555,
+        "verify_ms": 9.061578424657535,
+        "decode_tps": 214.2801783061226,
+        "service_s": 31.525019800232258
+      },
+      "different_tokens": 0,
+      "first": {
+        "comparable": 2927,
+        "reference_correct": 1464,
+        "trial_correct": 1454,
+        "fixed": 75,
+        "lost": 85
+      },
+      "change_emitted": {
+        "gain": -0.004047322540473242,
+        "interval": [
+          -0.015836669361231265,
+          0.007455784477621224
+        ],
+        "wins": 21,
+        "losses": 23
+      },
+      "change_decode": {
+        "gain": -0.005491359908468385,
+        "interval": [
+          -0.01682245741436949,
+          0.005615385448252229
+        ],
+        "wins": 23,
+        "losses": 25
+      }
+    }
+  }
+}
