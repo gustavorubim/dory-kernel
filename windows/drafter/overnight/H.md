@@ -11,3 +11,5 @@ This applies the method already implemented in [soup.py](../capacity/soup.py) fo
 ## Initial results
 
 [H4](H4.json) took 7.4 seconds for the trainer's zero-update calibration. Its estimated rate was 274.36 tokens/s, +0.38% above the mean of its parents. [Live](live-H4.json), it cut verification passes from D4's 9,956 to 9,880 and raised emitted tokens per pass from 3.310 to 3.335. Instrumented decode was 313.52 tok/s. Against R, reasoning and direct rates changed −0.39% and +0.67%. The file size is identical to D4's. These small changes call for a clean paired comparison before drawing conclusions.
+
+The full-precision [E4/E5 average](H5.json) gave an estimated 275.67 tokens/s (+0.46% over the average of E4 and E5). It needed 42,237 verification passes, against 42,450, 42,439 and 42,146 for E4, E5 and U5 respectively. The 30,085,560-byte H5 is 33,024,000 bytes smaller than either position-specific drafter.
