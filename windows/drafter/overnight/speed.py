@@ -1,5 +1,6 @@
 """Frozen paired diagnostic on one pinned binary. Run once per declared comparison."""
 import argparse
+import hashlib
 import json
 import math
 import shutil
@@ -55,7 +56,12 @@ def experiment(label,control):
     measure(label,control,name,spec["selection"][name]["net"],WORK,EXE)
 
 
-def measure(label,control,name,net,work,binary):
+def output_id(tokens):
+    values=json.dumps(tokens,separators=(",",":"),allow_nan=False)
+    return hashlib.sha256(values.encode("ascii")).hexdigest()
+
+
+def measure(label,control,name,net,work,binary,reverse=False,truth=None):
     ok=json.loads((AGENT/f"pairs/control{control}.json").read_text())
     assert ok["identical"] and ok["stable_control"] and ok["control_range_over_median"]<=.05
     log=NIGHT/f"speed-{label}.jsonl"
@@ -73,13 +79,16 @@ def measure(label,control,name,net,work,binary):
     expected=None
     with log.open("x") as f:
         for i in range(5):
-            for j in (i%2,1-i%2):
+            first=(i+int(reverse))%2
+            for j in (first,1-first):
                 key=("R",name)[j]
                 bench.cool_down()
                 preflight(120)
                 out=[]
                 result=bench.speed_run(lambda t:Observed(t,out),work/key,"speed")
                 assert len(out)==4 and all(len(v)==96 for v in out)
+                if truth is not None and output_id(out)!=truth:
+                    raise ValueError("Timed output differs from single-step generation")
                 if expected is None:
                     expected=out
                 assert out==expected
@@ -101,6 +110,8 @@ def measure(label,control,name,net,work,binary):
                 stable_control=clean,control=a,trial=b,exact_outputs=384,decoded=380,
                 median_paired=st.median(ratios)-1,wins=sum(x>1 for x in ratios),score_ratios=scores,
                 control_review=control,observations=observations)
+    if truth is not None:
+        result.update(reference_sha256=truth,reverse=reverse)
     with dest.open("x") as f:
         json.dump(result,f,indent=2)
         f.write("\n")
