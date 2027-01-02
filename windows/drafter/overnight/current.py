@@ -6,7 +6,7 @@ import subprocess as sp
 from common import AGENT, HERE, NIGHT, ROOT, RUNS, digest
 from context_cost import CONTROL, EXE, FRESH, raw
 from panels import record
-from stage import path, stage
+from stage import BINS, path, stage
 
 REV = "d43c6dd7246d21b4860075538f87e18aabba7db7"
 BINARY = "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d"
@@ -68,7 +68,19 @@ def validate(name, check_only=False):
                      revision=REV,weights=name,net=record(name))
 
 
+def pin():
+    """Use exactly the judge-built executable for the optional 064 launcher on this PC."""
+    original=prepare("R")/EXE
+    target=BINS/"cuda064/build/dory.exe"
+    if not target.exists():
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(original,target)
+    assert digest(target)==BINARY
+    print("Pinned",BINARY,flush=True)
+
+
 def stage_review():
+    pin()
     for name in dict.fromkeys(["R","D4",selected("agent")]):
         validate(name)
         stage("cuda064",name,WORK/name/EXE)
@@ -78,12 +90,14 @@ def stage_review():
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("action",choices=["stage","validate","measure","review"])
+    p.add_argument("action",choices=["stage","validate","measure","review","pin"])
     p.add_argument("arm",choices=["reference","text","agent"],nargs="?",default="reference")
     p.add_argument("--control",default="2")
     a=p.parse_args()
     assert a.control.isalnum()
-    if a.action=="review":
+    if a.action=="pin":
+        pin()
+    elif a.action=="review":
         stage_review()
     else:
         name=selected(a.arm)

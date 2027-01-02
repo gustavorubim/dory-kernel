@@ -1,0 +1,29 @@
+{
+  "selection": {
+    "E5": {
+      "calibration": 1.0028821351270725,
+      "reasoning": 0.9956222149279426,
+      "direct": 0.9982444248433913,
+      "positive": 1,
+      "geometric": 0.9989117512799542,
+      "net": "3d41c648af81a9bf799443264e5645e8e88cdc9ec1e4a056721f49f148e9b79a"
+    },
+    "U5": {
+      "calibration": 1.009253302184691,
+      "reasoning": 1.0050057327331725,
+      "direct": 1.0054981652227128,
+      "positive": 3,
+      "geometric": 1.0065839474681813,
+      "net": "991c8e2148773c95650fef24ca5fc9910829202086e1d98f63e8f2eafc673561"
+    },
+    "H5": {
+      "calibration": 1.0080190111447955,
+      "reasoning": 1.0000556199163617,
+      "direct": 0.9974843127624492,
+      "positive": 2,
+      "geometric": 1.0018429599029206,
+      "net": "5bb27eaf1b21d1f363cf7db7e3d5e87167641491ec448767dd2a428a03978c36"
+    }
+  },
+  "selected": "U5"
+}

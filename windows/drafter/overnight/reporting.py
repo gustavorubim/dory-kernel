@@ -12,6 +12,7 @@ from play import DATA, run, load
 from scenarios import chat
 from stage import path
 from validation import check
+from replay_check import verify
 from paired import summarize
 from stats import vectors
 
@@ -110,6 +111,7 @@ def repeat(engine,kind,keys,count=5):
     assert control["single"] and control["split"]=="review"
     assert len(truth)==(40 if kind=="agent" else 48)
     totals=vectors(truth).sum(axis=0)
+    calls=verify(truth,Review,"review") if kind=="agent" else None
     series={key:[] for key in keys}
     layout=[]
     label=f"review-{engine}-{kind}"
@@ -125,11 +127,15 @@ def repeat(engine,kind,keys,count=5):
                 run(name,**kwargs)
             tasks,cfg=check(name,truth)
             assert all(cfg[k]==v for k,v in kwargs.items())
+            if kind=="agent":
+                assert verify(tasks,Review,"review")==calls
             series[key].append(name)
     row=dict(engine=engine,kind=kind,order=layout,repeats=count,greedy=base,tasks=len(truth),
              requests=int(totals[6]),tokens=int(totals[0]+totals[6]),prompt=int(totals[5]),
              capped=sum(not r["ended"] for t in truth for r in t["requests"]),
              clipped=sum(bool(t.get("clipped")) for t in truth),different_outputs=0,comparisons={},controls={})
+    if kind=="agent":
+        row.update(calls=calls,rerendered_runs=count*len(keys),different_states=0)
     for a,b in ((a,b) for i,a in enumerate(keys) for b in keys[i+1:]):
         row["comparisons"][a+"-"+b]=summarize([series[a],series[b]])
     for k,names in series.items():
