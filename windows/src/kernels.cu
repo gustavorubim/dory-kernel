@@ -145,7 +145,8 @@ FN int first_job(const Part &p, int jobs, int core) { return int(fminf(jobs, fma
 // bytes. Every warp of a core takes the same number of consecutive pieces. Whole jobs would not do: there are only a few
 // more or fewer than there are warps, and then most warps have nothing to do in the last round.
 // If several warps share a job, they leave their sums in shared memory and one of them adds up, always in the same order.
-template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *shared) {
+// Keep the reduction tree of PASS. Short verification bodies leave unused accumulators at zero.
+template <typename F, int PASS, int LIVE> FN void matrix(const Op &op, int tokens, float *shared) {
     constexpr int NT = PASS == CHUNK ? 4 : PASS, R = PASS == 8 ? 8 : 4;  // decode always fits in one token group
     enum { WARPS = threads<NT> / 32, HALVES = (R * NT + 31) / 32, SUMS = R * NT / HALVES, EACH = 32 / SUMS, APART = SUMS / R };      // known to the compiler, or else it has to do real divisions
     constexpr int LONG = WIDTH / F::N, SHORT = 256 / F::N;      // no other widths come here
@@ -187,14 +188,14 @@ template <typename F, int PASS> FN void matrix(const Op &op, int tokens, float *
         F piece[R];
         UNROLL for (int r = 0; r < R; r++) piece[r] = F(op.w, op.s, (row + r) * reads + i, PASS == CHUNK);
         UNROLL for (int g = 0; g < F::N; g += STEP) {
-            float in[NT][STEP];
-            UNROLL for (int t = 0; t < NT; t++)
+            float in[LIVE][STEP];
+            UNROLL for (int t = 0; t < LIVE; t++)
                 UNROLL for (int j = 0; j < STEP; j += 4) *(float4 *)&in[t][j] = *(const float4 *)(x + t * op.in_stride + i * F::N + g + j);
             UNROLL for (int r = 0; r < R; r++) {
                 const float scale = piece[r].scale * pre;
                 UNROLL for (int j = 0; j < STEP; j++) {
                     const float exact = piece[r].weight(g + j) * scale;
-                    UNROLL for (int t = 0; t < NT; t++) acc[t][r] += exact * in[t][j];
+                    UNROLL for (int t = 0; t < LIVE; t++) acc[t][r] += exact * in[t][j];
                 }
             }
         }
@@ -257,14 +258,14 @@ template <int NT> FN int list_columns(const Op &op, int tokens, float *shared) {
     return n;
 }
 
-template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, int n) {
+template <typename F, int NT, int LIVE> FN void skip_zeros(const Op &op, float *shared, int n) {
     enum { UNITS = WIDTH / 8, SPAN = UNITS / 32, SETS = threads<NT> / 32 / SPAN, AHEAD = NT == 1 ? 2 : NT == 4 ? 6 : 4, FOURS = (NT + 3) / 4 };
     const uint16_t *list = (const uint16_t *)((const int *)shared + 32);
     const float *near = shared + NEAR;
     // SPAN warps cover all rows, 8 per lane. With 1024 threads there are two such sets, which share the columns.
     const int set = warp() / SPAN, u = threadIdx.x % UNITS;
-    float acc[NT][8];
-    UNROLL for (int t = 0; t < NT; t++)
+    float acc[LIVE][8];
+    UNROLL for (int t = 0; t < LIVE; t++)
         UNROLL for (int m = 0; m < 8; m++) acc[t][m] = 0;
     if (set < SETS)
         for (int k = set; k < n; k += SETS * AHEAD) {
@@ -280,7 +281,7 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, in
             UNROLL for (int a = 0; a < AHEAD; a++)
                 UNROLL for (int m = 0; m < 8; m++) {
                     const float exact = piece[a].scaled(m, m < 4 ? s[a].x : s[a].y) * F::PRE;
-                    UNROLL for (int t = 0; t < NT; t++) acc[t][m] += exact * (&x[a][t / 4].x)[t % 4];
+                    UNROLL for (int t = 0; t < LIVE; t++) acc[t][m] += exact * (&x[a][t / 4].x)[t % 4];
                 }
         }
     if (SETS > 1) {
@@ -293,7 +294,7 @@ template <typename F, int NT> FN void skip_zeros(const Op &op, float *shared, in
     // Neighbouring lanes write neighbouring numbers. If each lane wrote its 8 in a row, this would take 7 times as long.
     float *mine = (float *)op.state + blockIdx.x * SCORED * WIDTH + warp() % SPAN * 256 + lane();
     if (set == 0)
-        UNROLL for (int t = 0; t < NT; t++)
+        UNROLL for (int t = 0; t < LIVE; t++)
             UNROLL for (int m = 0; m < 8; m++) mine[t * WIDTH + m * 32] = acc[t][m] * (F::POST * op.scale);
 }
 
@@ -390,7 +391,7 @@ FN void split(const Op &op, int tokens, float *shared) {
 // `size` makes two copies of a block's scale, as a power of two that is right for 16 bits, and `post` corrects for it.
 // FP8 scales are measured from the largest one, `top`. Nothing is lost if none is more than 2^11 times smaller.
 struct Nvfp4Tile {
-    enum { TURNED = 0 };
+    enum { TURNED = 0, BYTES = 8 };     // BYTES is a tile's share of a row
     FN static float post(const Op &op) { return 0x1p7f * op.scale; }
     FN static uint32_t size(const Op &op, uint32_t b) { return times(b * 0x00800080u, 0x78007800u); }
     FN static uint32_t two(uint32_t b) { return b << 9 & 0x0e000e00 | b << 12 & 0x80008000; }
@@ -406,7 +407,7 @@ struct Nvfp4Tile {
     }
 };
 struct Mxfp8Tile {
-    enum { TURNED = 0 };
+    enum { TURNED = 0, BYTES = 16 };
     FN static float post(const Op &op) { return ldexpf(1, op.top - 123); }
     FN static uint32_t size(const Op &op, uint32_t b) { return (b + 19 - op.top) * 0x04000400u; }
     FN static uint32_t two(uint32_t b) { return b << 7 & 0x3f803f80 | b << 8 & 0x80008000; }
@@ -431,13 +432,13 @@ template <typename T> FN uint4 turned_load(const Op &op, int row, int b, int j) 
     return {q[0], q[WIDTH / 2], q[8 * (WIDTH / 2)], q[9 * (WIDTH / 2)]};
 }
 struct Nvfp4Turned : Nvfp4Tile {
-    enum { TURNED = 1 };
+    enum { TURNED = 1, BYTES = 1 };
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint8_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 4), two(b), two(b >> 4)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Nvfp4>(op, row, b); }
 };
 struct Mxfp8Turned : Mxfp8Tile {
-    enum { TURNED = 1 };
+    enum { TURNED = 1, BYTES = 1 };
     FN static uint4 load(const Op &op, int row, int b, int j) { return turned_load<uint16_t>(op, row, b, j); }
     FN static uint4 unpack(uint4 q) { const uint32_t a = q.x | q.y << 16, b = q.z | q.w << 16; return {two(a), two(a >> 8), two(b), two(b >> 8)}; }
     FN static uint2 scales(const Op &op, int row, int b) { return turned_scales<Mxfp8>(op, row, b); }
@@ -449,25 +450,79 @@ struct Mxfp8Turned : Mxfp8Tile {
 // wait for each other every STEP tiles. Otherwise they drift apart, and a large matrix can take 1.5 times as long.
 // In a core's last round there are fewer jobs than warps, yet it would take as long as the others. So up to 16 warps share
 // each of those jobs. They cut its columns into equal pieces, and the first of them adds up.
+//
+// With a brief prompt there is hardly more than one round, and its jobs never come out even. So if an operation has a place
+// for pieces (`kept`), a job is 256 rows, which keep all warps of a core busy, and a range of its columns: every core gets as
+// many as the others, and only reads those inputs. A copy of the operation without an input then adds up the pieces.
+enum { GROUPS = 4, EVEN = 8 };
+FN int cut(int all, int core) { return all / EVEN * core / int(gridDim.x) * EVEN; }
+FN float4 &piece(const Op &op, int core, bool second, int warp, int g) { return ((float4 *)op.kept)[(((core * 2 + second) * 16 + warp) * GROUPS + g) * 32 + lane()]; }
+template <typename F> FN void store(const Op &op, int tokens, const float *undo, const float4 *acc, int group, int row) {
+    UNROLL for (int g = 0; g < GROUPS; g++)
+        UNROLL for (int k = 0; k < 4; k++) {
+            const int token = (group + g) * 8 + lane() % 4 * 2 + k % 2, r = row + k / 2 * 8;
+            if (token >= tokens) continue;
+            const float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * F::post(op) * undo[token];
+            finish(op, o, r, token * op.out_stride + r);
+        }
+}
+template <typename F> FN void add_up(const Op &op, int tokens, const float *undo, int blocks, int parts, int wide) {
+    enum { MOST = 6 };      // so many cores share 256 rows at most
+    const int all = blocks * parts * wide;
+    share(blocks * parts * 16, [&](int n) {
+        const int from = n / 16 * wide, to = from + wide;
+        int core = from / EVEN * int(gridDim.x) / (all / EVEN);
+        while (cut(all, core + 1) <= from) core++;
+        if (cut(all, core + 1) >= to) return;       // it did all of them alone
+        float4 v[MOST][GROUPS], acc[GROUPS];
+        UNROLL for (int k = 0; k < MOST; k++) {
+            const int start = cut(all, core + k);
+            UNROLL for (int g = 0; g < GROUPS; g++) v[k][g] = start < to ? piece(op, core + k, start <= from, n % 16, g) : float4{0, 0, 0, 0};
+        }
+        UNROLL for (int g = 0; g < GROUPS; g++) {
+            acc[g] = v[0][g];
+            UNROLL for (int k = 1; k < MOST; k++) acc[g] = {acc[g].x + v[k][g].x, acc[g].y + v[k][g].y, acc[g].z + v[k][g].z, acc[g].w + v[k][g].w};
+        }
+        store<F>(op, tokens, undo, acc, n / 16 / blocks * GROUPS, (n / 16 % blocks * 16 + n % 16) * 16 + lane() / 4);
+    });
+}
 // It is compiled as a function of its own. Inside the big kernel, any change elsewhere could make it a third slower.
 template <typename F> __device__ __noinline__ void tiles(const Op &op, int tokens, float4 *shared) {
-    enum { GROUPS = 4, BATCH = 4, STEP = 256 };
+    enum { BATCH = 4, STEP = 256 };
     const int parts = (tokens + 8 * GROUPS - 1) / (8 * GROUPS), i = lane() / 4, j = lane() % 4;
     const Halves *x = (const Halves *)op.halves;
     const float *undo = (const float *)(x + half_index(op, CHUNK / 8));
     const int cols = F::TURNED ? FFN : op.cols, strips = (F::TURNED ? WIDTH : op.rows) / 16, all = strips * parts;
-    const int end = all * (blockIdx.x + 1) / gridDim.x, wide = cols / 16;
-    for (int from = all * blockIdx.x / gridDim.x, cuts = 1; from < end; from += warps() / cuts) {
-        while ((end - from) * cuts * 2 <= warps() && cuts * 2 * BATCH <= wide) cuts *= 2;
-        const int n = from + warp() / cuts, first = warp() % cuts * (wide / cuts);
-        const bool idle = n >= end;
+    const int wide = cols / 16, blocks = strips / 16;
+    const bool even = op.kept;
+    if (even && !op.in) { add_up<F>(op, tokens, undo, blocks, parts, wide); return; }
+    const int end = even ? cut(blocks * parts * wide, blockIdx.x + 1) : all * (blockIdx.x + 1) / gridDim.x;
+    const bool lines = !F::TURNED && (op.rows > WIDTH || parts == 1);        // else most of them are in the L2 cache by now
+    for (int from = even ? cut(blocks * parts * wide, blockIdx.x) : all * blockIdx.x / gridDim.x, cuts = 1; from < end;) {
+        int n, first, count;
+        if (even) {
+            n = from / wide * 16 + warp(); first = from % wide; count = min(end - from, wide - first);
+            from += count;
+        } else {
+            while ((end - from) * cuts * 2 <= warps() && cuts * 2 * BATCH <= wide) cuts *= 2;
+            n = from + warp() / cuts; count = wide / cuts; first = warp() % cuts * count;
+            from += warps() / cuts;
+        }
+        const bool idle = !even && n >= end;
         const int row = n % strips * 16 + i, group = n / strips * GROUPS;
         float4 acc[GROUPS];
         UNROLL for (int g = 0; g < GROUPS; g++) acc[g] = {0, 0, 0, 0};
         if (!F::TURNED) __syncthreads();
-        for (int b = 0; b < wide / cuts; b += BATCH) {
+        for (int b = 0; b < count; b += BATCH) {
             if (F::TURNED && b % STEP == 0) __syncthreads();
             if (idle) continue;
+            // By row, this step reads only 32 or 64 bytes of each row. Memory is faster if it can send 128 in a row.
+            enum { LINE = 128 / F::BYTES };
+            if (lines && (!b || (first + b) % LINE == 0)) UNROLL for (int l = b ? 1 : 0; l < 2; l++) {
+                const int at = (first + b) / LINE * LINE + l * LINE;
+                const char *line = (const char *)op.w + (size_t(row) * wide + at) * F::BYTES + j * 32;
+                if (at < first + count) { prefetch(line); prefetch(line + 8 * wide * F::BYTES); }
+            }
             uint4 q[BATCH];
             uint2 s[BATCH];
             Halves h[BATCH][GROUPS];
@@ -490,6 +545,10 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
                 acc[g] = {acc[g].x + a.x * (1 / LOST), acc[g].y + a.y * (1 / LOST), acc[g].z + b.x * (1 / LOST), acc[g].w + b.y * (1 / LOST)};
             }
         }
+        if (even && count < wide) {
+            UNROLL for (int g = 0; g < GROUPS; g++) piece(op, blockIdx.x, !first, warp(), g) = acc[g];
+            continue;
+        }
         if (cuts > 1) UNROLL for (int g = 0; g < GROUPS; g++) {
             __syncthreads();
             shared[threadIdx.x] = acc[g];
@@ -499,13 +558,7 @@ template <typename F> __device__ __noinline__ void tiles(const Op &op, int token
                 acc[g] = {acc[g].x + v.x, acc[g].y + v.y, acc[g].z + v.z, acc[g].w + v.w};
             }
         }
-        UNROLL for (int g = 0; g < GROUPS; g++)
-            UNROLL for (int k = 0; k < 4; k++) {
-                const int token = (group + g) * 8 + j * 2 + k % 2, r = row + k / 2 * 8;
-                if (token >= tokens || idle || first) continue;
-                const float o = (k == 0 ? acc[g].x : k == 1 ? acc[g].y : k == 2 ? acc[g].z : acc[g].w) * F::post(op) * undo[token];
-                finish(op, o, r, token * op.out_stride + r);
-            }
+        if (!idle && !first) store<F>(op, tokens, undo, acc, group, row);
     }
 }
 
@@ -1272,7 +1325,9 @@ __global__ void __launch_bounds__(RANK, 1) resume(const Guesser *views, int step
 //
 // Choosing the next words has a kernel of its own, launched right after the other. The compiler hands out registers for a
 // whole kernel at once, so in the same kernel the output head made skipping zeros 20% slower.
-template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHOOSE>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
+template <int NT, bool CHOOSE, int LIVE = NT == CHUNK ? 4 : NT>
+__global__ void __launch_bounds__(threads<NT, CHOOSE>, 1) run(const Op *ops, int first, int last, Pass p, uint32_t *counter, uint32_t count) {
+    static_assert((NT == 4 && !CHOOSE && (LIVE == 2 || LIVE == 3)) || LIVE == (NT == CHUNK ? 4 : NT));
     const bool timing = p.times && !blockIdx.x && !threadIdx.x;
     if (timing) p.times[first] = clock64();
     __shared__ __align__(16) float shared[NT == 8 ? (CHOOSE ? 8 * (RANK + MOST_ROWS) : threads<8> * 8 + 64)
@@ -1307,13 +1362,13 @@ template <int NT, bool CHOOSE> __global__ void __launch_bounds__(threads<NT, CHO
             if constexpr (NT <= FEW)
                 if (op.turned) {
                     const int n = list_columns<NT>(op, tokens, shared);
-                    if (op.format == NVFP4) skip_zeros<Nvfp4, NT>(op, shared, n);
-                    else skip_zeros<Mxfp8, NT>(op, shared, n);
+                    if (op.format == NVFP4) skip_zeros<Nvfp4, NT, LIVE>(op, shared, n);
+                    else skip_zeros<Mxfp8, NT, LIVE>(op, shared, n);
                     break;
                 }
-            if (op.format == NVFP4) matrix<Nvfp4, NT>(op, tokens, shared);
-            else if (op.format == MXFP8) matrix<Mxfp8, NT>(op, tokens, shared);
-            else matrix<Bf16, NT>(op, tokens, shared);
+            if (op.format == NVFP4) matrix<Nvfp4, NT, LIVE>(op, tokens, shared);
+            else if (op.format == MXFP8) matrix<Mxfp8, NT, LIVE>(op, tokens, shared);
+            else matrix<Bf16, NT, LIVE>(op, tokens, shared);
             break;
         case NORM: norm<threads<NT, CHOOSE>>(op, op.in + (op.scoring ? p.score_from * WIDTH : 0), tokens, shared); break;
         case ADD: share(tokens * WIDTH / 32, [&](int i) {
@@ -1352,6 +1407,8 @@ void launch(const Op *on_gpu, const Op *ops, int first, int last, const Pass &p,
     static uint32_t count = 0;      // what the counter will be when this launch starts
     auto start = [&](auto choose) {
         if (p.tokens == 1) run<1, choose><<<cores, (threads<1>)>>>(on_gpu, first, last, p, counter, count);
+        else if (!choose && p.tokens == 2) run<4, false, 2><<<cores, (threads<4>)>>>(on_gpu, first, last, p, counter, count);
+        else if (!choose && p.tokens == 3) run<4, false, 3><<<cores, (threads<4>)>>>(on_gpu, first, last, p, counter, count);
         else if (p.tokens <= 4) run<4, choose><<<cores, (threads<4>)>>>(on_gpu, first, last, p, counter, count);
         else if (p.tokens <= FEW) run<8, choose><<<cores, (threads<8, choose>)>>>(on_gpu, first, last, p, counter, count);
         else run<CHUNK, choose><<<cores, (threads<CHUNK>)>>>(on_gpu, first, last, p, counter, count);
