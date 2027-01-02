@@ -53,3 +53,9 @@ if __name__=="__main__":
     plot(groups,"spread.png","Decode rates across tool conversations",
          "One dot per conversation. Diamonds mark medians. Counts show tasks at or above 300.",
          "Development only. One CUDA 061 trace per drafter. Each task has equal weight. Prompt processing is excluded.")
+    if (HERE/"distribution-report.json").exists():
+        result=data(HERE/"distribution-report.json")
+        plot([("CUDA 064",result["review-cuda064-agent"]),("ASM D029",result["review-asm-agent"])],
+             "engineering-spread.png","Independent engineering conversations",
+             "Each dot is the median rate for one task across five runs. Diamonds mark medians across tasks.",
+             "40 simulated conversations  ·  Same greedy output IDs  ·  Counts show tasks reaching 300 decode tokens/s.")

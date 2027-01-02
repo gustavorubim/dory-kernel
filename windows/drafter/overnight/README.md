@@ -77,3 +77,9 @@ Use [reporting.py](reporting.py) for the non-speculative reference and the five 
 [Windows 064](review-cache-cuda064.json) reused 96,000 of 168,292 prompt tokens on 141 follow-up requests. Median elapsed time for 40 conversations fell from 196.99 to 160.73 seconds. The median paired time saving was 18.41%. Mean follow-up time to first token across requests dropped from 400 to 142 milliseconds at the median of five runs. Peak allocated cache storage on these tasks was 277,544,960 bytes. Longer boundary tests allocated 832,634,880 bytes. The cost saved came from prefill.
 
 After all ten measurements, the first summary writer stopped on a NumPy integer. The local incomplete summary was archived. The corrected writer converts the count to a Python integer and serializes the full report before opening a file. It validated all ten saved runs again without invoking the GPU.
+
+### Independent tasks by conversation
+
+![Five-run median rates on each engineering conversation](engineering-spread.png)
+
+[The per-task results](distribution-report.json) show why 300 tokens/s cannot be treated as a floor. On the new engineering tasks only three of 40 conversations reached that rate with I4 on each of the three builds. All 40 were faster than with R. The median of individual conversation rates and the pooled rate of one complete run give different weight to long conversations.

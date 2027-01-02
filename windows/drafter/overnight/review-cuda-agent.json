@@ -1,0 +1,267 @@
+{
+  "engine": "cuda",
+  "kind": "agent",
+  "order": [
+    [
+      "R",
+      "D4",
+      "I4"
+    ],
+    [
+      "I4",
+      "D4",
+      "R"
+    ],
+    [
+      "R",
+      "D4",
+      "I4"
+    ],
+    [
+      "I4",
+      "D4",
+      "R"
+    ],
+    [
+      "R",
+      "D4",
+      "I4"
+    ]
+  ],
+  "repeats": 5,
+  "greedy": "review-agent-greedy",
+  "tasks": 40,
+  "requests": 181,
+  "tokens": 35196,
+  "prompt": 168292,
+  "capped": 13,
+  "clipped": 13,
+  "different_outputs": 0,
+  "comparisons": {
+    "R-D4": {
+      "decode": {
+        "gain": 0.10936294109523059,
+        "interval": [
+          0.09785919821726764,
+          0.12111490433521035
+        ],
+        "wins": 40,
+        "losses": 0
+      },
+      "elapsed": {
+        "gain": 0.07232677726719139,
+        "interval": [
+          0.06629565996526943,
+          0.0783032383702872
+        ],
+        "wins": 40,
+        "losses": 0
+      },
+      "prefill": {
+        "gain": -0.0012541434059912815,
+        "interval": [
+          -0.0015711406846634275,
+          -0.0009368641578522991
+        ],
+        "wins": 5,
+        "losses": 35
+      },
+      "arms": [
+        [
+          "review-cuda-agent-R-0",
+          "review-cuda-agent-R-1",
+          "review-cuda-agent-R-2",
+          "review-cuda-agent-R-3",
+          "review-cuda-agent-R-4"
+        ],
+        [
+          "review-cuda-agent-D4-0",
+          "review-cuda-agent-D4-1",
+          "review-cuda-agent-D4-2",
+          "review-cuda-agent-D4-3",
+          "review-cuda-agent-D4-4"
+        ]
+      ],
+      "runs": [
+        [
+          238.15136170927408,
+          238.05573323969014,
+          238.02471585046638,
+          238.31377754816333,
+          238.32490725017118
+        ],
+        [
+          264.36083698001676,
+          264.1461840548397,
+          263.818185316531,
+          264.0118524504849,
+          264.4418842291533
+        ]
+      ],
+      "tasks": 40,
+      "decoded": 35015,
+      "median_tps": [
+        238.15136170927408,
+        264.1461840548397
+      ],
+      "median_speedup": 0.10958559590067085,
+      "pairs_faster": 5
+    },
+    "R-I4": {
+      "decode": {
+        "gain": 0.12408835456758638,
+        "interval": [
+          0.11106570177833683,
+          0.1377181852021101
+        ],
+        "wins": 40,
+        "losses": 0
+      },
+      "elapsed": {
+        "gain": 0.08176795029604533,
+        "interval": [
+          0.07508544924178744,
+          0.08845416044011872
+        ],
+        "wins": 40,
+        "losses": 0
+      },
+      "prefill": {
+        "gain": -0.001205601338209239,
+        "interval": [
+          -0.0014733565006964239,
+          -0.000933937638785701
+        ],
+        "wins": 5,
+        "losses": 35
+      },
+      "arms": [
+        [
+          "review-cuda-agent-R-0",
+          "review-cuda-agent-R-1",
+          "review-cuda-agent-R-2",
+          "review-cuda-agent-R-3",
+          "review-cuda-agent-R-4"
+        ],
+        [
+          "review-cuda-agent-I4-0",
+          "review-cuda-agent-I4-1",
+          "review-cuda-agent-I4-2",
+          "review-cuda-agent-I4-3",
+          "review-cuda-agent-I4-4"
+        ]
+      ],
+      "runs": [
+        [
+          238.15136170927408,
+          238.05573323969014,
+          238.02471585046638,
+          238.31377754816333,
+          238.32490725017118
+        ],
+        [
+          267.8615149161663,
+          267.87289844384753,
+          267.53551668659674,
+          267.61243717141593,
+          267.5344116341958
+        ]
+      ],
+      "tasks": 40,
+      "decoded": 35015,
+      "median_tps": [
+        238.15136170927408,
+        267.61243717141593
+      ],
+      "median_speedup": 0.12398208619087203,
+      "pairs_faster": 5
+    },
+    "D4-I4": {
+      "decode": {
+        "gain": 0.01327375642980999,
+        "interval": [
+          0.0079369221190019,
+          0.018343381562755688
+        ],
+        "wins": 33,
+        "losses": 7
+      },
+      "elapsed": {
+        "gain": 0.008804380557309921,
+        "interval": [
+          0.005270869538724648,
+          0.012102263135253538
+        ],
+        "wins": 33,
+        "losses": 7
+      },
+      "prefill": {
+        "gain": 4.8603022942739216e-05,
+        "interval": [
+          -0.00023227056393360367,
+          0.00033749637920011386
+        ],
+        "wins": 21,
+        "losses": 19
+      },
+      "arms": [
+        [
+          "review-cuda-agent-D4-0",
+          "review-cuda-agent-D4-1",
+          "review-cuda-agent-D4-2",
+          "review-cuda-agent-D4-3",
+          "review-cuda-agent-D4-4"
+        ],
+        [
+          "review-cuda-agent-I4-0",
+          "review-cuda-agent-I4-1",
+          "review-cuda-agent-I4-2",
+          "review-cuda-agent-I4-3",
+          "review-cuda-agent-I4-4"
+        ]
+      ],
+      "runs": [
+        [
+          264.36083698001676,
+          264.1461840548397,
+          263.818185316531,
+          264.0118524504849,
+          264.4418842291533
+        ],
+        [
+          267.8615149161663,
+          267.87289844384753,
+          267.53551668659674,
+          267.61243717141593,
+          267.5344116341958
+        ]
+      ],
+      "tasks": 40,
+      "decoded": 35015,
+      "median_tps": [
+        264.1461840548397,
+        267.61243717141593
+      ],
+      "median_speedup": 0.013637966203075225,
+      "pairs_faster": 5
+    }
+  },
+  "controls": {
+    "R": {
+      "median": 238.15136170927408,
+      "spread": 0.0012605067531432496
+    },
+    "D4": {
+      "median": 264.1461840548397,
+      "spread": 0.0023611884262268465
+    },
+    "I4": {
+      "median": 267.61243717141593,
+      "spread": 0.0012648396062209656
+    }
+  },
+  "calls": 107,
+  "rerendered_runs": 15,
+  "different_states": 0,
+  "stable": true
+}
