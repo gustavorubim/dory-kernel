@@ -4,6 +4,13 @@
 
 Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
+## Windows drafter and prefix cache · 2 January 2027
+
+- 🟡 F23. [I4](drafter/overnight/I4.md) replaced 41% of the tool targets with more varied conversations at the same network size. Two training seeds gave 8.22% and 8.70% more decode throughput on the second development panel against the same trainer with the older tool mix. The [frozen comparison](experiments/review-20270102.md) supports offering I4 locally. The official 064 drafter stays `again2`.
+- 🟡 C16. [Process-local prefix reuse](agentic-prefix/README.md) saved 18.41% elapsed time with I4 on CUDA 064. Cache resets, divergent prompts and the 4,096 boundary passed. Keep reuse optional and reset at conversation boundaries.
+- ⬜ F24. Build a new development set with several unrelated workflow structures. Compare a fixed-size I4 continuation against an equal-budget control across two seeds. Measure first-guess errors, accepted prefixes, drafting cost and actual tokens/s separately. Keep all published evaluation sets closed to training and selection.
+- ⬜ A44. On new synthetic inputs, isolate the first change in prompt reductions between 060 and 061. Check full vocabulary scores and close decisions before timing any new ASM port. [D032](asm/derived/experiments/D032-prompt-rounds.md) stopped on changed scores even though all tested winners agreed.
+
 ## Windows CUDA and ASM · 1 January 2027
 
 - 🟢 A43. [064](experiments/064-short-verify.md) keeps the width-four reduction order for two and three tokens and skips unused inputs and products. On top of 063 it clears the bar against 061 by 0.0102 percentage points, +3.168% paired score, 5/5. Decode 317.02, prefill 2,455.58 tokens/s. The narrower bodies alone cut 1.0–1.8% from short passes and at most 0.43% from the measured average across widths. In 12,919 development passes only 80 had five to seven tokens. Specializing those has little room to help without changing proposal length.

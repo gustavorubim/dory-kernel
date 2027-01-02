@@ -22,22 +22,27 @@ Decode measures generation speed. The [composite score](docs/METHODOLOGY.md) als
 
 ### Windows agent tasks
 
-The [D4 study](windows/drafter/agentic/README.md) trained a drafter on complete conversations with simulated tools. Dory still verifies every guess. On 40 reserved conversations the CUDA engine went from 242.05 to 298.01 decode tokens/s and ASM from 242.59 to 297.42. Both used the same `again2` control, and all 32,470 outputs matched greedy decoding. On 20 different workflows the gain was 7.6% in one pair. Ordinary questions showed little change.
+The [2 January report](windows/experiments/review-20270102.md) compares drafters on the same executable. On four fixed prompts the optional [I4 drafter](windows/drafter/overnight/I4.md) reached **319.02 tokens/s** on CUDA 064 and **319.17** on ASM D029. It beat `again2` in 15 of 15 pairs. These are research measurements. The official results above use the bundled drafters.
 
-[![D4 decode comparison across tool workflows, ordinary prompts and the archived 063 benchmark](windows/drafter/agentic/outcomes.png)](windows/drafter/agentic/README.md)
+[![Four-prompt decode for every I4 and again2 pair on CUDA 064 and ASM D029](windows/drafter/overnight/speed-confirmation.png)](windows/drafter/overnight/README.md)
 
-The [optional prefix cache](windows/agentic-prefix/README.md) reuses model state between turns. Try it with the bundled drafters using the [local launcher](windows/drafter/agentic/README.md#running-the-optional-d4-drafter). D4 additionally requires a local inference export. The [trainer study](windows/drafter/capacity/README.md) includes grouped-query and latent attention. These studies run separately from the official judge and leave both engine defaults intact.
+On 40 new simulated engineering conversations, I4 raised CUDA decode from 238.75 to **267.42 tokens/s**. All 40 got faster, and [three reached 300](windows/drafter/overnight/engineering-spread.png). With I4 fixed, the [prefix cache](windows/agentic-prefix/README.md) cut mean time to the first token on follow-ups from **400 to 142 ms**. It reuses work from earlier turns. The test excludes time spent waiting for external tools.
+
+[![Decode by drafter and follow-up latency with and without the cache](windows/drafter/overnight/engineering.png)](windows/experiments/review-20270102.md)
+
+The [launcher](windows/drafter/agentic/README.md#running-the-optional-tool-drafters) supports the bundled drafters, [D4](windows/drafter/agentic/README.md) and I4. Both tool-trained drafters require local inference files. The [trainer experiments](windows/drafter/capacity/README.md) also cover grouped-query and latent attention. The [correctness checks](windows/drafter/overnight/README.md#one-failed-comparison-on-reasoning) include a close decision where CUDA and ASM produced different tokens even with speculation disabled.
 
 ### Decode speed by prompt set
 
-All three engines verify speculative guesses. The following comparison covers Mac #027 and the earlier CUDA #055. How often those guesses match depends on the text. We reran llama.cpp alongside each engine on the speed and reserved prompts. The Mac figures come from one run. Windows shows the median rate for each engine across three runs and the ratio of those medians.
+All three engines verify speculative guesses. How often those guesses match depends on the text. We reran llama.cpp alongside each engine on the speed and reserved prompts. The Mac figures come from one run. Windows shows the median rate for each engine across three runs and the ratio of those medians.
 
 | Engine revision | Speed prompts, baseline → engine | Reserved prompts, baseline → engine |
 | :--- | ---: | ---: |
 | [Mac #027](docs/WINDOWS_IDEAS_ON_MAC.md) | 15.4 → 56.8 tok/s (3.69×) | 14.9 → 42.2 tok/s (2.83×) |
 | [Windows #055](windows/experiments/review-20261231.md#frozen-end-measurement) | 65.50 → 298.37 tok/s (4.56×) | 65.78 → 205.64 tok/s (3.13×) |
+| [Windows #064](windows/experiments/review-20270102.md#official-holdout) | 65.16 → 316.01 tok/s (4.85×) | 64.52 → 216.27 tok/s (3.35×) |
 
-The [three Windows runs](windows/experiments/holdout-20261231.json) ranged from 298.17 to 299.23 tok/s on the speed prompts and 204.89 to 205.84 tok/s on the reserved prompts. Each set has four prompts. Both engines use one request at a time, two recurrent loops, a 4,096-token context and 96 greedy output tokens. See [limitations and historical comparisons](docs/METHODOLOGY.md#interpreting-the-results) before extrapolating to other workloads.
+In the [three #064 runs](windows/experiments/holdout-20270102.json), decode ranged from 315.97 to 316.70 tok/s on the speed prompts and 216.01 to 216.67 tok/s on the reserved prompts. Each set has four prompts. Tests use one request at a time, two recurrent loops, a 4,096-token context and 96 greedy output tokens. See the [earlier #055 runs](windows/experiments/holdout-20261231.json) and [measurement limits](docs/METHODOLOGY.md#interpreting-the-results).
 
 ## Mac Inference · Metal
 
