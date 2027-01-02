@@ -4,7 +4,7 @@ import json
 import numpy as np
 from common import HERE, RUNS, digest
 from play import DATA, compare_task, run, load
-from stats import bootstrap, vectors
+from stats import bootstrap, vectors, rollout
 from validation import check
 
 SOURCES = ("dev", "general", "direct")
@@ -58,6 +58,15 @@ def stats(tasks):
                 verify_ms=sum(q["check"] for q in p)*1e3/m, decode_tps=nt/sec, service_s=elapsed)
 
 
+def starts(left,right):
+    a,b = rollout(left), rollout(right)
+    keys = [k for k in a.keys() & b.keys() if a[k]["neural"]>=0 and b[k]["neural"]>=0]
+    correct = {(t["id"],j,k): n for t in left for j,r in enumerate(t["requests"]) for k,n in enumerate(r["out"])}
+    hits = [[m[k]["neural"]==correct[k] for k in keys] for m in (a,b)]
+    return dict(comparable=len(keys),reference_correct=sum(hits[0]),trial_correct=sum(hits[1]),
+                fixed=sum(y and not x for x,y in zip(*hits)),lost=sum(x and not y for x,y in zip(*hits)))
+
+
 def screen(name):
     result = {"weights": digest(RUNS/(name+".bin")), "workloads":{}}
     assert result["weights"] == json.loads((HERE/f"{name}.json").read_text())["exported"]
@@ -65,7 +74,7 @@ def screen(name):
         a,b = observe(name, kind)
         x,y = vectors(a),vectors(b)
         assert np.array_equal(x[:,0],y[:,0])
-        row = dict(reference=stats(a), candidate=stats(b), different_tokens=0,
+        row = dict(reference=stats(a), candidate=stats(b), different_tokens=0, first=starts(a,b),
                    change_emitted=bootstrap(x[:,1],y[:,1]),change_decode=bootstrap(x[:,2],y[:,2]))
         result["workloads"][kind] = row
         print(name,kind,row["candidate"]["decode_tps"],row["candidate"]["emitted"],row["change_emitted"],flush=True)

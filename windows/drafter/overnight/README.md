@@ -2,6 +2,10 @@
 
 The aim is to reduce verification passes without changing a single output token. Compare general and tool workloads separately. Keep the original Windows and ASM judges, defaults, records and official controls intact. The earlier [D4 study](../agentic/README.md) stopped selecting networks before confirmation. Its reserved tasks, transfer tasks and ordinary confirmation remain closed to selection here.
 
+![Drafter calibration progress and estimated gains](training.png)
+
+[Shared predictions with new data](E4.json) · [Separate predictions](U4.md) · [Tool and ordinary data](F4.md) · [First-choice loss](G4.md) · [Averaging](H.md) · [Varied tools](I4.md) · [Separate predictors with tool data](J4.md)
+
 ## E · Additional ordinary training data
 
 The two previous additions of 8–9% more ordinary data gave estimated gains of 0.6% and 0.9% on the same 458 calibration windows. A4 with a restart and no fresh data barely changed live throughput. Continue from the same full-precision `again2` network with a fresh set of previously unused questions from the existing local training collections. Use only in-memory or local material. Screen for duplicates and exclude overlap with exam, benchmark and study questions before the teacher answers. Do not weaken source quality filters to reach a quota.
