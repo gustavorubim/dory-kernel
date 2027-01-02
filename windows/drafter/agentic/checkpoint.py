@@ -2,6 +2,7 @@
 import argparse
 import importlib.util
 import json
+from pathlib import Path
 import subprocess as sp
 import sys
 import numpy as np
@@ -57,7 +58,7 @@ def extend():
 
 
 def exporter():
-    file = ROOT / "worktrees/win-drafter-capacity/windows/drafter/capacity/export7.py"
+    file = Path(__file__).resolve().parents[1] / "capacity/export7.py"
     frozen = sp.check_output(["git", "show", "0c87b2b:windows/drafter/capacity/export7.py"], cwd=ROOT)
     assert file.read_bytes().replace(b"\r\n", b"\n") == frozen.replace(b"\r\n", b"\n")
     spec = importlib.util.spec_from_file_location("export7", file)

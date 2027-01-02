@@ -1,0 +1,1 @@
+{"name": "again", "sets": "old,big0,big1,real0,real1,real2,real3,real4", "init": "C:/Users/gusta/GitHub/dory-kernel/build/train/arena/all512", "ahead": 7, "options": {"every": 500, "policy": 1, "seed": 2, "layers": 2, "steps": 10000, "rate": 0.0005, "tv": 0.8, "drop_in": 0, "from": "C:/Users/gusta/GitHub/dory-kernel/build/attention/arena/runs/again_start"}}

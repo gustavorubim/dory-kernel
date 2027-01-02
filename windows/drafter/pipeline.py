@@ -11,18 +11,18 @@ A=pathlib.Path(__file__).resolve().parent; R=next(p for p in A.parents if (p/"ma
 SETS={"old":B/"batch/data", "exam":B/"real/exam", **{f"big{k}":B/f"batch4/big{k}" for k in range(40)}, **{f"real{k}":B/f"real/real{k}" for k in range(9)}}
 def build(entries):
     """One program per width, number of guesses and size of the hidden layer, compiled at the same time."""
-    want={(e.get("dim",512),e.get("ahead",3),e.get("ffx",4)) for e in entries}; jobs=[]
+    want={(e.get("dim",512),e.get("ahead",3),e.get("ffx",4),e.get("kvh",e.get("heads",8)),e.get("heads",8)) for e in entries}; jobs=[]
     source=(A/"src/train.cu").stat().st_mtime
-    for d,a,f in sorted(want):
-        exe=A/f"bin/train_{d}_{a}_{f}.exe"
+    for d,a,f,k,h in sorted(want):
+        exe=A/f"bin/train_{d}_{a}_{f}_{k}_{h}.exe"
         if exe.exists() and exe.stat().st_mtime>source: continue
-        folder=A/f"bin/{d}_{a}_{f}"; folder.mkdir(exist_ok=True); (folder/"train.cu").write_bytes((A/"src/train.cu").read_bytes())
+        folder=A/f"bin/{d}_{a}_{f}_{k}_{h}"; folder.mkdir(exist_ok=True); (folder/"train.cu").write_bytes((A/"src/train.cu").read_bytes())
         (folder/"build.cmd").write_text(f'''@echo off
 setlocal
 cd /d "%~dp0"
 set "PATH=C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.0\\bin;%PATH%"
 call "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul 2>nul
-nvcc -O3 -std=c++20 -arch=sm_89 -DDIM={d} -DAHEAD={a} -DFFX={f} -Xcompiler "/O2 /EHsc /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS" train.cu -o ..\\train_{d}_{a}_{f}.exe
+nvcc -O3 -std=c++20 -arch=sm_89 -DDIM={d} -DAHEAD={a} -DFFX={f} -DKVH={k} -DHEADS={h} -Xcompiler "/O2 /EHsc /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS" train.cu -o ..\\train_{d}_{a}_{f}_{k}_{h}.exe
 ''')
         jobs.append((exe,subprocess.Popen(["cmd","/c",str(folder/"build.cmd")],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,creationflags=0x4000)))
     for exe,p in jobs:
@@ -34,7 +34,7 @@ def lines(name):
     except FileNotFoundError: return []
 def final(name): return next((l for l in lines(name) if l["what"]=="final"),None)
 def command(e):
-    exe=A/f"bin/train_{e.get('dim',512)}_{e.get('ahead',3)}_{e.get('ffx',4)}.exe"
+    exe=A/f"bin/train_{e.get('dim',512)}_{e.get('ahead',3)}_{e.get('ffx',4)}_{e.get('kvh',e.get('heads',8))}_{e.get('heads',8)}.exe"
     if "program" in e: exe=A/f"bin/{e['program']}.exe"
     c=[str(exe),"--data",",".join(("-" if s[0]=="-" else "")+SETS[s.lstrip("-")].as_posix() for s in e["sets"].split(",")),"--init",str(A/f"{e.get('init','all512')}.init"),"--out",str(A/f"runs/{e['name']}"),"--attention","1","--cosine","1","--seconds","36000"]
     if SETS["exam"].with_suffix(".tokens").exists(): c+=["--exam",SETS["exam"].as_posix()]

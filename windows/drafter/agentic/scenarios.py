@@ -7,7 +7,7 @@ import subprocess
 import sys
 from lab import HERE, ROOT
 
-AGENT = ROOT / "worktrees/win-agentic-bench/windows/agentic"
+AGENT = HERE.parents[1] / "agentic"
 for file in ["chat.py", "fetch.py"]:
     assert (AGENT / file).read_bytes().replace(b"\r\n", b"\n") == subprocess.check_output(
         ["git", "show", f"ab745d2:windows/agentic/{file}"], cwd=ROOT).replace(b"\r\n", b"\n")

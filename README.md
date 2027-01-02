@@ -8,17 +8,25 @@ This experimental repository uses hill climbing to make [Dory V2](https://huggin
 
 ## Inference results
 
-Benchmark snapshot `59d1493de582a920c9cce3e510ae135ecfbf7339` · 31 December 2026
+Windows CUDA through [#064](windows/experiments/064-short-verify.md) · Mac #027 · ASM D029
 
 Each row compares the latest accepted build with the pinned llama.cpp baseline on the same machine and four fixed speed prompts. The Windows rows come from separate sessions. Use the paired reports below for direct comparisons.
 
 | Engine | Decode (tok/s) | Prefill (tok/s) | Measured memory (GB) | Composite score | Merged / attempts |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | [M4 MacBook Air · Metal #027](mac/experiments/chart.html) | 15.33 → **55.21** (3.60×) | 191.38 → **219.30** (1.15×) | 5.40 → **2.71** | **5.27×** | 17 / 27 |
-| [RTX 4070 · CUDA #057](windows/experiments/chart.html) | 64.15 → **303.64** (4.73×) | 1,717.59 → **2,170.99** (1.26×) | 5.13 → **2.87** | **6.71×** | 33 / 56 |
+| [RTX 4070 · CUDA #064](windows/experiments/chart.html) | 64.15 → **317.02** (4.94×) | 1,717.59 → **2,455.58** (1.43×) | 5.13 → **2.87** | **7.23×** | 35 / 64 |
 | [RTX 4070 · Assembly D029](docs/figures/hill-climb-assembly.html) | 64.15 → **311.91** (4.86×) | 1,717.59 → **2,289.46** (1.33×) | 5.13 → **2.87** | **6.99×** | 18 / 39 |
 
 Decode measures generation speed. The [composite score](docs/METHODOLOGY.md) also rewards faster prompt processing and lower measured memory. The two platforms measure memory differently. Multipliers use unrounded measurements.
+
+### Windows agent tasks
+
+The [D4 study](windows/drafter/agentic/README.md) trained a drafter on complete conversations with simulated tools. Dory still verifies every guess. On 40 reserved conversations the CUDA engine went from 242.05 to 298.01 decode tokens/s and ASM from 242.59 to 297.42. Both used the same `again2` control, and all 32,470 outputs matched greedy decoding. On 20 different workflows the gain was 7.6% in one pair. Ordinary questions showed little change.
+
+[![D4 decode comparison across tool workflows, ordinary prompts and the archived 063 benchmark](windows/drafter/agentic/outcomes.png)](windows/drafter/agentic/README.md)
+
+The [optional prefix cache](windows/agentic-prefix/README.md) reuses model state between turns. Try it with the bundled drafters using the [local launcher](windows/drafter/agentic/README.md#running-the-optional-d4-drafter). D4 additionally requires a local inference export. The [trainer study](windows/drafter/capacity/README.md) includes grouped-query and latent attention. These studies run separately from the official judge and leave both engine defaults intact.
 
 ### Decode speed by prompt set
 
@@ -45,7 +53,9 @@ The [three Windows runs](windows/experiments/holdout-20261231.json) ranged from 
 
 [Windows #057](windows/experiments/057-stream-weights.md) brought two ideas from the assembly experiments into the standard C++/CUDA build. Streaming weights bypass L1 allocation, leaving room for reused inputs. Aligning the prompt inputs lets the GPU read 16 bytes at once. It won **5/5** pairs against [#055](windows/experiments/055-matrix-barriers.md), with a **4.07%** median score gain.
 
-[![Windows inference hill climb. Decode reached 4.73× baseline with 44.1% less measured memory.](docs/figures/hill-climb-windows.svg)](windows/experiments/chart.html)
+[Windows #064](windows/experiments/064-short-verify.md) skips unused matrix work when checking two or three tokens. It includes the earlier [#063](windows/experiments/063-column-ranges.md) prompt changes and `again2` drafter. It won all five pairs against [#061](windows/experiments/061-last-round.md), raising the composite score 3.168%. The 317.7 tok/s result on the [archived ASM port](https://github.com/gustavorubim/dory-kernel/blob/6a5d181/windows/asm/derived/experiments/port-063.md) is a separate experiment.
+
+[![Windows inference hill climb through 064. The accepted engine reached 4.94 times baseline decode speed.](windows/reports/hill-climb-windows.svg)](windows/experiments/chart.html)
 
 ## Windows Inference · Assembly
 
@@ -57,11 +67,11 @@ We extracted the GPU assembly (PTX) from CUDA #055, checked that rebuilding it r
 
 **D028** skipped parameter loads on blocks with no tokens to normalize. It generated **312.57 tok/s** and won all five paired rounds against its predecessor, then all five with the starting order reversed. **D029** simplified the loads and was accepted at **311.91 tok/s (4.86× llama.cpp)**. Its paired score was within 0.1% of D028.
 
-The [D030 review](windows/asm/derived/experiments/review-D030.md) paired D029 directly with **CUDA #055**. Median decode rose from 298.50 to 311.88 tok/s (+4.48%) and the composite score gained 7.82% over five pairs. All 44,040,192 raw logit comparisons matched bit for bit. D030 and D031 were rejected. A paired D029 versus #057 result is still open.
+The [D030 review](windows/asm/derived/experiments/review-D030.md) compared D029 directly with **CUDA #055**. Median decode rose from 298.50 to 311.88 tok/s (+4.48%) and the composite score gained 7.82% over five pairs. All 44,040,192 raw logit comparisons matched bit for bit. D030 and D031 were rejected. [D032](windows/asm/derived/experiments/D032-prompt-rounds.md) changed raw scores and stopped before timing.
 
 ## Charts and records
 
-The three previews use the same Git snapshot. The Mac and CUDA HTML charts follow their ledgers. The assembly table includes every D-series attempt through D031. Open the HTML files locally or [prepare all three pages](REPRODUCING.md#view-the-interactive-charts). The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
+The [Windows preview](windows/reports/windows_preview.py) uses the CUDA ledger at 380cab1. The Mac and assembly previews use 59d1493. The assembly table includes every judged D-series attempt through D031. Open the HTML files locally or [prepare all three pages](REPRODUCING.md#view-the-interactive-charts). The solid line follows accepted changes. Orange rings in the Mac preview mark battery runs.
 
 - [Read the experiment history](docs/EXPERIMENTS.md) or [check the recorded results without a GPU](REPRODUCING.md#verify-the-record-without-a-gpu).
 - [Understand the model](docs/MODEL.md) and [trace the weights and data sources](docs/PROVENANCE.md).

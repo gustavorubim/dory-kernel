@@ -1,0 +1,29 @@
+{
+  "first": {
+    "requests": 40,
+    "tokens": 16196,
+    "reused": 0,
+    "matching_prompt": 0,
+    "matching_with_output": 0,
+    "cold_ttft_ms": 162.885809999716,
+    "warm_ttft_ms": 163.37527750001755
+  },
+  "tool": {
+    "requests": 115,
+    "tokens": 109335,
+    "reused": 63232,
+    "matching_prompt": 79987,
+    "matching_with_output": 96997,
+    "cold_ttft_ms": 373.71347913184485,
+    "warm_ttft_ms": 165.58292869670802
+  },
+  "question": {
+    "requests": 38,
+    "tokens": 32345,
+    "reused": 9728,
+    "matching_prompt": 15337,
+    "matching_with_output": 15337,
+    "cold_ttft_ms": 334.73484473621573,
+    "warm_ttft_ms": 239.52467894291897
+  }
+}

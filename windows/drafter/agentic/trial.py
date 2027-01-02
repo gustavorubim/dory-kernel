@@ -1,13 +1,21 @@
-"""Stage or run a private D4 copy of either engine. Never replace a deployed file."""
+"""Stage or run an independent copy of 061 or D029. Never replace a deployed file."""
 import argparse
 import json
 import subprocess as sp
 import sys
-from lab import RUNS, ROOT, digest
-from stage import ASM, BINS, MODEL, WEIGHTS, build, check_asm, path, stage
+from lab import RUNS, ROOT, WT, digest
+from stage import (ASM, BINS, BUNDLED, MODEL, PREFIX, WEIGHTS, build,
+                   check_asm, path, resolve_weights, stage)
 
 D4 = "1861f74a66463734a5e36da139567423e43c8b84a7adfbfe549f79b3deadcad7"
-CACHE = ROOT / "worktrees/win-agentic-prefix/windows/agentic-prefix"
+CACHE = WT / "windows/agentic-prefix"
+WEIGHTS["D4"] = (RUNS / "D4.bin", D4)
+
+
+def select_weights(target, requested):
+    if requested != "bundled":
+        return requested
+    return BUNDLED[target]
 
 
 def verify_model():
@@ -15,41 +23,38 @@ def verify_model():
             "from pathlib import Path; import sys; check_model(Path(sys.argv[1]))", str(MODEL)], cwd=ASM, check=True)
 
 
-def prepare(target, prefix):
-    WEIGHTS["D4"] = (RUNS / "D4.bin", D4)
-    assert digest(WEIGHTS["D4"][0]) == D4
-    if target == "cuda":
-        old = BINS / "cuda/build/dory.exe"
+def prepare(target, prefix, name):
+    resolve_weights(name)
+    if target != "asm":
+        old = BINS / target / "build/dory.exe"
         if not old.exists():
-            old = build("cuda")
+            old = build(target)
     else:
         old = check_asm()
-    stage(target, "D4", old)
+    stage(target, name, old)
     if prefix:
         cmd = [sys.executable, "-B", str(CACHE / "build.py"), "--target", target]
-        if target == "cuda":
-            built = BINS / "prefix/build/dory.exe"
+        if target != "asm":
+            built = BINS / PREFIX[target] / "build/dory.exe"
         else:
             built = BINS.parent / "asm-cache/windows/asm/derived/build/dory.exe"
         if not built.exists():
             cmd.append("--build")
-        sp.run(cmd + ["D4"], check=True, cwd=CACHE)
+        sp.run(cmd + [name], check=True, cwd=CACHE)
 
 
-def verify(target, prefix):
-    variant = ("prefixasm" if target == "asm" else "prefix") if prefix else target
-    exe = path(variant, "D4")
+def verify(target, prefix, name):
+    variant = PREFIX[target] if prefix else target
+    exe = path(variant, name)
     net = exe.parents[1] / "src/guesser.bin"
     meta = json.loads((exe.parents[1] / "identity.json").read_text())
-    if meta["engine"] != variant or meta["weights"] != "D4" or digest(exe) != meta["exe"]:
+    if meta["engine"] != variant or meta["weights"] != name or digest(exe) != meta["exe"]:
         raise ValueError("Unexpected study executable")
-    if digest(net) != D4 or digest(RUNS / "D4.bin") != D4:
-        raise ValueError("Wrong D4 export")
+    if digest(net) != WEIGHTS[name][1] or meta["net"] != WEIGHTS[name][1]:
+        raise ValueError(f"Wrong {name} export")
     if target == "asm":
-        # Run the accepted identity and model checks without mixing their stdout with the chat stream.
-        sp.run([sys.executable, "-B", "-c", "from launch import accepted, MODEL, check_model; check_model(MODEL); accepted()"],
-               cwd=ASM, check=True)
-        if not prefix and digest(exe) != "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb":
+        original = check_asm()
+        if not prefix and digest(exe) != digest(original):
             raise ValueError("Changed D029 binary")
         if prefix:
             raw = BINS.parent / "asm-cache/windows/asm/derived/build"
@@ -59,7 +64,7 @@ def verify(target, prefix):
                 raise ValueError("Changed D029 cache host")
     else:
         verify_model()
-        built = BINS / ("prefix" if prefix else "cuda") / "build/dory.exe"
+        built = BINS / variant / "build/dory.exe"
         if digest(exe) != digest(built):
             raise ValueError("Changed CUDA executable")
     return exe
@@ -67,16 +72,19 @@ def verify(target, prefix):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(allow_abbrev=False)
-    p.add_argument("--engine", required=True, choices=["cuda", "asm"])
+    p.add_argument("--engine", required=True, choices=list(BUNDLED))
     p.add_argument("--prefix-cache", action="store_true")
+    p.add_argument("--weights", choices=("bundled", "D4", "R"), default="D4",
+                   help="bundled uses the original 061, 064 or D029 drafter. Only D4 requires a local export.")
     p.add_argument("--prepare", action="store_true", help="stage into the lab and exit without starting inference")
     p.add_argument("--check", action="store_true", help="verify staged files only")
     a = p.parse_args()
+    name = select_weights(a.engine, a.weights)
     if a.prepare:
-        prepare(a.engine, a.prefix_cache)
-    exe = verify(a.engine, a.prefix_cache)
+        prepare(a.engine, a.prefix_cache, name)
+    exe = verify(a.engine, a.prefix_cache, name)
     if a.prepare or a.check:
-        print("D4 ready", exe)
+        print(name, "ready", exe)
     else:
         # Interactive use is a new owner-started session, outside the timed training runner.
         status = sp.check_output(["nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu,memory.free",

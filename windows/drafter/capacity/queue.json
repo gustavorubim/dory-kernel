@@ -1,0 +1,18 @@
+[
+ {
+  "name": "regular",
+  "about": "today's attention: 8 heads, each with its own key and value",
+  "kvh": 8,
+  "options": {
+   "layers": 2
+  }
+ },
+ {
+  "name": "gqa2",
+  "about": "grouped-query attention, 8 heads share 2 keys and values (arXiv 2305.13245)",
+  "kvh": 2,
+  "options": {
+   "layers": 2
+  }
+ }
+]

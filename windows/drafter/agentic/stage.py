@@ -1,5 +1,6 @@
 """Create clean and instrumented research copies without changing either accepted engine."""
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess as sp
@@ -10,11 +11,37 @@ ASM = ROOT / "windows/asm/derived"
 SOURCE = WT / "windows"
 MODEL = ROOT / "models/Dory2.0-4B-NVFP4"
 BINS = LAB / "engines"
+REVISIONS = {"cuda": "725ac13", "cuda064": "d43c6dd"}
+BUNDLED = {"cuda": "M", "cuda064": "R", "asm": "S"}
+PREFIX = {"cuda": "prefix", "cuda064": "prefix064", "asm": "prefixasm"}
 WEIGHTS = {
     "R": (ARENA / "again2.bin", "aff948431aeb207cb0737312c8e8ad01c81ba86ff9d64ed44b56f9a739282ac0"),
     "M": (SOURCE / "src/guesser.bin", "b883480ed334db5abc396dfde82a30018dbb35c2bc7a241dbc26e8dc5c6da681"),
     "S": (ASM / "build/accepted/D029/src/guesser.bin", "e52f2ad260de0cdae0a2a26d57bf4d5aA15209c4eed95949cd1cf866c881c834".lower()),
 }
+
+
+def resolve_weights(name):
+    """Select by digest. Older CUDA launchers must not silently follow updates to main."""
+    weights, expected = WEIGHTS.get(name, (RUNS / f"{name}.bin", None))
+    if name in ("M", "R"):
+        for local in (weights, SOURCE / "src/guesser.bin"):
+            if local.is_file() and digest(local) == expected:
+                return local, expected
+        rev = REVISIONS["cuda" if name == "M" else "cuda064"]
+        weights = LAB / rev / "guesser.bin"
+        if not weights.exists():
+            data = sp.check_output(["git", "show", f"{rev}:windows/src/guesser.bin"], cwd=ROOT)
+            if hashlib.sha256(data).hexdigest() != expected:
+                raise ValueError(f"Unexpected original drafter in {rev}")
+            weights.parent.mkdir(exist_ok=True, parents=True)
+            with weights.open("xb") as f:
+                f.write(data)
+    if not weights.is_file():
+        raise FileNotFoundError(f"Missing {name} at {weights}. See README.md for prerequisites.")
+    if expected and digest(weights) != expected:
+        raise ValueError(f"Unverified {name} export")
+    return weights, expected
 
 
 def replace(src, before, after):
@@ -53,31 +80,25 @@ def instrument(src):
 
 
 def check_asm():
-    # Import the original launcher's checks in its own namespace.
-    sp.run([sys.executable, "-B", "-c",
-            "from launch import check_model,MODEL,accepted; check_model(MODEL); print(accepted())"],
-           check=True, cwd=ASM)
-    original = ASM / "build/accepted/D029/build/dory.exe"
-    assert digest(original) == "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb"
-    return original
+    sp.run([sys.executable, "-B", str(HERE / "verify_asm.py")], check=True)
+    return ASM / "build/accepted/D029/build/dory.exe"
 
 
 def build(engine):
     dest = BINS / engine
     if engine == "asm":
         return check_asm()
+    rev = REVISIONS["cuda" if engine == "trace" else engine]
     src = dest / "src"
     src.mkdir(exist_ok=True, parents=True)
     for name in ("shared.h", "json.h", "kernels.cu", "dory.cpp"):
-        path = SOURCE / "src" / name
-        original = sp.check_output(["git", "show", f"725ac13:windows/src/{name}"], cwd=ROOT)
-        assert path.read_bytes().replace(b"\r\n", b"\n") == original.replace(b"\r\n", b"\n")
-        shutil.copyfile(path, src / name)
+        original = sp.check_output(["git", "show", f"{rev}:windows/src/{name}"], cwd=ROOT)
+        (src / name).write_bytes(original)
     if engine == "trace":
         shutil.copyfile(HERE / "study_buffer.h", src / "study_buffer.h")
         cpp = src / "dory.cpp"
         cpp.write_text(instrument(cpp.read_text(encoding="utf8")), encoding="utf8")
-    shutil.copyfile(SOURCE / "build.cmd", dest / "build.cmd")
+    (dest / "build.cmd").write_bytes(sp.check_output(["git","show",f"{rev}:windows/build.cmd"], cwd=ROOT))
     sp.run(["cmd.exe", "/d", "/c", "build.cmd"], cwd=dest, check=True, timeout=180)
     return dest / "build/dory.exe"
 
@@ -89,9 +110,7 @@ def path(engine, name):
 def stage(engine, name, original=None):
     if original is None:
         original = check_asm() if engine == "asm" else BINS / engine / "build/dory.exe"
-    weights, expected = WEIGHTS.get(name, (RUNS / f"{name}.bin", None))
-    if expected:
-        assert digest(weights) == expected
+    weights, _ = resolve_weights(name)
     exe = path(engine, name)
     net = exe.parents[1] / "src/guesser.bin"
     for old, new in ((original, exe), (weights, net)):
@@ -106,7 +125,7 @@ def stage(engine, name, original=None):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("engine", choices=["cuda", "trace", "asm"])
+    p.add_argument("engine", choices=[*BUNDLED, "trace"])
     p.add_argument("names", nargs="+")
     p.add_argument("--build", action="store_true")
     a = p.parse_args()

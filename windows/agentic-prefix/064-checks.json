@@ -1,0 +1,32 @@
+{
+  "R": {
+    "original": "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d",
+    "cache": "7b6bcabc80a7f885c04de54a0dfc41927b81cef7b083157ccce2661785bdee8e",
+    "weights": "aff948431aeb207cb0737312c8e8ad01c81ba86ff9d64ed44b56f9a739282ac0",
+    "checks": {
+      "requests": 56,
+      "tokens": 664,
+      "reused": 48896,
+      "peak_bytes": 832634880,
+      "ending_gpu": "66.69, 43, 7155",
+      "weights": "R",
+      "target": "cuda064",
+      "mismatches": 0
+    }
+  },
+  "D4": {
+    "original": "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d",
+    "cache": "7b6bcabc80a7f885c04de54a0dfc41927b81cef7b083157ccce2661785bdee8e",
+    "weights": "1861f74a66463734a5e36da139567423e43c8b84a7adfbfe549f79b3deadcad7",
+    "checks": {
+      "requests": 56,
+      "tokens": 664,
+      "reused": 48896,
+      "peak_bytes": 832634880,
+      "ending_gpu": "66.08, 39, 7155",
+      "weights": "D4",
+      "target": "cuda064",
+      "mismatches": 0
+    }
+  }
+}
