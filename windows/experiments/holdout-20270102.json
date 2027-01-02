@@ -1,0 +1,131 @@
+{
+  "source": "d43c6dd",
+  "main": "86370ba",
+  "command": "uv run --offline windows/bench/run.py holdout",
+  "frozen": true,
+  "drafter": "again2",
+  "runs": [
+    {
+      "round": 1,
+      "set": "speed",
+      "engine": "llama.cpp",
+      "decode": 65.19313930748878,
+      "prefill": 1604.6784326181773,
+      "memory": 5.12915456
+    },
+    {
+      "round": 1,
+      "set": "speed",
+      "engine": "ours",
+      "decode": 316.01420267147,
+      "prefill": 2446.032973624709,
+      "memory": 2.868273152
+    },
+    {
+      "round": 1,
+      "set": "holdout",
+      "engine": "llama.cpp",
+      "decode": 64.52268536903873,
+      "prefill": 1602.6630460239815,
+      "memory": 5.126823936
+    },
+    {
+      "round": 1,
+      "set": "holdout",
+      "engine": "ours",
+      "decode": 216.6674392620281,
+      "prefill": 2407.9166926424596,
+      "memory": 2.87332352
+    },
+    {
+      "round": 2,
+      "set": "speed",
+      "engine": "llama.cpp",
+      "decode": 65.03715504236143,
+      "prefill": 1739.6302351351326,
+      "memory": 5.129007104
+    },
+    {
+      "round": 2,
+      "set": "speed",
+      "engine": "ours",
+      "decode": 316.6951956246361,
+      "prefill": 2449.023604833416,
+      "memory": 2.868047872
+    },
+    {
+      "round": 2,
+      "set": "holdout",
+      "engine": "llama.cpp",
+      "decode": 64.43057747681623,
+      "prefill": 1659.667976677011,
+      "memory": 5.126545408
+    },
+    {
+      "round": 2,
+      "set": "holdout",
+      "engine": "ours",
+      "decode": 216.27433648790168,
+      "prefill": 2409.8925760876277,
+      "memory": 2.873270272
+    },
+    {
+      "round": 3,
+      "set": "speed",
+      "engine": "llama.cpp",
+      "decode": 65.15874582360782,
+      "prefill": 1731.4709881351853,
+      "memory": 5.129187328
+    },
+    {
+      "round": 3,
+      "set": "speed",
+      "engine": "ours",
+      "decode": 315.9688232067133,
+      "prefill": 2463.5392025785864,
+      "memory": 2.868146176
+    },
+    {
+      "round": 3,
+      "set": "holdout",
+      "engine": "llama.cpp",
+      "decode": 64.53156840116002,
+      "prefill": 1654.4356075835128,
+      "memory": 5.127286784
+    },
+    {
+      "round": 3,
+      "set": "holdout",
+      "engine": "ours",
+      "decode": 216.00798819743113,
+      "prefill": 2387.1348257668205,
+      "memory": 2.873397248
+    }
+  ],
+  "medians": {
+    "speed": {
+      "llama.cpp": {
+        "decode": 65.15874582360782,
+        "prefill": 1731.4709881351853,
+        "memory": 5.12915456
+      },
+      "ours": {
+        "decode": 316.01420267147,
+        "prefill": 2449.023604833416,
+        "memory": 2.868146176
+      }
+    },
+    "holdout": {
+      "llama.cpp": {
+        "decode": 64.52268536903873,
+        "prefill": 1654.4356075835128,
+        "memory": 5.126823936
+      },
+      "ours": {
+        "decode": 216.27433648790168,
+        "prefill": 2407.9166926424596,
+        "memory": 2.87332352
+      }
+    }
+  }
+}
