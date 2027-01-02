@@ -46,15 +46,17 @@ def evidence(name, steps):
     return dict(first=int(pos), all_first=int(total), multi=int(multi), all_multi=int(n), mass=float(mass))
 
 
-def fit(arm, seed, smoke=False, options=(), builder=BUILDER):
-    ratio = validate()
+def fit(arm, seed, smoke=False, options=(), builder=BUILDER, shard=SHARD, ratio=None):
+    if ratio is None:
+        assert shard == SHARD
+        ratio = validate()
     ready()
     prefix = ("test" if smoke else "") + arm
     name = prefix + str(seed)
     if not smoke:
         evidence("test"+arm+str(seed), 24)
     steps = 24 if smoke else 10000
-    train(prefix, seed, [NIGHT/"new", SHARD], EXTENDED, EXTENDED.with_suffix(".init"),
+    train(prefix, seed, [NIGHT/"new", shard], EXTENDED, EXTENDED.with_suffix(".init"),
           variant=builder, steps=steps, options=options)
     row = evidence(name, steps)
     row.update(share_before_mask=ratio)
