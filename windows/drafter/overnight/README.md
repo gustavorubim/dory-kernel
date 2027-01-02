@@ -83,3 +83,11 @@ After all ten measurements, the first summary writer stopped on a NumPy integer.
 ![Five-run median rates on each engineering conversation](engineering-spread.png)
 
 [The per-task results](distribution-report.json) show why 300 tokens/s cannot be treated as a floor. On the new engineering tasks only three of 40 conversations reached that rate with I4 on each of the three builds. All 40 were faster than with R. The median of individual conversation rates and the pooled rate of one complete run give different weight to long conversations.
+
+## One failed comparison on reasoning
+
+The first [D029 comparison](ordinary-divergence.json) with the CUDA 061 greedy reference stopped at request index 39, output offset 156. The first 39 requests passed. The partial file and its digest are preserved locally. The control `again2` produced ID 11092 where the reference produced 27597. There is no five-pair ASM reasoning rate. No prompt was removed, retried for speed or used for tuning.
+
+The same one-token difference reproduced twice each with the original `seven_all`, `again2`, D4 and I4 on D029. Both CUDA builds and the 061 single-step reference chose 27597. The [untimed host trace](score-check.json) compared the two close scores on positions with identical input tokens. With speculation disabled, 055 and D029 chose 11092 by 0.002420, while 061 chose 27597 by 0.000408. The D029 linked GPU module retained SHA-256 `b995eaecc0e7b7b96a55bcec08d7a6dff0923b3e88c4e39d5489d129a5945a7c`. The hidden vectors differed between the two CUDA generations starting at the initial prompt. This distinguishes a difference in the base engines from a change of drafter. The specific kernel responsible is unresolved.
+
+The [additional check](native_checks.py) compares each engine to its own single-step outputs on the same fixed inputs. This can identify a speculative error within an engine. It cannot turn the original failed cross-engine comparison into a pass.
