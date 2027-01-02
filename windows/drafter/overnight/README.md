@@ -2,6 +2,8 @@
 
 The aim is to reduce verification passes without changing a single output token. Compare general and tool workloads separately. Keep the original Windows and ASM judges, defaults, records and official controls intact. The earlier [D4 study](../agentic/README.md) stopped selecting networks before confirmation. Its reserved tasks, transfer tasks and ordinary confirmation remain closed to selection here.
 
+![Live development decode](live.png)
+
 ![Drafter calibration progress and estimated gains](training.png)
 
 [Shared predictions with new data](E4.json) · [Separate predictions](U4.md) · [Tool and ordinary data](F4.md) · [First-choice loss](G4.md) · [Averaging](H.md) · [Varied tools](I4.md) · [Separate predictors with tool data](J4.md)
