@@ -51,3 +51,9 @@ The [064 raw comparison](raw-C064.json) with 063 covers 51,118,080 scores and 86
 ### Diagnostics on the official binary
 
 Use `python -B current.py validate reference` on the local PC, then `validate text` after ordinary selection and `review` after agent selection. The latter checks D4 and the leader on the same executable. `current.py measure text` and `current.py measure agent` use the [same paired loop](speed.py) as the archived 063 diagnostic. All three copies must come from the verified local run. The executable digest includes build metadata, so a new build of the same sources would require a separate record. `reporting.py repeat --engine cuda064 --kind agent` is a separate, longer comparison on simulated engineering tasks.
+
+## Per-conversation speed
+
+![Each tool task's decode rate](spread.png)
+
+This chart gives each conversation equal weight. Decode pools the generated tokens after the first choice in each request and divides by time spent decoding. [The first 40 development conversations](distribution-dev.json) all ran below 300 tokens/s with R. D4 reached 300 in 29, with a median of 311.4. J4 reached it in 33, with a median of 314.2. For comparison, R's median was 249.3. J4's central 80% ran from 291.2 to 335.8. That range describes variation across tasks. Repeating one fixed workload measures a different source of variation. The 300 and 318 counts are descriptive and never used to choose a network.
