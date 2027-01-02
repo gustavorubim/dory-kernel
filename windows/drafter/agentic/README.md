@@ -2,6 +2,8 @@
 
 1 January 2027. Windows training research only, based on 48d810f. The official engines and judges stay on main. No engine promotion follows from training scores. An engine candidate requires its own numbered experiment and a merge verdict.
 
+<a id="running-the-optional-d4-drafter"></a>
+
 ## Running the optional tool drafters
 
 Use a checkout with local Git history, the local Dory model and the Windows toolchain. `--weights bundled` loads each engine's original drafter. `--weights R` runs `again2` on any of the three versions. CUDA 061 and 064 are reconstructed from commits `725ac13` and `d43c6dd`. ASM uses the accepted [D029 export](../../asm/derived/README.md). These commands stage copies in the local lab and leave the official programs unchanged.

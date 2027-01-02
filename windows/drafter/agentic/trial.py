@@ -1,4 +1,4 @@
-"""Stage or run an independent copy of 061 or D029. Never replace a deployed file."""
+"""Stage a separate copy of CUDA 061, CUDA 064 or ASM D029 and verify it before launch."""
 import argparse
 import json
 import subprocess as sp
