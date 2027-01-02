@@ -1,0 +1,86 @@
+{
+  "single": {
+    "C055": {
+      "exe": "f0719a1db754daadb97878c317995708b690edd107bc2704d4ea5cfed9ad1166",
+      "token": 11092,
+      "next_in_list": 27597,
+      "gap": 0.0024204254150390625,
+      "same_as_055": true,
+      "same_as_061": false
+    },
+    "C060": {
+      "exe": "9df6aa28f3018832c72359d73546f75338b80b11bf33f57a31a1878a8563be20",
+      "token": 11092,
+      "next_in_list": 27597,
+      "gap": 0.0024204254150390625,
+      "same_as_055": true,
+      "same_as_061": false
+    },
+    "C061": {
+      "exe": "833d06179d6e4ed2f833a7b71b3fde6a46824ca166be2e5c3a87fb81d640770a",
+      "token": 27597,
+      "next_in_list": 11092,
+      "gap": 0.000408172607421875,
+      "same_as_055": false,
+      "same_as_061": true
+    },
+    "C064": {
+      "exe": "db3e7ac220ee498728f60040ac2ba1f48e69eb83118c8da7776133d36c39870d",
+      "token": 27597,
+      "next_in_list": 11092,
+      "gap": 0.0006580352783203125,
+      "same_as_055": false,
+      "same_as_061": false
+    },
+    "D029": {
+      "exe": "6f16d9deb172affbd278e29282ba2f98754f276ee0262fcbe48b42b8a4159616",
+      "token": 11092,
+      "next_in_list": 27597,
+      "gap": 0.0024204254150390625,
+      "same_as_055": true,
+      "same_as_061": false
+    }
+  },
+  "spec": {
+    "C055": {
+      "exe": "f0719a1db754daadb97878c317995708b690edd107bc2704d4ea5cfed9ad1166",
+      "token": 11092,
+      "next_in_list": 27597,
+      "gap": 0.0025959014892578125,
+      "same_as_055": true,
+      "same_as_061": false
+    },
+    "C060": {
+      "exe": "9df6aa28f3018832c72359d73546f75338b80b11bf33f57a31a1878a8563be20",
+      "token": 11092,
+      "next_in_list": 27597,
+      "gap": 0.0025959014892578125,
+      "same_as_055": true,
+      "same_as_061": false
+    },
+    "C061": {
+      "exe": "833d06179d6e4ed2f833a7b71b3fde6a46824ca166be2e5c3a87fb81d640770a",
+      "token": 27597,
+      "next_in_list": 11092,
+      "gap": 0.000652313232421875,
+      "same_as_055": false,
+      "same_as_061": true
+    },
+    "C064": {
+      "exe": "db3e7ac220ee498728f60040ac2ba1f48e69eb83118c8da7776133d36c39870d",
+      "token": 27597,
+      "next_in_list": 11092,
+      "gap": 0.00020599365234375,
+      "same_as_055": false,
+      "same_as_061": false
+    },
+    "D029": {
+      "exe": "6f16d9deb172affbd278e29282ba2f98754f276ee0262fcbe48b42b8a4159616",
+      "token": 11092,
+      "next_in_list": 27597,
+      "gap": 0.0025959014892578125,
+      "same_as_055": true,
+      "same_as_061": false
+    }
+  }
+}
