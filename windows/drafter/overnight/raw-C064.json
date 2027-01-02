@@ -1,0 +1,12 @@
+{
+  "control": "cba2912d5db292084853d37074daa2ee335480f6cafefb0a0a289682bacdf8ff",
+  "candidate": "5baca60cc2f701ec718349de9d6d60a81b6b346dcbad376f297b35e8d3938fe7",
+  "fixture": "3b0e6d736e31802f757fe4180a274f4e52524210e9716332c34741fd90aff450",
+  "requests": 40,
+  "positions": 390,
+  "values": 51118080,
+  "different_bits": 0,
+  "top1_mismatch": 0,
+  "max_abs": 0.0,
+  "greedy": 865
+}
