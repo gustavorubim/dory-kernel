@@ -1,0 +1,867 @@
+{
+  "dev": {
+    "R": {
+      "passes": 12919,
+      "accepted": 20166,
+      "decoded": 32950,
+      "extra": 20031,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 6724,
+            "endings": 2498,
+            "passes_saved": 0
+          },
+          "call": {
+            "tokens": 3416,
+            "endings": 1211,
+            "passes_saved": 0
+          },
+          "stop": {
+            "tokens": 191,
+            "endings": 191,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 22619,
+            "endings": 9019,
+            "passes_saved": 0
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6083,
+            "endings": 2122,
+            "passes_saved": 0
+          },
+          "initial": {
+            "tokens": 7544,
+            "endings": 3254,
+            "passes_saved": 0
+          },
+          "tool_result": {
+            "tokens": 19323,
+            "endings": 7543,
+            "passes_saved": 0
+          }
+        },
+        "position": {
+          "long": {
+            "tokens": 913,
+            "endings": 349,
+            "passes_saved": 0
+          },
+          "medium": {
+            "tokens": 9680,
+            "endings": 3662,
+            "passes_saved": 0
+          },
+          "short": {
+            "tokens": 22357,
+            "endings": 8908,
+            "passes_saved": 0
+          }
+        }
+      }
+    },
+    "D4": {
+      "passes": 9956,
+      "accepted": 23157,
+      "decoded": 32950,
+      "extra": 22994,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 6724,
+            "endings": 1999,
+            "passes_saved": 499
+          },
+          "call": {
+            "tokens": 3416,
+            "endings": 654,
+            "passes_saved": 557
+          },
+          "stop": {
+            "tokens": 191,
+            "endings": 191,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 22619,
+            "endings": 7112,
+            "passes_saved": 1907
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6083,
+            "endings": 1781,
+            "passes_saved": 341
+          },
+          "initial": {
+            "tokens": 7544,
+            "endings": 2346,
+            "passes_saved": 908
+          },
+          "tool_result": {
+            "tokens": 19323,
+            "endings": 5829,
+            "passes_saved": 1714
+          }
+        },
+        "position": {
+          "long": {
+            "tokens": 913,
+            "endings": 286,
+            "passes_saved": 63
+          },
+          "medium": {
+            "tokens": 9680,
+            "endings": 3057,
+            "passes_saved": 605
+          },
+          "short": {
+            "tokens": 22357,
+            "endings": 6613,
+            "passes_saved": 2295
+          }
+        }
+      }
+    },
+    "F4": {
+      "passes": 9938,
+      "accepted": 23176,
+      "decoded": 32950,
+      "extra": 23012,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 6724,
+            "endings": 1979,
+            "passes_saved": 519
+          },
+          "call": {
+            "tokens": 3416,
+            "endings": 648,
+            "passes_saved": 563
+          },
+          "stop": {
+            "tokens": 191,
+            "endings": 191,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 22619,
+            "endings": 7120,
+            "passes_saved": 1899
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6083,
+            "endings": 1761,
+            "passes_saved": 361
+          },
+          "initial": {
+            "tokens": 7544,
+            "endings": 2356,
+            "passes_saved": 898
+          },
+          "tool_result": {
+            "tokens": 19323,
+            "endings": 5821,
+            "passes_saved": 1722
+          }
+        },
+        "position": {
+          "long": {
+            "tokens": 913,
+            "endings": 285,
+            "passes_saved": 64
+          },
+          "medium": {
+            "tokens": 9680,
+            "endings": 3047,
+            "passes_saved": 615
+          },
+          "short": {
+            "tokens": 22357,
+            "endings": 6606,
+            "passes_saved": 2302
+          }
+        }
+      }
+    },
+    "G4": {
+      "passes": 9928,
+      "accepted": 23188,
+      "decoded": 32950,
+      "extra": 23022,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 6724,
+            "endings": 1983,
+            "passes_saved": 515
+          },
+          "call": {
+            "tokens": 3416,
+            "endings": 647,
+            "passes_saved": 564
+          },
+          "stop": {
+            "tokens": 191,
+            "endings": 191,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 22619,
+            "endings": 7107,
+            "passes_saved": 1912
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6083,
+            "endings": 1765,
+            "passes_saved": 357
+          },
+          "initial": {
+            "tokens": 7544,
+            "endings": 2350,
+            "passes_saved": 904
+          },
+          "tool_result": {
+            "tokens": 19323,
+            "endings": 5813,
+            "passes_saved": 1730
+          }
+        },
+        "position": {
+          "long": {
+            "tokens": 913,
+            "endings": 281,
+            "passes_saved": 68
+          },
+          "medium": {
+            "tokens": 9680,
+            "endings": 3045,
+            "passes_saved": 617
+          },
+          "short": {
+            "tokens": 22357,
+            "endings": 6602,
+            "passes_saved": 2306
+          }
+        }
+      }
+    },
+    "H4": {
+      "passes": 9880,
+      "accepted": 23233,
+      "decoded": 32950,
+      "extra": 23070,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 6724,
+            "endings": 1976,
+            "passes_saved": 522
+          },
+          "call": {
+            "tokens": 3416,
+            "endings": 643,
+            "passes_saved": 568
+          },
+          "stop": {
+            "tokens": 191,
+            "endings": 191,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 22619,
+            "endings": 7070,
+            "passes_saved": 1949
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6083,
+            "endings": 1750,
+            "passes_saved": 372
+          },
+          "initial": {
+            "tokens": 7544,
+            "endings": 2340,
+            "passes_saved": 914
+          },
+          "tool_result": {
+            "tokens": 19323,
+            "endings": 5790,
+            "passes_saved": 1753
+          }
+        },
+        "position": {
+          "long": {
+            "tokens": 913,
+            "endings": 281,
+            "passes_saved": 68
+          },
+          "medium": {
+            "tokens": 9680,
+            "endings": 3038,
+            "passes_saved": 624
+          },
+          "short": {
+            "tokens": 22357,
+            "endings": 6561,
+            "passes_saved": 2347
+          }
+        }
+      }
+    },
+    "J4": {
+      "passes": 9867,
+      "accepted": 23250,
+      "decoded": 32950,
+      "extra": 23083,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 6724,
+            "endings": 1982,
+            "passes_saved": 516
+          },
+          "call": {
+            "tokens": 3416,
+            "endings": 643,
+            "passes_saved": 568
+          },
+          "stop": {
+            "tokens": 191,
+            "endings": 191,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 22619,
+            "endings": 7051,
+            "passes_saved": 1968
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6083,
+            "endings": 1747,
+            "passes_saved": 375
+          },
+          "initial": {
+            "tokens": 7544,
+            "endings": 2328,
+            "passes_saved": 926
+          },
+          "tool_result": {
+            "tokens": 19323,
+            "endings": 5792,
+            "passes_saved": 1751
+          }
+        },
+        "position": {
+          "long": {
+            "tokens": 913,
+            "endings": 278,
+            "passes_saved": 71
+          },
+          "medium": {
+            "tokens": 9680,
+            "endings": 3032,
+            "passes_saved": 630
+          },
+          "short": {
+            "tokens": 22357,
+            "endings": 6557,
+            "passes_saved": 2351
+          }
+        }
+      }
+    },
+    "I4": {
+      "passes": 9974,
+      "accepted": 23138,
+      "decoded": 32950,
+      "extra": 22976,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 6724,
+            "endings": 2025,
+            "passes_saved": 473
+          },
+          "call": {
+            "tokens": 3416,
+            "endings": 629,
+            "passes_saved": 582
+          },
+          "stop": {
+            "tokens": 191,
+            "endings": 191,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 22619,
+            "endings": 7129,
+            "passes_saved": 1890
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6083,
+            "endings": 1768,
+            "passes_saved": 354
+          },
+          "initial": {
+            "tokens": 7544,
+            "endings": 2349,
+            "passes_saved": 905
+          },
+          "tool_result": {
+            "tokens": 19323,
+            "endings": 5857,
+            "passes_saved": 1686
+          }
+        },
+        "position": {
+          "long": {
+            "tokens": 913,
+            "endings": 283,
+            "passes_saved": 66
+          },
+          "medium": {
+            "tokens": 9680,
+            "endings": 3066,
+            "passes_saved": 596
+          },
+          "short": {
+            "tokens": 22357,
+            "endings": 6625,
+            "passes_saved": 2283
+          }
+        }
+      }
+    }
+  },
+  "multi": {
+    "R": {
+      "passes": 11420,
+      "accepted": 17816,
+      "decoded": 29083,
+      "extra": 17663,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 3580,
+            "endings": 1312,
+            "passes_saved": 0
+          },
+          "call": {
+            "tokens": 5302,
+            "endings": 1786,
+            "passes_saved": 0
+          },
+          "stop": {
+            "tokens": 195,
+            "endings": 195,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 20006,
+            "endings": 8127,
+            "passes_saved": 0
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6669,
+            "endings": 2660,
+            "passes_saved": 0
+          },
+          "initial": {
+            "tokens": 8878,
+            "endings": 3701,
+            "passes_saved": 0
+          },
+          "tool_result": {
+            "tokens": 13536,
+            "endings": 5059,
+            "passes_saved": 0
+          }
+        },
+        "position": {
+          "medium": {
+            "tokens": 12102,
+            "endings": 4561,
+            "passes_saved": 0
+          },
+          "short": {
+            "tokens": 16981,
+            "endings": 6859,
+            "passes_saved": 0
+          }
+        }
+      }
+    },
+    "D4": {
+      "passes": 9724,
+      "accepted": 19541,
+      "decoded": 29083,
+      "extra": 19359,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 3580,
+            "endings": 1080,
+            "passes_saved": 232
+          },
+          "call": {
+            "tokens": 5302,
+            "endings": 1146,
+            "passes_saved": 640
+          },
+          "stop": {
+            "tokens": 195,
+            "endings": 195,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 20006,
+            "endings": 7303,
+            "passes_saved": 824
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6669,
+            "endings": 2201,
+            "passes_saved": 459
+          },
+          "initial": {
+            "tokens": 8878,
+            "endings": 3022,
+            "passes_saved": 679
+          },
+          "tool_result": {
+            "tokens": 13536,
+            "endings": 4501,
+            "passes_saved": 558
+          }
+        },
+        "position": {
+          "medium": {
+            "tokens": 12102,
+            "endings": 4029,
+            "passes_saved": 532
+          },
+          "short": {
+            "tokens": 16981,
+            "endings": 5695,
+            "passes_saved": 1164
+          }
+        }
+      }
+    },
+    "F4": {
+      "passes": 9690,
+      "accepted": 19581,
+      "decoded": 29083,
+      "extra": 19393,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 3580,
+            "endings": 1076,
+            "passes_saved": 236
+          },
+          "call": {
+            "tokens": 5302,
+            "endings": 1137,
+            "passes_saved": 649
+          },
+          "stop": {
+            "tokens": 195,
+            "endings": 195,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 20006,
+            "endings": 7282,
+            "passes_saved": 845
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6669,
+            "endings": 2211,
+            "passes_saved": 449
+          },
+          "initial": {
+            "tokens": 8878,
+            "endings": 3011,
+            "passes_saved": 690
+          },
+          "tool_result": {
+            "tokens": 13536,
+            "endings": 4468,
+            "passes_saved": 591
+          }
+        },
+        "position": {
+          "medium": {
+            "tokens": 12102,
+            "endings": 4004,
+            "passes_saved": 557
+          },
+          "short": {
+            "tokens": 16981,
+            "endings": 5686,
+            "passes_saved": 1173
+          }
+        }
+      }
+    },
+    "G4": {
+      "passes": 9741,
+      "accepted": 19526,
+      "decoded": 29083,
+      "extra": 19342,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 3580,
+            "endings": 1067,
+            "passes_saved": 245
+          },
+          "call": {
+            "tokens": 5302,
+            "endings": 1151,
+            "passes_saved": 635
+          },
+          "stop": {
+            "tokens": 195,
+            "endings": 195,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 20006,
+            "endings": 7328,
+            "passes_saved": 799
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6669,
+            "endings": 2225,
+            "passes_saved": 435
+          },
+          "initial": {
+            "tokens": 8878,
+            "endings": 3010,
+            "passes_saved": 691
+          },
+          "tool_result": {
+            "tokens": 13536,
+            "endings": 4506,
+            "passes_saved": 553
+          }
+        },
+        "position": {
+          "medium": {
+            "tokens": 12102,
+            "endings": 4030,
+            "passes_saved": 531
+          },
+          "short": {
+            "tokens": 16981,
+            "endings": 5711,
+            "passes_saved": 1148
+          }
+        }
+      }
+    },
+    "H4": {
+      "passes": 9681,
+      "accepted": 19586,
+      "decoded": 29083,
+      "extra": 19402,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 3580,
+            "endings": 1068,
+            "passes_saved": 244
+          },
+          "call": {
+            "tokens": 5302,
+            "endings": 1140,
+            "passes_saved": 646
+          },
+          "stop": {
+            "tokens": 195,
+            "endings": 195,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 20006,
+            "endings": 7278,
+            "passes_saved": 849
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6669,
+            "endings": 2195,
+            "passes_saved": 465
+          },
+          "initial": {
+            "tokens": 8878,
+            "endings": 3013,
+            "passes_saved": 688
+          },
+          "tool_result": {
+            "tokens": 13536,
+            "endings": 4473,
+            "passes_saved": 586
+          }
+        },
+        "position": {
+          "medium": {
+            "tokens": 12102,
+            "endings": 4001,
+            "passes_saved": 560
+          },
+          "short": {
+            "tokens": 16981,
+            "endings": 5680,
+            "passes_saved": 1179
+          }
+        }
+      }
+    },
+    "J4": {
+      "passes": 9665,
+      "accepted": 19606,
+      "decoded": 29083,
+      "extra": 19418,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 3580,
+            "endings": 1065,
+            "passes_saved": 247
+          },
+          "call": {
+            "tokens": 5302,
+            "endings": 1129,
+            "passes_saved": 657
+          },
+          "stop": {
+            "tokens": 195,
+            "endings": 195,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 20006,
+            "endings": 7276,
+            "passes_saved": 851
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6669,
+            "endings": 2213,
+            "passes_saved": 447
+          },
+          "initial": {
+            "tokens": 8878,
+            "endings": 2996,
+            "passes_saved": 705
+          },
+          "tool_result": {
+            "tokens": 13536,
+            "endings": 4456,
+            "passes_saved": 603
+          }
+        },
+        "position": {
+          "medium": {
+            "tokens": 12102,
+            "endings": 4005,
+            "passes_saved": 556
+          },
+          "short": {
+            "tokens": 16981,
+            "endings": 5660,
+            "passes_saved": 1199
+          }
+        }
+      }
+    },
+    "I4": {
+      "passes": 8802,
+      "accepted": 20464,
+      "decoded": 29083,
+      "extra": 20281,
+      "groups": {
+        "phase": {
+          "answer": {
+            "tokens": 3580,
+            "endings": 938,
+            "passes_saved": 374
+          },
+          "call": {
+            "tokens": 5302,
+            "endings": 981,
+            "passes_saved": 805
+          },
+          "stop": {
+            "tokens": 195,
+            "endings": 195,
+            "passes_saved": 0
+          },
+          "thinking": {
+            "tokens": 20006,
+            "endings": 6688,
+            "passes_saved": 1439
+          }
+        },
+        "turn": {
+          "followup": {
+            "tokens": 6669,
+            "endings": 1959,
+            "passes_saved": 701
+          },
+          "initial": {
+            "tokens": 8878,
+            "endings": 2723,
+            "passes_saved": 978
+          },
+          "tool_result": {
+            "tokens": 13536,
+            "endings": 4120,
+            "passes_saved": 939
+          }
+        },
+        "position": {
+          "medium": {
+            "tokens": 12102,
+            "endings": 3677,
+            "passes_saved": 884
+          },
+          "short": {
+            "tokens": 16981,
+            "endings": 5125,
+            "passes_saved": 1734
+          }
+        }
+      }
+    }
+  }
+}
