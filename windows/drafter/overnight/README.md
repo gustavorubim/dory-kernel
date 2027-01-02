@@ -68,6 +68,8 @@ This chart gives each conversation equal weight. Decode pools the generated toke
 
 ## Frozen engineering comparison
 
+![Decode and follow-up latency on independent engineering tasks](engineering.png)
+
 [I4 was selected](I4.md) in [78d7a2c](https://github.com/gustavorubim/dory-kernel/commit/78d7a2c) before the additional reporting tasks were opened. The [overlap check](review-audit.json) compared 1,644 twelve-token spans from 128 questions against 45,857 training records, with zero exact matches. The 32 reporting tool names were also disjoint from the 72 new and 48 original training tool names. The engineering tasks use simulated operations. Exact matching measures agreement with Dory's greedy output and says nothing about whether that output solves a real engineering problem.
 
 Use [reporting.py](reporting.py) for the non-speculative reference and the five paired runs per engine. For [cache measurements](cache_review.py), compare the unchanged control with prefix reuse using identical, frozen weights. Start a fresh process for each run and reset cache state between independent conversations. Reconstruct expected reuse at each boundary and compare every returned token and stop. Measure elapsed time including resets and separately report model service time, prefill and time to first token on all requests and follow-ups. A speed ratio and a fraction of time saved have different denominators.
@@ -91,3 +93,7 @@ The first [D029 comparison](ordinary-divergence.json) with the CUDA 061 greedy r
 The same one-token difference reproduced twice each with the original `seven_all`, `again2`, D4 and I4 on D029. Both CUDA builds and the 061 single-step reference chose 27597. The [untimed host trace](score-check.json) compared the two close scores on positions with identical input tokens. With speculation disabled, 055 and D029 chose 11092 by 0.002420, while 061 chose 27597 by 0.000408. The D029 linked GPU module retained SHA-256 `b995eaecc0e7b7b96a55bcec08d7a6dff0923b3e88c4e39d5489d129a5945a7c`. The hidden vectors differed between the two CUDA generations starting at the initial prompt. This distinguishes a difference in the base engines from a change of drafter. The specific kernel responsible is unresolved.
 
 The [additional check](native_checks.py) compares each engine to its own single-step outputs on the same fixed inputs. This can identify a speculative error within an engine. It cannot turn the original failed cross-engine comparison into a pass.
+
+## Checking the records
+
+From this folder, run `python -B check_results.py` to recalculate the ranking, paired medians, checks on the different outputs and cache savings using the public records. Add `--local` with the original lab, tokenizer and NumPy available to verify the stored output IDs and all reconstructed tool states again. These checks use no GPU. The recorded checks cover 120 complete timed runs and 2,059,830 output IDs counting repeats, in addition to the cache comparisons. Historical training and collection scripts have a time limit for the original session. The [interactive launcher](../agentic/README.md) is independent of the training runner.
