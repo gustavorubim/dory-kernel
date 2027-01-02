@@ -1,0 +1,199 @@
+{
+  "positions_are_zero_based": true,
+  "tokens": {
+    "general": 7680,
+    "agent": 35196,
+    "direct": 5458
+  },
+  "greedy": {
+    "D029": {
+      "binary": "6f16d9deb172affbd278e29282ba2f98754f276ee0262fcbe48b42b8a4159616",
+      "versus_061": {
+        "general": [
+          [
+            39,
+            156
+          ]
+        ],
+        "agent": [],
+        "direct": []
+      }
+    },
+    "C055": {
+      "binary": "f0719a1db754daadb97878c317995708b690edd107bc2704d4ea5cfed9ad1166",
+      "versus_061": {
+        "general": [
+          [
+            39,
+            156
+          ]
+        ],
+        "agent": [],
+        "direct": []
+      }
+    },
+    "C064": {
+      "binary": "db3e7ac220ee498728f60040ac2ba1f48e69eb83118c8da7776133d36c39870d",
+      "versus_061": {
+        "general": [],
+        "agent": [],
+        "direct": []
+      }
+    }
+  },
+  "within_engine": {
+    "asm": {
+      "R": {
+        "general": {
+          "runs": 1,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      },
+      "D4": {
+        "general": {
+          "runs": 1,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      },
+      "I4": {
+        "general": {
+          "runs": 1,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      }
+    },
+    "cuda064": {
+      "R": {
+        "general": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      },
+      "D4": {
+        "general": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      },
+      "I4": {
+        "general": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      }
+    },
+    "cuda": {
+      "R": {
+        "general": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      },
+      "D4": {
+        "general": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      },
+      "I4": {
+        "general": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "agent": {
+          "runs": 5,
+          "disagreements": []
+        },
+        "direct": {
+          "runs": 5,
+          "disagreements": []
+        }
+      }
+    }
+  },
+  "hidden": {
+    "single": {
+      "shape": [
+        160,
+        3072
+      ],
+      "same_bits": true
+    },
+    "spec": {
+      "shape": [
+        160,
+        3072
+      ],
+      "same_bits": true
+    }
+  },
+  "d029_vs_055": {
+    "general": [],
+    "agent": [],
+    "direct": []
+  }
+}

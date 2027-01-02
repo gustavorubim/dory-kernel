@@ -1,0 +1,536 @@
+{
+  "frozen": "I4",
+  "training_hashes": [
+    "01aabd13a929e848deafcf9f02147c7ca8050a62bf1481e2dd5ed415d75ab9fd",
+    "5c621bfa3a39ce7dcb1e7b8961b6b3ea3d230f99d44bc298fc4811bf02af67f5",
+    "861ce72b2f0acfa8848de506800581c79a4ec26daa0424c701546c18e2ce4a92"
+  ],
+  "comparisons": [
+    {
+      "mixed": "F4",
+      "varied": "I4",
+      "bytes": 30089704,
+      "net": [
+        "10f69b1a24c3c3f478dfb7e62139f35b130c676d16e48df032db49d9df8de06c",
+        "46aa66609ff534a91a9f058efc62b3d4b355014dc8dc96913d118c47ab9651ab"
+      ],
+      "panels": {
+        "dev": {
+          "runs": [
+            {
+              "tasks": 40,
+              "requests": 193,
+              "tokens": 33143,
+              "decoded": 32950,
+              "passes": 9938,
+              "accepted": 2.332058764338901,
+              "emitted": 3.3155564499899377,
+              "zero": 0.28536928959549207,
+              "extension": 0.3344737371704568,
+              "mean_replay": 2.2460253572147315,
+              "draft_us": 278.16846447977457,
+              "verify_ms": 10.292677369692091,
+              "decode_tps": 312.0278400866142,
+              "service_s": 167.95584290043917
+            },
+            {
+              "tasks": 40,
+              "requests": 193,
+              "tokens": 33143,
+              "decoded": 32950,
+              "passes": 9974,
+              "accepted": 2.3198315620613594,
+              "emitted": 3.3035893322638863,
+              "zero": 0.28834970924403447,
+              "extension": 0.3270503308602366,
+              "mean_replay": 2.233306597152597,
+              "draft_us": 276.15005013033885,
+              "verify_ms": 10.309414778423902,
+              "decode_tps": 310.5347544193728,
+              "service_s": 168.45351159962593
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": -0.0047851040049082805,
+              "interval": [
+                -0.010828391948419988,
+                0.001168124086165327
+              ],
+              "wins": 13,
+              "losses": 27
+            },
+            "emitted": {
+              "gain": -0.0036093843994385866,
+              "interval": [
+                -0.010281569292004458,
+                0.0029694776614966325
+              ],
+              "wins": 16,
+              "losses": 23
+            },
+            "first": {
+              "comparable": 8581,
+              "reference_correct": 5911,
+              "trial_correct": 5895,
+              "fixed": 235,
+              "lost": 251
+            }
+          }
+        },
+        "multi": {
+          "runs": [
+            {
+              "tasks": 40,
+              "requests": 195,
+              "tokens": 29278,
+              "decoded": 29083,
+              "passes": 9690,
+              "accepted": 2.0207430340557275,
+              "emitted": 3.0013415892672857,
+              "zero": 0.33126934984520123,
+              "extension": 0.2873065015479876,
+              "mean_replay": 1.9480908152734777,
+              "draft_us": 266.49726522187825,
+              "verify_ms": 10.172190247678017,
+              "decode_tps": 285.9610777048293,
+              "service_s": 172.67892830015626
+            },
+            {
+              "tasks": 40,
+              "requests": 195,
+              "tokens": 29278,
+              "decoded": 29083,
+              "passes": 8802,
+              "accepted": 2.324926153147012,
+              "emitted": 3.3041354237673257,
+              "zero": 0.3089070665757782,
+              "extension": 0.3537832310838446,
+              "mean_replay": 2.2374460349920473,
+              "draft_us": 279.0704839809135,
+              "verify_ms": 10.33896538286753,
+              "decode_tps": 309.4812907654112,
+              "service_s": 164.97310460027074
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": 0.08224970072626325,
+              "interval": [
+                0.07407436628237501,
+                0.09092758814948475
+              ],
+              "wins": 40,
+              "losses": 0
+            },
+            "emitted": {
+              "gain": 0.10088616223585545,
+              "interval": [
+                0.09144663435293382,
+                0.11099825562360734
+              ],
+              "wins": 40,
+              "losses": 0
+            },
+            "first": {
+              "comparable": 7238,
+              "reference_correct": 4637,
+              "trial_correct": 4927,
+              "fixed": 492,
+              "lost": 202
+            }
+          }
+        },
+        "general": {
+          "runs": [
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 7680,
+              "decoded": 7632,
+              "passes": 3004,
+              "accepted": 1.540612516644474,
+              "emitted": 2.540612516644474,
+              "zero": 0.39613848202396806,
+              "extension": 0.190745672436751,
+              "mean_replay": 1.5216378162450066,
+              "draft_us": 224.86591211717712,
+              "verify_ms": 9.373926864181092,
+              "decode_tps": 262.42267943996296,
+              "service_s": 30.455110499693546
+            },
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 7680,
+              "decoded": 7632,
+              "passes": 3014,
+              "accepted": 1.5321831453218315,
+              "emitted": 2.5321831453218313,
+              "zero": 0.39747843397478433,
+              "extension": 0.1957531519575315,
+              "mean_replay": 1.5175846051758461,
+              "draft_us": 226.47654280026543,
+              "verify_ms": 9.383668745852688,
+              "decode_tps": 261.1779499935541,
+              "service_s": 30.601565399905667
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": -0.004743223600433999,
+              "interval": [
+                -0.014058177892303495,
+                0.004903313067379066
+              ],
+              "wins": 24,
+              "losses": 24
+            },
+            "emitted": {
+              "gain": -0.0033178500331785266,
+              "interval": [
+                -0.012749324800182546,
+                0.006419027419914912
+              ],
+              "wins": 17,
+              "losses": 21
+            },
+            "first": {
+              "comparable": 2737,
+              "reference_correct": 1634,
+              "trial_correct": 1634,
+              "fixed": 53,
+              "lost": 53
+            }
+          }
+        },
+        "direct": {
+          "runs": [
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 6509,
+              "decoded": 6461,
+              "passes": 3199,
+              "accepted": 1.020944045014067,
+              "emitted": 2.0196936542669586,
+              "zero": 0.4935917474210691,
+              "extension": 0.12160050015629885,
+              "mean_replay": 1.0056267583619882,
+              "draft_us": 212.0413879337293,
+              "verify_ms": 9.055481775554862,
+              "decode_tps": 215.32321085418187,
+              "service_s": 31.37870409997413
+            },
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 6509,
+              "decoded": 6461,
+              "passes": 3191,
+              "accepted": 1.0266374177373865,
+              "emitted": 2.024757129426512,
+              "zero": 0.4910686305233469,
+              "extension": 0.12033845189595738,
+              "mean_replay": 1.0062676277029146,
+              "draft_us": 212.73832654340333,
+              "verify_ms": 9.088625258539643,
+              "decode_tps": 215.1078997512827,
+              "service_s": 31.409240899898577
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": -0.0009999437684630186,
+              "interval": [
+                -0.009221161932850368,
+                0.007612411123129546
+              ],
+              "wins": 23,
+              "losses": 25
+            },
+            "emitted": {
+              "gain": 0.0025070510811657787,
+              "interval": [
+                -0.005727127725420952,
+                0.011002586644077175
+              ],
+              "wins": 24,
+              "losses": 18
+            },
+            "first": {
+              "comparable": 2951,
+              "reference_correct": 1476,
+              "trial_correct": 1484,
+              "fixed": 79,
+              "lost": 71
+            }
+          }
+        }
+      }
+    },
+    {
+      "mixed": "F5",
+      "varied": "I5",
+      "bytes": 30089704,
+      "net": [
+        "5f984d60dbaa63b36a36b9a6e8e4a89f2bf812bea9473deab2320c8f2a09211d",
+        "d9e6da2c93ca32e12c4260f22432a0a57bd84d4721184587d5bbb76ac217f0d6"
+      ],
+      "panels": {
+        "dev": {
+          "runs": [
+            {
+              "tasks": 40,
+              "requests": 193,
+              "tokens": 33143,
+              "decoded": 32950,
+              "passes": 9938,
+              "accepted": 2.332461259810827,
+              "emitted": 3.3155564499899377,
+              "zero": 0.2858724089353995,
+              "extension": 0.33024753471523444,
+              "mean_replay": 2.2429060173073054,
+              "draft_us": 274.3333266250755,
+              "verify_ms": 10.285136928959549,
+              "decode_tps": 312.4169022581177,
+              "service_s": 167.7746876004967
+            },
+            {
+              "tasks": 40,
+              "requests": 193,
+              "tokens": 33143,
+              "decoded": 32950,
+              "passes": 9960,
+              "accepted": 2.3246987951807228,
+              "emitted": 3.3082329317269075,
+              "zero": 0.2880522088353414,
+              "extension": 0.32640562248995986,
+              "mean_replay": 2.2391566265060243,
+              "draft_us": 277.22739959839356,
+              "verify_ms": 10.288025833333334,
+              "decode_tps": 311.48852461986695,
+              "service_s": 168.16070709988708
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": -0.002971598628436656,
+              "interval": [
+                -0.008648884572706909,
+                0.0028451951026454507
+              ],
+              "wins": 17,
+              "losses": 23
+            },
+            "emitted": {
+              "gain": -0.0022088353413655115,
+              "interval": [
+                -0.008687964891436953,
+                0.004267028443955537
+              ],
+              "wins": 17,
+              "losses": 20
+            },
+            "first": {
+              "comparable": 8587,
+              "reference_correct": 5886,
+              "trial_correct": 5911,
+              "fixed": 252,
+              "lost": 227
+            }
+          }
+        },
+        "multi": {
+          "runs": [
+            {
+              "tasks": 40,
+              "requests": 195,
+              "tokens": 29278,
+              "decoded": 29083,
+              "passes": 9695,
+              "accepted": 2.018875709128417,
+              "emitted": 2.999793708096957,
+              "zero": 0.33223310985043836,
+              "extension": 0.28757091284167097,
+              "mean_replay": 1.941619391438886,
+              "draft_us": 265.2568643630737,
+              "verify_ms": 10.154670562145437,
+              "decode_tps": 286.41521055348466,
+              "service_s": 172.4878861993784
+            },
+            {
+              "tasks": 40,
+              "requests": 195,
+              "tokens": 29278,
+              "decoded": 29083,
+              "passes": 8780,
+              "accepted": 2.333143507972665,
+              "emitted": 3.3124145785876995,
+              "zero": 0.305125284738041,
+              "extension": 0.35125284738041,
+              "mean_replay": 2.2440774487471526,
+              "draft_us": 279.5064692482916,
+              "verify_ms": 10.301745148063782,
+              "decode_tps": 311.32456624377227,
+              "service_s": 164.36993530002655
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": 0.0869693883999787,
+              "interval": [
+                0.07765126312530381,
+                0.09640384944938572
+              ],
+              "wins": 40,
+              "losses": 0
+            },
+            "emitted": {
+              "gain": 0.10421412300683364,
+              "interval": [
+                0.09351857258008489,
+                0.11510914485389157
+              ],
+              "wins": 40,
+              "losses": 0
+            },
+            "first": {
+              "comparable": 7149,
+              "reference_correct": 4587,
+              "trial_correct": 4889,
+              "fixed": 499,
+              "lost": 197
+            }
+          }
+        },
+        "general": {
+          "runs": [
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 7680,
+              "decoded": 7632,
+              "passes": 3012,
+              "accepted": 1.5338645418326693,
+              "emitted": 2.5338645418326693,
+              "zero": 0.39741035856573703,
+              "extension": 0.1942231075697211,
+              "mean_replay": 1.5149402390438247,
+              "draft_us": 229.76909030544488,
+              "verify_ms": 9.349560856573705,
+              "decode_tps": 262.24488888701836,
+              "service_s": 30.477188300166745
+            },
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 7680,
+              "decoded": 7632,
+              "passes": 3016,
+              "accepted": 1.530503978779841,
+              "emitted": 2.5305039787798407,
+              "zero": 0.3968832891246684,
+              "extension": 0.20192307692307693,
+              "mean_replay": 1.5129310344827587,
+              "draft_us": 224.6733421750663,
+              "verify_ms": 9.364302553050397,
+              "decode_tps": 261.7937914421089,
+              "service_s": 30.52300459955586
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": -0.0017201381762820267,
+              "interval": [
+                -0.010899612383527196,
+                0.00695871834645728
+              ],
+              "wins": 22,
+              "losses": 26
+            },
+            "emitted": {
+              "gain": -0.0013262599469495706,
+              "interval": [
+                -0.010560085414011846,
+                0.007405038874155515
+              ],
+              "wins": 18,
+              "losses": 19
+            },
+            "first": {
+              "comparable": 2742,
+              "reference_correct": 1630,
+              "trial_correct": 1634,
+              "fixed": 58,
+              "lost": 54
+            }
+          }
+        },
+        "direct": {
+          "runs": [
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 6509,
+              "decoded": 6461,
+              "passes": 3212,
+              "accepted": 1.0130759651307597,
+              "emitted": 2.011519302615193,
+              "zero": 0.49906600249066,
+              "extension": 0.12141967621419676,
+              "mean_replay": 0.9962640099626401,
+              "draft_us": 210.24461394769614,
+              "verify_ms": 9.055548038605231,
+              "decode_tps": 214.52624579655378,
+              "service_s": 31.48958150006365
+            },
+            {
+              "tasks": 48,
+              "requests": 48,
+              "tokens": 6509,
+              "decoded": 6461,
+              "passes": 3211,
+              "accepted": 1.0133914668327624,
+              "emitted": 2.0121457489878543,
+              "zero": 0.4933042665836188,
+              "extension": 0.11740890688259109,
+              "mean_replay": 0.9981314232326378,
+              "draft_us": 208.0038305823731,
+              "verify_ms": 9.05547695421987,
+              "decode_tps": 214.74641316987174,
+              "service_s": 31.457680899999104
+            }
+          ],
+          "change": {
+            "decode": {
+              "gain": 0.0010262957453084365,
+              "interval": [
+                -0.009100154881068728,
+                0.011424241272234808
+              ],
+              "wins": 23,
+              "losses": 25
+            },
+            "emitted": {
+              "gain": 0.00031142946122697523,
+              "interval": [
+                -0.009354975307353996,
+                0.010429134044270937
+              ],
+              "wins": 17,
+              "losses": 19
+            },
+            "first": {
+              "comparable": 2967,
+              "reference_correct": 1479,
+              "trial_correct": 1489,
+              "fixed": 77,
+              "lost": 67
+            }
+          }
+        }
+      }
+    }
+  ]
+}

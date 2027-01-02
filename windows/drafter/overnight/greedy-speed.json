@@ -1,0 +1,21 @@
+{
+  "outputs": 384,
+  "asm": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+  "cuda": "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d",
+  "hashes": {
+    "C064": "33924866066a8cd52a9eca489913ff7a0f7802986bc89250a9fed64a8d6bb23c",
+    "D029": "33924866066a8cd52a9eca489913ff7a0f7802986bc89250a9fed64a8d6bb23c",
+    "cuda064-R": "33924866066a8cd52a9eca489913ff7a0f7802986bc89250a9fed64a8d6bb23c",
+    "cuda064-I4": "33924866066a8cd52a9eca489913ff7a0f7802986bc89250a9fed64a8d6bb23c",
+    "asm-R": "33924866066a8cd52a9eca489913ff7a0f7802986bc89250a9fed64a8d6bb23c",
+    "asm-I4": "33924866066a8cd52a9eca489913ff7a0f7802986bc89250a9fed64a8d6bb23c"
+  },
+  "differences": {
+    "C064": 0,
+    "D029": 0,
+    "cuda064-R": 0,
+    "cuda064-I4": 0,
+    "asm-R": 0,
+    "asm-I4": 0
+  }
+}

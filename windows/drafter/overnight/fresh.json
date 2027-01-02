@@ -1,0 +1,26 @@
+{
+  "screening": {
+    "available": 25536,
+    "duplicates": 22133,
+    "too_long": 881,
+    "excluded_overlap": 13
+  },
+  "available": {
+    "chat_en": 0,
+    "later_en": 5653,
+    "chat_other": 4228,
+    "later_other": 6426,
+    "given_text": 0,
+    "tasks": 5409,
+    "maths": 3820
+  },
+  "count": 4800,
+  "used": {
+    "later_en": 1282,
+    "tasks": 1600,
+    "maths": 1114,
+    "later_other": 319,
+    "chat_other": 485
+  },
+  "sha256": "6f8cf85ab0b50c9c2a5888fa4e63d162b8b6b1d52351707e43decd87497f115e"
+}

@@ -1,0 +1,264 @@
+{
+  "engine": "cuda064",
+  "kind": "general",
+  "order": [
+    [
+      "R",
+      "D4",
+      "I4"
+    ],
+    [
+      "I4",
+      "D4",
+      "R"
+    ],
+    [
+      "R",
+      "D4",
+      "I4"
+    ],
+    [
+      "I4",
+      "D4",
+      "R"
+    ],
+    [
+      "R",
+      "D4",
+      "I4"
+    ]
+  ],
+  "repeats": 5,
+  "greedy": "review-general-greedy",
+  "tasks": 48,
+  "requests": 48,
+  "tokens": 7680,
+  "prompt": 1655,
+  "capped": 48,
+  "clipped": 0,
+  "different_outputs": 0,
+  "comparisons": {
+    "R-D4": {
+      "decode": {
+        "gain": 0.001638532395791259,
+        "interval": [
+          -0.009707228578884682,
+          0.01228337174618891
+        ],
+        "wins": 26,
+        "losses": 22
+      },
+      "elapsed": {
+        "gain": 0.0014887332184583268,
+        "interval": [
+          -0.009419126706255578,
+          0.011715629401543224
+        ],
+        "wins": 26,
+        "losses": 22
+      },
+      "prefill": {
+        "gain": -0.0015649007639453316,
+        "interval": [
+          -0.0025185122783791952,
+          -0.0005826485434766882
+        ],
+        "wins": 17,
+        "losses": 31
+      },
+      "arms": [
+        [
+          "review-cuda064-general-R-0",
+          "review-cuda064-general-R-1",
+          "review-cuda064-general-R-2",
+          "review-cuda064-general-R-3",
+          "review-cuda064-general-R-4"
+        ],
+        [
+          "review-cuda064-general-D4-0",
+          "review-cuda064-general-D4-1",
+          "review-cuda064-general-D4-2",
+          "review-cuda064-general-D4-3",
+          "review-cuda064-general-D4-4"
+        ]
+      ],
+      "runs": [
+        [
+          260.4733574254919,
+          260.45251269548214,
+          260.18361374533083,
+          260.36643484825817,
+          260.28537774698657
+        ],
+        [
+          260.4076007426618,
+          260.73401311843514,
+          260.8728716036509,
+          260.7899216003276,
+          260.719520489183
+        ]
+      ],
+      "tasks": 48,
+      "decoded": 7632,
+      "median_tps": [
+        260.36643484825817,
+        260.73401311843514
+      ],
+      "median_speedup": 0.001626502864381374,
+      "pairs_faster": 4
+    },
+    "R-I4": {
+      "decode": {
+        "gain": 0.00533883052188866,
+        "interval": [
+          -0.005533186419810529,
+          0.016194193799636828
+        ],
+        "wins": 25,
+        "losses": 23
+      },
+      "elapsed": {
+        "gain": 0.005074710218190059,
+        "interval": [
+          -0.0053590870590456,
+          0.015501388917551234
+        ],
+        "wins": 25,
+        "losses": 23
+      },
+      "prefill": {
+        "gain": -0.0013748614034205797,
+        "interval": [
+          -0.002603579407911602,
+          -0.00016925642098490658
+        ],
+        "wins": 19,
+        "losses": 29
+      },
+      "arms": [
+        [
+          "review-cuda064-general-R-0",
+          "review-cuda064-general-R-1",
+          "review-cuda064-general-R-2",
+          "review-cuda064-general-R-3",
+          "review-cuda064-general-R-4"
+        ],
+        [
+          "review-cuda064-general-I4-0",
+          "review-cuda064-general-I4-1",
+          "review-cuda064-general-I4-2",
+          "review-cuda064-general-I4-3",
+          "review-cuda064-general-I4-4"
+        ]
+      ],
+      "runs": [
+        [
+          260.4733574254919,
+          260.45251269548214,
+          260.18361374533083,
+          260.36643484825817,
+          260.28537774698657
+        ],
+        [
+          261.53077071522586,
+          261.7415449710155,
+          261.5954864359314,
+          261.72568804751137,
+          261.6925998928958
+        ]
+      ],
+      "tasks": 48,
+      "decoded": 7632,
+      "median_tps": [
+        260.36643484825817,
+        261.6925998928958
+      ],
+      "median_speedup": 0.0052205392759070435,
+      "pairs_faster": 5
+    },
+    "D4-I4": {
+      "decode": {
+        "gain": 0.003694244986009787,
+        "interval": [
+          -0.006337795419264019,
+          0.013718857144117165
+        ],
+        "wins": 28,
+        "losses": 20
+      },
+      "elapsed": {
+        "gain": 0.0035806463725334137,
+        "interval": [
+          -0.006049194987534971,
+          0.013216945686275822
+        ],
+        "wins": 28,
+        "losses": 20
+      },
+      "prefill": {
+        "gain": 0.000190337219384773,
+        "interval": [
+          -0.0008180905868896305,
+          0.0011580892633493041
+        ],
+        "wins": 27,
+        "losses": 21
+      },
+      "arms": [
+        [
+          "review-cuda064-general-D4-0",
+          "review-cuda064-general-D4-1",
+          "review-cuda064-general-D4-2",
+          "review-cuda064-general-D4-3",
+          "review-cuda064-general-D4-4"
+        ],
+        [
+          "review-cuda064-general-I4-0",
+          "review-cuda064-general-I4-1",
+          "review-cuda064-general-I4-2",
+          "review-cuda064-general-I4-3",
+          "review-cuda064-general-I4-4"
+        ]
+      ],
+      "runs": [
+        [
+          260.4076007426618,
+          260.73401311843514,
+          260.8728716036509,
+          260.7899216003276,
+          260.719520489183
+        ],
+        [
+          261.53077071522586,
+          261.7415449710155,
+          261.5954864359314,
+          261.72568804751137,
+          261.6925998928958
+        ]
+      ],
+      "tasks": 48,
+      "decoded": 7632,
+      "median_tps": [
+        260.73401311843514,
+        261.6925998928958
+      ],
+      "median_speedup": 0.0037322844177030134,
+      "pairs_faster": 5
+    }
+  },
+  "controls": {
+    "R": {
+      "median": 260.36643484825817,
+      "spread": 0.0011128303858748744
+    },
+    "D4": {
+      "median": 260.73401311843514,
+      "spread": 0.0017844655379799167
+    },
+    "I4": {
+      "median": 261.6925998928958,
+      "spread": 0.000805426885880316
+    }
+  },
+  "stable": true
+}

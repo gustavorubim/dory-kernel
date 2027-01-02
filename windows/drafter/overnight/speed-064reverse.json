@@ -1,0 +1,107 @@
+{
+  "name": "I4",
+  "fixture": "speed",
+  "exe": "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d",
+  "net": "46aa66609ff534a91a9f058efc62b3d4b355014dc8dc96913d118c47ab9651ab",
+  "stable_control": true,
+  "control": {
+    "median": 315.36999665021943,
+    "peak": 316.5840382300539,
+    "minimum": 313.99714147223307,
+    "spread": 0.008202735787482061,
+    "over318": 0
+  },
+  "trial": {
+    "median": 318.5934134513093,
+    "peak": 319.87407061091096,
+    "minimum": 316.91745399690865,
+    "spread": 0.00928021889082203,
+    "over318": 3
+  },
+  "exact_outputs": 384,
+  "decoded": 380,
+  "median_paired": 0.00930044302627464,
+  "wins": 5,
+  "score_ratios": [
+    1.0081559531278765,
+    1.0136648100824501,
+    1.0042439805405905,
+    1.0149323623517323,
+    1.004408445315804
+  ],
+  "control_review": "2",
+  "observations": [
+    {
+      "pair": 0,
+      "weights": "I4",
+      "decode": 316.91745399690865,
+      "prefill": 2454.1218442134395,
+      "memory": 2.86808064
+    },
+    {
+      "pair": 0,
+      "weights": "R",
+      "decode": 313.99714147223307,
+      "prefill": 2465.2284841798546,
+      "memory": 2.868047872
+    },
+    {
+      "pair": 1,
+      "weights": "R",
+      "decode": 315.36999665021943,
+      "prefill": 2453.058513226112,
+      "memory": 2.868088832
+    },
+    {
+      "pair": 1,
+      "weights": "I4",
+      "decode": 319.660903732297,
+      "prefill": 2454.0208743668118,
+      "memory": 2.868318208
+    },
+    {
+      "pair": 2,
+      "weights": "I4",
+      "decode": 317.25263230532005,
+      "prefill": 2450.394552797752,
+      "memory": 2.868133888
+    },
+    {
+      "pair": 2,
+      "weights": "R",
+      "decode": 315.84759488683994,
+      "prefill": 2452.3489494541873,
+      "memory": 2.868109312
+    },
+    {
+      "pair": 3,
+      "weights": "R",
+      "decode": 315.2266587318163,
+      "prefill": 2462.3614191696747,
+      "memory": 2.868105216
+    },
+    {
+      "pair": 3,
+      "weights": "I4",
+      "decode": 319.87407061091096,
+      "prefill": 2464.3329024025447,
+      "memory": 2.86818304
+    },
+    {
+      "pair": 4,
+      "weights": "I4",
+      "decode": 318.5934134513093,
+      "prefill": 2445.376075475634,
+      "memory": 2.869805056
+    },
+    {
+      "pair": 4,
+      "weights": "R",
+      "decode": 316.5840382300539,
+      "prefill": 2461.468944987928,
+      "memory": 2.868150272
+    }
+  ],
+  "reference_sha256": "33924866066a8cd52a9eca489913ff7a0f7802986bc89250a9fed64a8d6bb23c",
+  "reverse": true
+}

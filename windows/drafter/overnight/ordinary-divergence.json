@@ -1,0 +1,344 @@
+{
+  "source": "review-general-greedy",
+  "failed": "review-asm-general-R-0",
+  "completed": 39,
+  "partial_sha": "b13b38af179244d26520b760dc3da0aa533da95e82984d2648621b2f845219bf",
+  "index": 39,
+  "offset": 156,
+  "reference": 27597,
+  "observed": 11092,
+  "replays": [
+    {
+      "engine": "asm",
+      "weights": "R",
+      "single": false,
+      "exe": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        }
+      ]
+    },
+    {
+      "engine": "asm",
+      "weights": "S",
+      "single": false,
+      "exe": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        }
+      ]
+    },
+    {
+      "engine": "asm",
+      "weights": "D4",
+      "single": false,
+      "exe": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        }
+      ]
+    },
+    {
+      "engine": "asm",
+      "weights": "I4",
+      "single": false,
+      "exe": "40dadf6e826fb61ce0cd346ccf8233999beb6c784fc13364af3bf17972e547eb",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [
+            156
+          ],
+          "token": 11092,
+          "same": false
+        }
+      ]
+    },
+    {
+      "engine": "cuda",
+      "weights": "R",
+      "single": false,
+      "exe": "2878628f2eaffcb73aa2c2a09d3b6d905d21c0fb6816554b6fc6db62dcbb54c6",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true
+        }
+      ]
+    },
+    {
+      "engine": "cuda064",
+      "weights": "I4",
+      "single": false,
+      "exe": "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true
+        }
+      ]
+    },
+    {
+      "engine": "trace",
+      "weights": "R",
+      "single": true,
+      "exe": "e35fedebfc0ff51d34d27ce8f20647d3bc3541ed74780e1cc83f643f710fc418",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true,
+          "pass_widths": [
+            [
+              148,
+              1,
+              0,
+              0
+            ],
+            [
+              149,
+              1,
+              0,
+              0
+            ],
+            [
+              150,
+              1,
+              0,
+              0
+            ],
+            [
+              151,
+              1,
+              0,
+              0
+            ],
+            [
+              152,
+              1,
+              0,
+              0
+            ],
+            [
+              153,
+              1,
+              0,
+              0
+            ],
+            [
+              154,
+              1,
+              0,
+              0
+            ],
+            [
+              155,
+              1,
+              0,
+              0
+            ],
+            [
+              156,
+              1,
+              0,
+              0
+            ],
+            [
+              157,
+              1,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true,
+          "pass_widths": [
+            [
+              148,
+              1,
+              0,
+              0
+            ],
+            [
+              149,
+              1,
+              0,
+              0
+            ],
+            [
+              150,
+              1,
+              0,
+              0
+            ],
+            [
+              151,
+              1,
+              0,
+              0
+            ],
+            [
+              152,
+              1,
+              0,
+              0
+            ],
+            [
+              153,
+              1,
+              0,
+              0
+            ],
+            [
+              154,
+              1,
+              0,
+              0
+            ],
+            [
+              155,
+              1,
+              0,
+              0
+            ],
+            [
+              156,
+              1,
+              0,
+              0
+            ],
+            [
+              157,
+              1,
+              0,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "engine": "trace",
+      "weights": "R",
+      "single": false,
+      "exe": "e35fedebfc0ff51d34d27ce8f20647d3bc3541ed74780e1cc83f643f710fc418",
+      "trials": [
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true,
+          "pass_widths": [
+            [
+              155,
+              4,
+              3,
+              7
+            ]
+          ]
+        },
+        {
+          "length": 160,
+          "stop": false,
+          "positions": [],
+          "token": 27597,
+          "same": true,
+          "pass_widths": [
+            [
+              155,
+              4,
+              3,
+              7
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

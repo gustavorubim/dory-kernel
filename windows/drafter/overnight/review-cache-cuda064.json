@@ -1,0 +1,260 @@
+{
+  "repeats": 5,
+  "median": {
+    "control": {
+      "prompt": 168292,
+      "reused": 0,
+      "decoded": 35015,
+      "requests": 181,
+      "peak_bytes": 0,
+      "hits": 0,
+      "elapsed": 196.98631069995463,
+      "service": 196.96709759999067,
+      "prefill": 66.11570730000003,
+      "mean_ttft_ms": 366.2758491713379,
+      "followup_ttft_ms": 400.44094467988066,
+      "decode_tps": 267.59364130350014
+    },
+    "on": {
+      "prompt": 168292,
+      "reused": 96000,
+      "decoded": 35015,
+      "requests": 181,
+      "peak_bytes": 277544960,
+      "hits": 141,
+      "elapsed": 160.72642630024347,
+      "service": 160.67927169968607,
+      "prefill": 29.74150730000001,
+      "mean_ttft_ms": 165.2714309362355,
+      "followup_ttft_ms": 142.1277297843175,
+      "decode_tps": 267.4171211073767
+    }
+  },
+  "runs": [
+    {
+      "control": {
+        "prompt": 168292,
+        "reused": 0,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 0,
+        "hits": 0,
+        "elapsed": 196.89886940008728,
+        "service": 196.87982279999414,
+        "prefill": 66.0622712,
+        "mean_ttft_ms": 366.00446132544266,
+        "followup_ttft_ms": 400.1206375872353,
+        "decode_tps": 267.662860004189
+      },
+      "on": {
+        "prompt": 168292,
+        "reused": 96000,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 277544960,
+        "hits": 141,
+        "elapsed": 160.7534843000467,
+        "service": 160.70775189984124,
+        "prefill": 29.767194400000005,
+        "mean_ttft_ms": 165.45803038222016,
+        "followup_ttft_ms": 142.30790921670206,
+        "decode_tps": 267.41141681821887
+      }
+    },
+    {
+      "on": {
+        "prompt": 168292,
+        "reused": 96000,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 277544960,
+        "hits": 141,
+        "elapsed": 160.72642630024347,
+        "service": 160.67927169968607,
+        "prefill": 29.74150730000001,
+        "mean_ttft_ms": 165.2714309362355,
+        "followup_ttft_ms": 142.1277297843175,
+        "decode_tps": 267.4171211073767
+      },
+      "control": {
+        "prompt": 168292,
+        "reused": 0,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 0,
+        "hits": 0,
+        "elapsed": 196.98631069995463,
+        "service": 196.96709759999067,
+        "prefill": 66.11570730000003,
+        "mean_ttft_ms": 366.2758491713379,
+        "followup_ttft_ms": 400.44094467988066,
+        "decode_tps": 267.59364130350014
+      }
+    },
+    {
+      "control": {
+        "prompt": 168292,
+        "reused": 0,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 0,
+        "hits": 0,
+        "elapsed": 196.9653510999051,
+        "service": 196.94633970008,
+        "prefill": 66.0705993,
+        "mean_ttft_ms": 366.0053132579132,
+        "followup_ttft_ms": 400.1293042546686,
+        "decode_tps": 267.5438541395148
+      },
+      "on": {
+        "prompt": 168292,
+        "reused": 96000,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 277544960,
+        "hits": 141,
+        "elapsed": 160.6009792999248,
+        "service": 160.55546299979324,
+        "prefill": 29.7293062,
+        "mean_ttft_ms": 165.20600221074798,
+        "followup_ttft_ms": 142.12041702253597,
+        "decode_tps": 267.64525425587783
+      }
+    },
+    {
+      "on": {
+        "prompt": 168292,
+        "reused": 96000,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 277544960,
+        "hits": 141,
+        "elapsed": 160.72194640000816,
+        "service": 160.67549129959662,
+        "prefill": 29.7109172,
+        "mean_ttft_ms": 165.11245414187607,
+        "followup_ttft_ms": 141.99609574465518,
+        "decode_tps": 267.3623782670542
+      },
+      "control": {
+        "prompt": 168292,
+        "reused": 0,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 0,
+        "hits": 0,
+        "elapsed": 197.06721620005555,
+        "service": 197.04811859928304,
+        "prefill": 66.13350009999999,
+        "mean_ttft_ms": 366.38253370173874,
+        "followup_ttft_ms": 400.59644255270285,
+        "decode_tps": 267.4644008544528
+      }
+    },
+    {
+      "control": {
+        "prompt": 168292,
+        "reused": 0,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 0,
+        "hits": 0,
+        "elapsed": 196.99357850011438,
+        "service": 196.97443770011887,
+        "prefill": 66.13604920000002,
+        "mean_ttft_ms": 366.4011502756161,
+        "followup_ttft_ms": 400.54789574524546,
+        "decode_tps": 267.62023287965053
+      },
+      "on": {
+        "prompt": 168292,
+        "reused": 96000,
+        "decoded": 35015,
+        "requests": 181,
+        "peak_bytes": 277544960,
+        "hits": 141,
+        "elapsed": 160.76255329989363,
+        "service": 160.7160262998077,
+        "prefill": 29.781168899999997,
+        "mean_ttft_ms": 165.50706906015188,
+        "followup_ttft_ms": 142.43964893629456,
+        "decode_tps": 267.42305826997773
+      }
+    }
+  ],
+  "paired_time_saved": 0.1840731179281866,
+  "faster": 5,
+  "task_speedup": {
+    "elapsed": {
+      "gain": 0.2257198816912689,
+      "interval": [
+        0.19990085763534746,
+        0.25212739459031563
+      ],
+      "wins": 38,
+      "losses": 2
+    },
+    "service": {
+      "gain": 0.22595541269160035,
+      "interval": [
+        0.20010680312824916,
+        0.25238228834201215
+      ],
+      "wins": 38,
+      "losses": 2
+    },
+    "prefill": {
+      "gain": 1.222080235794734,
+      "interval": [
+        1.1415542469178597,
+        1.29510223118759
+      ],
+      "wins": 38,
+      "losses": 2
+    },
+    "ttft": {
+      "gain": 1.2150974709276556,
+      "interval": [
+        1.1352676137074154,
+        1.2873947190193356
+      ],
+      "wins": 38,
+      "losses": 2
+    },
+    "followup_ttft": {
+      "gain": 1.815747116057873,
+      "interval": [
+        1.7235776874557671,
+        1.909318579940876
+      ],
+      "wins": 38,
+      "losses": 0
+    }
+  },
+  "control_spread": {
+    "elapsed": 0.0008546116700703048,
+    "decode_tps": 0.0007416437429883468
+  },
+  "stable": true,
+  "target": "cuda064",
+  "weights": "I4",
+  "sha256": "46aa66609ff534a91a9f058efc62b3d4b355014dc8dc96913d118c47ab9651ab",
+  "exe": {
+    "cuda064": "849253307d9dad68e83cd8c9f2e8bb1547a91a3ff9efb3dc3bb6b2dcd109443d",
+    "prefix064": "7b6bcabc80a7f885c04de54a0dfc41927b81cef7b083157ccce2661785bdee8e"
+  },
+  "tasks": 40,
+  "calls": 107,
+  "source": "review-agent-greedy",
+  "different_outputs": 0,
+  "edges": {
+    "requests": 56,
+    "tokens": 664,
+    "reused": 48896,
+    "peak_bytes": 832634880,
+    "ending_gpu": "64.67, 24, 7154",
+    "weights": "I4",
+    "target": "cuda064",
+    "mismatches": 0
+  }
+}

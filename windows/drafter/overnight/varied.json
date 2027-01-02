@@ -1,0 +1,97 @@
+{
+  "sources": [
+    "varied0",
+    "varied1",
+    "varied2",
+    "varied3",
+    "varied4",
+    "varied5",
+    "pilot",
+    "train01",
+    "train02",
+    "train03",
+    "train04"
+  ],
+  "tasks": 808,
+  "max_context": 2719,
+  "targets": 530035,
+  "known": 502856,
+  "expanded": 507160,
+  "turns": 3710,
+  "follows_tool": 2133,
+  "follows_user": 769,
+  "rows": 2371679,
+  "phase": {
+    "thinking": 362450,
+    "answer": 84425,
+    "call": 79450,
+    "stop": 3710
+  },
+  "markers": {
+    "14": 2152,
+    "15": 2152
+  },
+  "original": 8420023,
+  "copies": 4,
+  "share": 0.2011486919130188,
+  "tokens_sha": "01b56a0534cd1d8104cceb0379cfb6cad2c7429165637eb2f9ef698568d53863",
+  "states_sha": "c7c253d0dcadb92a1a29f78d83082f733b6642b48463de360030f08c81527c79",
+  "by_source": {
+    "0": {
+      "tasks": 64,
+      "requests": 299,
+      "clipped": 0,
+      "hash": "c16deaaf44d1a9502f296c5e8bede3d3aa0d1bfb7c869432943028323b64fba7",
+      "eligible": 36563,
+      "calls": 171,
+      "families": 24
+    },
+    "1": {
+      "tasks": 64,
+      "requests": 298,
+      "clipped": 1,
+      "hash": "dbfafae396de30cf70863296f6b04464ec4abb0a435b9ac71117fc0d545c44eb",
+      "eligible": 36579,
+      "calls": 171,
+      "families": 24
+    },
+    "2": {
+      "tasks": 64,
+      "requests": 303,
+      "clipped": 0,
+      "hash": "bfa139baebf0b886b7c20258e1b158b2e0c5ff3a4d0f8e8f34aea1b1d174eac7",
+      "eligible": 36182,
+      "calls": 175,
+      "families": 24
+    },
+    "3": {
+      "tasks": 64,
+      "requests": 302,
+      "clipped": 0,
+      "hash": "3a88645e951ce25a8ba8b49446bb556fc4fd5cc0b9dd4b72ee3e2d42faba1e55",
+      "eligible": 36757,
+      "calls": 174,
+      "families": 24
+    },
+    "4": {
+      "tasks": 64,
+      "requests": 297,
+      "clipped": 0,
+      "hash": "db3bf9494fd09363de3d7a180c2bcfce97cb40fbb60f444bedcdc50be17e3e92",
+      "eligible": 37410,
+      "calls": 169,
+      "families": 24
+    },
+    "5": {
+      "tasks": 64,
+      "requests": 295,
+      "clipped": 1,
+      "hash": "a95cc35de8677fa4a106dcef01b655c6b8ca937206d416ae9a98b80996f78a82",
+      "eligible": 35875,
+      "calls": 169,
+      "families": 24
+    }
+  },
+  "new_targets": 219366,
+  "existing_targets": 310669
+}

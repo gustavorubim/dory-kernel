@@ -1,0 +1,80 @@
+{
+  "device": "b995eaecc0e7b7b96a55bcec08d7a6dff0923b3e88c4e39d5489d129a5945a7c",
+  "offset": 156,
+  "results": {
+    "D029-single": {
+      "exe": "6f16d9deb172affbd278e29282ba2f98754f276ee0262fcbe48b42b8a4159616",
+      "top": 11092,
+      "score": 22.617090225219727,
+      "other": 27597,
+      "other_score": 22.614669799804688,
+      "differences": [
+        156
+      ],
+      "first_state": 0,
+      "states_different": 157,
+      "max_state_at_offset": 0.0013403892517089844
+    },
+    "D029-spec": {
+      "exe": "6f16d9deb172affbd278e29282ba2f98754f276ee0262fcbe48b42b8a4159616",
+      "top": 11092,
+      "score": 22.617116928100586,
+      "other": 27597,
+      "other_score": 22.614521026611328,
+      "differences": [
+        156
+      ],
+      "first_state": 0,
+      "states_different": 157,
+      "max_state_at_offset": 0.0013442039489746094
+    },
+    "C055-single": {
+      "exe": "f0719a1db754daadb97878c317995708b690edd107bc2704d4ea5cfed9ad1166",
+      "top": 11092,
+      "score": 22.617090225219727,
+      "other": 27597,
+      "other_score": 22.614669799804688,
+      "differences": [
+        156
+      ],
+      "first_state": 0,
+      "states_different": 157,
+      "max_state_at_offset": 0.0013403892517089844
+    },
+    "C055-spec": {
+      "exe": "f0719a1db754daadb97878c317995708b690edd107bc2704d4ea5cfed9ad1166",
+      "top": 11092,
+      "score": 22.617116928100586,
+      "other": 27597,
+      "other_score": 22.614521026611328,
+      "differences": [
+        156
+      ],
+      "first_state": 0,
+      "states_different": 157,
+      "max_state_at_offset": 0.0013442039489746094
+    },
+    "C061-single": {
+      "exe": "833d06179d6e4ed2f833a7b71b3fde6a46824ca166be2e5c3a87fb81d640770a",
+      "top": 27597,
+      "score": 22.615894317626953,
+      "other": 11092,
+      "other_score": 22.61548614501953,
+      "differences": [],
+      "first_state": null,
+      "states_different": 0,
+      "max_state_at_offset": 0.0
+    },
+    "C061-spec": {
+      "exe": "833d06179d6e4ed2f833a7b71b3fde6a46824ca166be2e5c3a87fb81d640770a",
+      "top": 27597,
+      "score": 22.616117477416992,
+      "other": 11092,
+      "other_score": 22.61546516418457,
+      "differences": [],
+      "first_state": 1,
+      "states_different": 156,
+      "max_state_at_offset": 0.00091552734375
+    }
+  }
+}
