@@ -31,3 +31,7 @@ A new architecture should beat the corresponding equal-data shared model in live
 ## Profiling the current 063 kernels
 
 The [context measurement](context_cost.py) isolates operation costs on the frozen 063 trial at 48, 512, 2,048 and 3,880 input tokens. The local development fixture has SHA-256 `3b0e6d736e31802f757fe4180a274f4e52524210e9716332c34741fd90aff450`. Time only one process. Raw checks use 40 context lengths plus greedy continuations, preserving the original 063 reduction order. Unjudged configuration comparisons remain distinct from the two official Windows climbs.
+
+### E4 result
+
+The [teacher audit](teacher.json) matched all 4,800 input prompts, 1,245,416 generated tokens and 1,456,830 state rows. There were 1,240,616 new first-guess training targets before masking, a 14.73% addition. The final [E4 continuation](E4.json) took 1,328 seconds and has the original 18,072 entries. Its ordinary replay needed 42,450 verification passes, down from 42,697 with R. Mean emitted tokens per pass rose from 2.767 to 2.780 and estimated throughput from 273.48 to 274.53 (+0.38%). This missed the 1.1% estimate. More data helped less this time, and the earlier mix could not be maintained after removing duplicates. A single seed cannot separate the effects of task mix and diminishing returns. These are model-based estimates.
