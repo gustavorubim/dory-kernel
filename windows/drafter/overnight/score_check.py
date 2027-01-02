@@ -32,7 +32,7 @@ def host(src):
 
 
 def make(name):
-    rev="d43c6dd" if name=="C064" else NAMES[name]
+    rev={**NAMES,"C064":"d43c6dd","C060":"e3d9cb42b8efa1e8b4a1290ff3d903e1d926c895"}[name]
     windows=BASE/name/"windows"
     src=windows/"src"
     src.mkdir(exist_ok=True,parents=True)
