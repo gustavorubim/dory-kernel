@@ -8,8 +8,10 @@ from stage import (ASM, BINS, BUNDLED, MODEL, PREFIX, WEIGHTS, build,
                    check_asm, path, resolve_weights, stage)
 
 D4 = "1861f74a66463734a5e36da139567423e43c8b84a7adfbfe549f79b3deadcad7"
+I4 = "46aa66609ff534a91a9f058efc62b3d4b355014dc8dc96913d118c47ab9651ab"
 CACHE = WT / "windows/agentic-prefix"
 WEIGHTS["D4"] = (RUNS / "D4.bin", D4)
+WEIGHTS["I4"] = (RUNS / "I4.bin", I4)
 
 
 def select_weights(target, requested):
@@ -74,8 +76,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(allow_abbrev=False)
     p.add_argument("--engine", required=True, choices=list(BUNDLED))
     p.add_argument("--prefix-cache", action="store_true")
-    p.add_argument("--weights", choices=("bundled", "D4", "R"), default="D4",
-                   help="bundled uses the original 061, 064 or D029 drafter. Only D4 requires a local export.")
+    p.add_argument("--weights", choices=("bundled", "D4", "I4", "R"), default="D4",
+                   help="bundled uses the original 061, 064 or D029 drafter. D4 and I4 require local exports.")
     p.add_argument("--prepare", action="store_true", help="stage into the lab and exit without starting inference")
     p.add_argument("--check", action="store_true", help="verify staged files only")
     a = p.parse_args()
