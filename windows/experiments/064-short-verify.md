@@ -16,10 +16,22 @@ Before the judge, check the actual register, shared and local memory use and com
 
 ## Result
 
-Pending.
+**Merge, attempt 1** at d43c6dd against e8b7bd1. The unmodified Windows judge measured a paired score ratio of 1.031681536 and required 1.031579519. The margin above the threshold was only 0.0102 percentage points. All five pairs favored 064. The score was 7.22747.
+
+| Metric | 061 | 064 |
+|---|---:|---:|
+| Median decode, tokens/s | 308.63 | 317.02 |
+| Median prefill, tokens/s | 2,386.31 | 2,455.58 |
+| Measured memory, GB | 2.86792 | 2.86806 |
+
+Round decode rates for 064 were 317.54, 316.15, 317.02, 317.08 and 316.91 tokens/s. The corresponding 061 rates were 309.67, 308.63, 309.60, 308.55 and 308.08. KL was 7.96 × 10⁻⁸, top-1 agreement 100% and token gap zero. These are the official four speed prompts. The peak stayed below 318.
 
 ## Why and lesson
 
-Pending.
+The [development check](https://github.com/gustavorubim/dory-kernel/tree/win/drafter-overnight/windows/drafter/overnight) compared 064 with 063 on 40 lengths through 4,096. All 51,118,080 underlying scores at 390 positions and all 865 generated IDs matched. Each new body used 128 registers per thread, a 16-byte stack and 8,320 bytes of shared memory for 512 threads. The two new variants leave the scoring kernel and conditional extension intact.
+
+At input lengths 48, 512, 2,048 and 3,880, two-token passes improved 1.46–1.78% and three-token passes 0.97–1.16% in GPU cycles. Across all measured decode widths, the changes ranged from −0.01% to +0.43% versus 063. Most passes still need four or eight tokens, and the shorter passes still read the same weights. My prediction overstated the incremental benefit. The official gain against 061 includes earlier work on prompt scheduling and the `again2` drafter.
+
+The important distinction for kernel tuning is between a local saving and the amount of work to which it applies. Keep the width-specific bodies because the exact combined change cleared the judge. Preserve the individual results for 062 and 063.
 
 **Sources** · [063](063-column-ranges.md), [058](058-wide-tensor.md), the [development profiles](https://github.com/gustavorubim/dory-kernel/blob/a5a0433/windows/drafter/overnight/aggregate-C063.json) and the original 063 matrix and sparse accumulation code.

@@ -4,6 +4,12 @@
 
 Status: ⬜ open · 🟢 merged · 🔴 rejected · ⏸ needs the owner
 
+## Windows CUDA and ASM · 1 January 2027
+
+- 🟢 A43. [064](experiments/064-short-verify.md) keeps the width-four reduction order for two and three tokens and skips unused inputs and products. On top of 063 it clears the bar against 061 by 0.0102 percentage points, +3.168% paired score, 5/5. Decode 317.02, prefill 2,455.58 tokens/s. The narrower bodies alone cut 1.0–1.8% from short passes and at most 0.43% from the measured average across widths. In 12,919 development passes only 80 had five to seven tokens. Specializing those has little room to help without changing proposal length.
+- 🟢 F22 and C11. The accepted 064 engine now carries the original 063 drafter `again2`, column splits for short prompts and the whole-line reads from 062. The archived standalone 062 and 063 attempts keep their original verdicts.
+- 🟡 F23 and C16. [Complete simulated conversations](drafter/agentic/README.md) raised accepted guesses per pass on development and helped clean CUDA 061 and D029 on separate agent tasks. [Prefix reuse](agentic-prefix/README.md) reduces repeated prefill work. These remain optional studies. Check long-context cost and generalization on new workflows before changing defaults.
+
 ## Windows CUDA and ASM · 31 December 2026
 
 **Checkpoint after 062, 31 December, 19:42 Eastern.** `main` is at 061 with `more_text`. Holdout: 217.9 tokens per second for writing and 2,335 for reading at 2.873 GB, up from 205.6 and 1,954 on 055; llama.cpp gets 65.5 and 1,776. On the judge's questions: 312.0 and 2,388.
