@@ -71,9 +71,9 @@ def summarize(runs,raw):
     paired=[1-r["on"]["elapsed"]/r["control"]["elapsed"] for r in runs]
     noise={k:spread(series("control",k)) for k in ("elapsed","decode_tps")}
     return dict(repeats=len(runs),median={m:typical(m) for m in MODES},runs=runs,
-                paired_time_saved=st.median(paired),faster=sum(r>0 for r in paired),
+                paired_time_saved=float(st.median(paired)),faster=sum(int(r>0) for r in paired),
                 task_speedup={k:bootstrap(a[:,i],b[:,i]) for i,k in enumerate(labels)},
-                control_spread=noise,stable=max(noise.values())<=.05)
+                control_spread=noise,stable=bool(max(noise.values())<=.05))
 
 
 def run(target,repeats):
@@ -111,12 +111,12 @@ def run(target,repeats):
     info=summarize(runs,raw)
     info.update(target=target,weights=weights,sha256=record(weights),exe=identity,
                 tasks=len(rows),calls=calls,source=SOURCE,different_outputs=0,edges=edge)
+    encoded=json.dumps(info,indent=2,allow_nan=False)
     if not result.exists():
         with result.open("x") as f:
-            json.dump(info,f,indent=2)
-            f.write("\n")
+            f.write(encoded+"\n")
     else:
-        assert json.loads(result.read_text())==json.loads(json.dumps(info))
+        assert json.loads(result.read_text())==json.loads(encoded)
     print("Control spread",info["control_spread"],"median saved",info["paired_time_saved"],flush=True)
     if not info["stable"]:
         raise SystemExit(2)
